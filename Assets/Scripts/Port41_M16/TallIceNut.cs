@@ -55,7 +55,7 @@ public class TallIceNut : TallNutFootball
     public TallIceNut()
     {
     }
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         Recover(1000);
         FlashOnce();

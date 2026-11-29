@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class ScaredyHypno : ScaredyShroom
 {
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

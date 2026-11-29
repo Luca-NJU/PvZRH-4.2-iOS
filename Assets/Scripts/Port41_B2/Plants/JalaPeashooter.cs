@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class JalaPeashooter : Shooter
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {
@@ -11,7 +9,7 @@ public class JalaPeashooter : Shooter
         if (shoot == null) shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
             return null;

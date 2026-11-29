@@ -332,26 +332,19 @@ public static class Lawnf
     public static bool InDodgeStatus(Zombie z) => false;
     public static bool InNotWudiStatus(Zombie z) => z != null && z.theStatus != 1;
     public static bool InUpStatus(Zombie z) => z != null && z.theStatus != 1;
-    public static bool ThrowLandStatus(Zombie z) => z != null && z.theStatus != 1;
-    public static bool ThrowLandStatus(int theStatus) => theStatus != 1;
+    public static bool ThrowLandStatus(Zombie z) => z != null && !z.beforeDying && z.theStatus != 1 && ThrowLandStatus(z.theStatus);
+    public static bool ThrowLandStatus(int theStatus) => theStatus is not (3 or 9 or 10 or 12 or 13 or 16 or 20 or 21 or 23 or 24 or 44);
     public static bool ZombieWithIron(Zombie z) => z != null && (z.theFirstArmorType == 2 || z.theSecondArmorType == 2);
 
     public static void SetZombieHealth(Zombie z, float ratio)
     {
         if (z == null) return;
-        float mult = Mathf.Max(0.01f, ratio);
-        z.theMaxHealth = Mathf.Max(1, Mathf.RoundToInt(z.theMaxHealth * mult));
-        z.theHealth = Mathf.Max(1f, z.theHealth * mult);
-        if (z.theFirstArmorMaxHealth > 0)
-        {
-            z.theFirstArmorMaxHealth = Mathf.Max(1, Mathf.RoundToInt(z.theFirstArmorMaxHealth * mult));
-            z.theFirstArmorHealth = Mathf.Max(0, Mathf.RoundToInt(z.theFirstArmorHealth * mult));
-        }
-        if (z.theSecondArmorMaxHealth > 0)
-        {
-            z.theSecondArmorMaxHealth = Mathf.Max(1, Mathf.RoundToInt(z.theSecondArmorMaxHealth * mult));
-            z.theSecondArmorHealth = Mathf.Max(0, Mathf.RoundToInt(z.theSecondArmorHealth * mult));
-        }
+        z.theHealth = (int)(z.theHealth * ratio);
+        z.theMaxHealth = (int)(z.theMaxHealth * ratio);
+        z.theFirstArmorHealth = (int)(z.theFirstArmorHealth * ratio);
+        z.theFirstArmorMaxHealth = (int)(z.theFirstArmorMaxHealth * ratio);
+        z.theSecondArmorHealth = (int)(z.theSecondArmorHealth * ratio);
+        z.theSecondArmorMaxHealth = (int)(z.theSecondArmorMaxHealth * ratio);
     }
 
     public static void ZombieExplode(Zombie z, int damage = 1800)
@@ -399,7 +392,7 @@ public static class Lawnf
 
     public static DroppedCard SetDroppedCard(Vector2 position, MixData.PlantType theSeedType, int theSeedCost = 0)
     {
-        var prefab = Resources.Load<GameObject>("Items/DroppedCard");
+        var prefab = Resources.Load<GameObject>("items/DroppedCard");
         if (prefab == null || !prefab.TryGetComponent<DroppedCard>(out var template)) return null;
         var board = Board.Instance;
         var card = UnityEngine.Object.Instantiate(template, new Vector3(position.x, position.y, -0.1f),
@@ -554,7 +547,7 @@ public static class Lawnf
     {
         if (board == null) return null;
         string path = fake ? "Board/Award/FakeTrophyPrefab" : "Board/Award/TrophyPrefab";
-        var prefab = Resources.Load<GameObject>(path) ?? Resources.Load<GameObject>("Board/Award/TrophyPrefab");
+        var prefab = Resources.Load<GameObject>(path) ?? Resources.Load<GameObject>("board/award/TrophyPrefab");
         if (prefab == null) return null;
         var go = UnityEngine.Object.Instantiate(prefab, new Vector3(position.x, position.y, 0f), Quaternion.identity, board.transform);
         if (!go.TryGetComponent<PrizeMgr>(out var prize))
@@ -669,7 +662,7 @@ public static class Lawnf
     {
         if (!worldPickup) return CreateZombieCardCard(type, position);
         var board = Board.Instance;
-        var prefab = Resources.Load<GameObject>("Items/ZombieCard");
+        var prefab = Resources.Load<GameObject>("items/ZombieCard");
         if (board == null || prefab == null || !prefab.TryGetComponent<IZECard>(out var template)) return null;
         var card = UnityEngine.Object.Instantiate(template, new Vector3(position.x, position.y, -0.1f),
             Quaternion.identity, board.transform);
@@ -679,9 +672,7 @@ public static class Lawnf
 
     public static IZECard CreateZombieCardCard(ZombieType theZombieType, Vector2 position)
     {
-        GameObject prefab = Resources.Load<GameObject>("UI/InGame/IZECard")
-            ?? Resources.Load<GameObject>("UI/IZ/IZECard")
-            ?? Resources.Load<GameObject>("Items/IZECard");
+        GameObject prefab = Resources.Load<GameObject>("items/ZombieCard");
         if (prefab != null)
         {
             Transform parent = GameAPP.canvas != null ? GameAPP.canvas.transform : null;

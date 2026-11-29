@@ -2,12 +2,7 @@ using UnityEngine;
 
 public class CherryChomper : Chomper
 {
-    protected override void ChompTarget(Zombie target)
-    {
-        Chomp(target);
-    }
-
-    protected virtual void Chomp(Zombie target)
+    protected override void Chomp(Zombie target)
     {
         target.Die(2);
         StartChewing();

@@ -20,12 +20,6 @@ public class HurricaneBlover : Shooter
             && !zombie.IsAwaitingVisibleEntrance);
     }
 
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        OnFixedUpdate();
-    }
-
     public virtual void AnimStartBlow()
     {
         if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0) return;
@@ -54,7 +48,7 @@ public class HurricaneBlover : Shooter
         if (FogMgr.Instance != null || board.SceneLayout?.HasFog == true) FogMgr.Blown();
     }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (blowing && board != null && GameAPP.theGameStatus == 0 && thePlantHealth > 0) BlowUpdate();
     }
@@ -83,13 +77,7 @@ public class HurricaneBlover : Shooter
         }
     }
 
-    public override void Die(int reason = 0)
-    {
-        DieEventMustExecute();
-        base.Die(reason);
-    }
-
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         blowing = false;
         EventManager.RemoveOwner(this);

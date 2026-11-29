@@ -1,69 +1,36 @@
-using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 
 public class JalaPot : CherryPot
 {
-    public float jalaCD;
+    private float jalaCD;
 
-    protected override void Awake()
+    protected override void OnUpdate()
     {
-        base.Awake();
-        isPot = true;
-        isShort = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        base.OnUpdate();
+        jalaCD = Mathf.Max(0f, jalaCD - Time.deltaTime);
+    }
+
+    public override void InfluenceByJalapeno()
+    {
+        if (board == null || jalaCD > 0f) return;
+        jalaCD = .2f;
+        if (board.boardTag.isTravel) return;
+        var descendants = PlantMixTreeManager.GetTree((MixData.PlantType)16);
+        foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (plant is not Shooter || descendants?.CanMixInto((MixData.PlantType)plant.thePlantType) != true) continue;
+            plant.Recover(20);
+            plant.StartCoroutine(TemporarySpeed(plant, .5f, 5f));
         }
     }
 
-    protected override void Start()
+    internal static IEnumerator TemporarySpeed(Plant plant, float bonus, float seconds)
     {
-        base.Start();
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public virtual void AddSpeed()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void InfluenceByJalapeno()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void OnUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        float previous = plant.thePlantSpeed;
+        plant.AddSpeed(bonus);
+        float delta = plant.thePlantSpeed - previous;
+        yield return new WaitForSeconds(seconds);
+        if (plant != null) plant.AddSpeed(-delta);
     }
 }

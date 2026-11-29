@@ -22,15 +22,9 @@ public class BambooSpruce : SpruceShooter
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     protected override int SpruceBulletType => 151;
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     public virtual void CrashWithZombie(Zombie zombie)
     {

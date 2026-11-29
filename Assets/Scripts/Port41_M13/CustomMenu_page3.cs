@@ -228,7 +228,7 @@ public class CustomMenu_page3 : CustomMenu_page
     }
     public override void InitPage()
     {
-        var cardPrefab = Resources.Load<GameObject>("ui/prefabs/TheCard");
+        var cardPrefab = Resources.Load<GameObject>("ui/cards/prefab/TheCard");
         if (plantViewContent != null && plantViewContent.childCount == 0 && cardPrefab != null)
             InitCards(cardPrefab);
         AddFullStatsButton();
@@ -245,7 +245,7 @@ public class CustomMenu_page3 : CustomMenu_page
         var sld = menu?.LevelData;
         preselectionLoaded = false;
         if (sld == null || selectPlantHeads == null) return;
-        var prefab = Resources.Load<GameObject>("ui/prefabs/TheCard");
+        var prefab = Resources.Load<GameObject>("ui/cards/prefab/TheCard");
         if (prefab == null || !prefab.TryGetComponent<TheCard>(out _)) return;
 
         var plants = sld.preSelectCards;

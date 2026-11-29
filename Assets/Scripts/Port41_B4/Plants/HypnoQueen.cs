@@ -37,7 +37,7 @@ public class HypnoQueen : HyponoEmperor
             zombie.TakeSourcedDamage(DamageType.Normal, zombie.theSecondArmorMaxHealth, (MixData.PlantType)thePlantType);
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (retiring || board == null || GameAPP.theGameStatus != 0) return;
         if (anim != null) anim.SetTrigger("summon");
@@ -50,10 +50,9 @@ public class HypnoQueen : HyponoEmperor
         if (retiring) return;
         retiring = true;
         base.Die(reason);
-        DieEvent();
     }
 
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null) return;
         foreach (Plant plant in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))

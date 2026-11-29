@@ -19,11 +19,9 @@ public class UltimatePlantern : Plantern
         if (deathStarted || board == null) return;
 
         RefreshLight();
-        if (GameAPP.theGameStatus == 0 && this.IsPlantActive() && attributeCountdown <= 0f)
-            AttributeEvent();
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null) return;
         attributeCountdown = PulseInterval;
@@ -57,12 +55,12 @@ public class UltimatePlantern : Plantern
         if (deathStarted) return;
         deathStarted = true;
         RemoveLight();
-        if (reason != (int)DieReason.ByMix) DieEvent();
         base.Die(reason);
     }
 
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
+        if (reason == DieReason.ByMix) return;
         if (board == null || deathEffectStarted) return;
         deathEffectStarted = true;
         Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
@@ -93,7 +91,7 @@ public class UltimatePlantern : Plantern
         if (ultimateLight != null) ultimateLight.color = new Color(1f, 1f, 0.85f, 1f);
     }
 
-    public void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");

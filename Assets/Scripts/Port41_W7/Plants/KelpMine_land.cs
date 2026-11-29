@@ -85,7 +85,7 @@ public class KelpMine_land : PotatoMine
         Die();
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         Zombie zombie = targetZombie;
         targetZombie = null;
@@ -98,7 +98,6 @@ public class KelpMine_land : PotatoMine
     {
         if (retiring) return;
         retiring = true;
-        DieEventMustExecute();
         base.Die(reason);
     }
 

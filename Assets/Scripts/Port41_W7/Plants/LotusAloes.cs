@@ -7,17 +7,9 @@ public class LotusAloes : Plant
         base.Start();
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
         attributeCountdown = 5f;
-        OnAfterInitText();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive() && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         attributeCountdown = 5f;
@@ -29,14 +21,14 @@ public class LotusAloes : Plant
         UpdateText();
     }
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         this.AddAttributeCount(14);
         this.SetAttributeCountdown(1f);
         UpdateText();
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => this.GetAttributeCount().ToString());

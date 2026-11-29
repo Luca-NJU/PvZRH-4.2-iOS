@@ -1,101 +1,59 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class LunarCabbage : SolarCabbage
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
+    private int lightContribution;
 
-    protected override void Start()
-    {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
+    protected override int GetBulletType() => 169;
 
-    protected override void Update()
+    // LunarCabbage has no SolarCabbage recharge effect (PC AttributeEvent returns immediately).
+    public override void AttributeEvent() { }
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        if (board != null && lightContribution != 0) board.AddLightLevel(-lightContribution);
+        lightContribution = 0;
+        base.DieEventMustExecute(reason);
     }
-
-    public override GameObject AnimShoot()
+    protected override void OnUpdate()
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 28, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public override void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-    public virtual void DieEventMustExecute()
-    {
-        CreateParticle.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 5));
-    }
-    public virtual void OnUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        bool active = Lawnf.TravelAdvanced(3003) && Lawnf.GetPlants(thePlantType, board, alloc: true).Count >= 6
+            && Lawnf.GetPlants(909, board, alloc: true).Count >= 6;
+        int desired = active ? 10 : 0;
+        if (desired == lightContribution) return;
+        board.AddLightLevel(desired - lightContribution);
+        lightContribution = desired;
     }
     public override bool SuperSkill()
     {
-        if (!this.IsPlantActive() || board == null) return false;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(69, transform.position, thePlantRow);
-        GameAPP.PlaySound(66, 0.5f, 1f);
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-            if (z != null && Lawnf.InLandStatus(z)) z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
+        if (!BeginSuper()) return false;
+        anim?.SetTrigger("super");
+        if (Lunar.Instance != null && Lunar.Instance.lifeTimer >= 0f)
+        {
+            Lunar.Instance.Init();
+            Lunar.Instance.lifeTimer += 15f;
+        }
+        else
+        {
+            CreateLunar(board);
+            GameAPP.PlaySound(95);
+        }
         return true;
     }
-    public override void UniqueEffect()
+
+    protected override void UniqueEffect(Bullet bullet)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        int bonus = Mathf.Min(500, 100 * this.GetLightLevel());
+        bullet.Damage = attackDamage + (Lawnf.TravelUltimate(22) ? 3 * bonus : bonus);
+        bullet.fromType = (MixData.PlantType)thePlantType;
     }
 
-    protected virtual void CreateLunar()
+    public static void CreateLunar(Board owner)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        if (owner == null) return;
+        bool red = Lawnf.GetPlantCount(302, owner) > 0;
+        var prefab = Resources.Load<GameObject>(red ? "items/RedLunar" : "items/Lunar");
+        if (prefab == null) return;
+        var go = Object.Instantiate(prefab, new Vector3(-25f, 35f, 0f), Quaternion.identity, owner.transform);
+        if (go.TryGetComponent<Lunar>(out var moon)) moon.Init();
     }
 }

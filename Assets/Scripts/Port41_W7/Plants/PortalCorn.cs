@@ -25,20 +25,6 @@ public class PortalCorn : Cornpult
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         return FirePortalCorn(GetBulletType(), attackDamage, altOffsetY);
@@ -66,22 +52,12 @@ public class PortalCorn : Cornpult
     protected override int GetBulletType() => 119;
     protected override int GetBulletType2() => 120;
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     public override GameObject AnimShoot2() => FirePortalCorn(GetBulletType2(), GetButterDamage(), 0);
 
     public virtual void SetShoot()
     {
         // The animation events own the two projectile paths.
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

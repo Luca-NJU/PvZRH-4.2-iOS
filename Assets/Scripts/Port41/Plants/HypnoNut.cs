@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class HypnoNut : WallNut
 {
-    public Transform shoot;
-    public Transform shoot2;
     private float _spawnTimer = 45f;
     private int _lastHp;
     private int[] hyponos = new int[] { 0, 2, 4, 5, 8, 9, 10 };
@@ -59,7 +57,7 @@ public class HypnoNut : WallNut
         }
     }
 
-    protected virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || CreateZombie.Instance == null) return;
         if (board.GetBoxType(thePlantColumn, thePlantRow) == BoxType.Water) return;

@@ -210,7 +210,7 @@ public class ItemManager : MonoBehaviour
     private void Awake() { Instance = this; }
     public Bucket SetBucket(Board board, BucketType theBucketType, Vector2 position)
     {
-        GameObject prefab = Resources.Load<GameObject>($"Items/Bucket_{theBucketType}") ?? Resources.Load<GameObject>("Items/Bucket");
+        GameObject prefab = Resources.Load<GameObject>($"Items/Bucket_{theBucketType}") ?? Resources.Load<GameObject>("items/Bucket");
         if (prefab == null) return null;
         var go = Instantiate(prefab, position, Quaternion.identity, board != null ? board.transform : null);
         return go != null ? go.GetComponent<Bucket>() : null;

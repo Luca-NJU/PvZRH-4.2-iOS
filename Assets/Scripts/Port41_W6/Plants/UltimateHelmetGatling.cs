@@ -5,7 +5,6 @@ public class UltimateHelmetGatling : SuperGatling
     private const int HelmetProjectile = 204;
     private const int GiantHelmetProjectile = 241;
 
-    protected override bool UsesNativeGatlingSequence => true;
 
     protected override int GetBulletType() => HelmetProjectile;
 

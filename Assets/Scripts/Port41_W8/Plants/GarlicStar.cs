@@ -26,25 +26,11 @@ public class GarlicStar : StarFruit
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0) => board != null ? FireStarVolley() : null;
 
     protected override int GetBulletType() => 246;
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     protected override GameObject SetBullet(Vector3 origin, Vector2 direction, int bulletType, int damage)
     {
@@ -60,7 +46,7 @@ public class GarlicStar : StarFruit
         return shot;
     }
 
-    public virtual bool OnEat(Zombie zombie)
+    public override bool OnEat(Zombie zombie)
     {
         if (zombie == null || zombie.theStatus == 1) return false;
         zombie.EatGarlic(this, 1f, true);
@@ -70,16 +56,6 @@ public class GarlicStar : StarFruit
     public virtual void OnEat()
     {
         OnEat(FindNearestZombieInRange(2.0f));
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     protected virtual void SetBullet(Transform _transform, BulletMoveWay theMovingWay)

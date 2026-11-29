@@ -4,8 +4,6 @@ public class Threetang : Tanglekelp
 {
 	public GameObject shoot1;
 
-	public GameObject shoot2;
-
 	public GameObject shoot3;
 
 	protected override void Update()

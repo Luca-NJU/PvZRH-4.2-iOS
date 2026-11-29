@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class Chomper : Plant
+public class Chomper : Attacker
 {
     protected GameObject zombie;
     protected Vector2 pos = new Vector2(-20f, 0f);
@@ -14,6 +14,16 @@ public class Chomper : Plant
     protected Collider2D[] colliders;
 
     private int digestionLevel;
+    private bool enteredBiteState;
+
+    private static readonly int IdleState = Animator.StringToHash("Base Layer.idle");
+    private static readonly int ChewState = Animator.StringToHash("Base Layer.chew");
+
+    protected bool ReadyToBite => board != null && GameAPP.theGameStatus == 0 && isActiveAndEnabled
+        && this.IsPlantActive() && anim != null && anim.isActiveAndEnabled && anim.speed > 0f
+        && zombie == null && (!UsesDigestion || attributeCountdown <= 0f)
+        && this.GetPlantStatus() == PlantStatus.Default && !anim.IsInTransition(0)
+        && anim.GetCurrentAnimatorStateInfo(0).fullPathHash == IdleState;
 
     protected virtual float ChompRange { get; set; } = 2f;
     protected virtual bool UsesDigestion => true;
@@ -38,7 +48,6 @@ public class Chomper : Plant
 
     protected override void Update()
     {
-        float previousCountdown = attributeCountdown;
         base.Update();
 
         if (!UsesDigestion || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
@@ -51,48 +60,88 @@ public class Chomper : Plant
             swallowMaxCountDown = Mathf.Max(5f, (4 - level) * 10f);
         }
 
-        if (previousCountdown <= 0f) return;
+    }
 
-        attributeCountdown = Mathf.Max(0f, attributeCountdown - Time.deltaTime * (this.GetAttributeSpeed() - 1f));
-        if (attributeCountdown == 0f)
-        {
-            Swallow();
-            AdvantureMission.TryAddCount(AdvantureLevel.Day6);
-        }
+    public override void AttributeEvent()
+    {
+        if (!UsesDigestion) return;
+        Swallow();
+        AdvantureMission.TryAddCount(AdvantureLevel.Day6);
     }
 
     protected virtual void Swallow()
     {
-        anim?.SetTrigger("swallow");
-        anim?.SetBool("chew", false);
+        // A digestion accelerator can finish between BiteEvent and the clip's ToChew event.
+        // Queue swallow from the state that owns its transition.
+        if (canToChew) ToChew();
+        this.SetPlantStatus(PlantStatus.Default);
+        SetChomperTrigger("swallow");
+        if (anim == null) return;
+        foreach (var parameter in anim.parameters)
+        {
+            if (parameter.name != "chew") continue;
+            if (parameter.type == AnimatorControllerParameterType.Trigger) anim.ResetTrigger(parameter.nameHash);
+            if (parameter.type == AnimatorControllerParameterType.Bool) anim.SetBool(parameter.nameHash, false);
+            break;
+        }
+    }
+
+    protected void SetChomperTrigger(string name)
+    {
+        if (anim == null || anim.runtimeAnimatorController == null) return;
+        foreach (var parameter in anim.parameters)
+        {
+            if (parameter.name == name && parameter.type == AnimatorControllerParameterType.Trigger)
+            {
+                anim.SetTrigger(parameter.nameHash);
+                return;
+            }
+        }
     }
 
     protected override void FixedUpdate()
     {
         base.FixedUpdate();
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()
-            || anim == null || anim.speed == 0f || !anim.GetCurrentAnimatorStateInfo(0).IsName("idle")
-            || zombie != null || (UsesDigestion && attributeCountdown > 0f))
-            return;
+        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive() || anim == null
+            || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null || anim.speed <= 0f) return;
 
-        ChomperSearchZombie();
+        AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(0);
+        bool idle = state.fullPathHash == IdleState;
+        if (!idle && (state.IsName("bite") || state.IsName("chomp"))) enteredBiteState = true;
+        if (anim.IsInTransition(0)) return;
+
+        // Recover using the authored clip end so slow, paused and long bites retain their timing.
+        if (enteredBiteState && (idle || state.normalizedTime >= 1f && (state.IsName("bite") || state.IsName("chomp"))))
+        {
+            enteredBiteState = false;
+            zombie = null;
+            if (canToChew && attributeCountdown > 0f && anim.HasState(0, ChewState))
+                ToChew();
+            else if (!idle && anim.HasState(0, IdleState))
+                anim.Play(IdleState, 0, 0f);
+            if (this.GetPlantStatus() == PlantStatus.Chomper_bite)
+                this.SetPlantStatus(PlantStatus.Default);
+        }
+        else if (idle && (!UsesDigestion || attributeCountdown <= 0f)
+            && this.GetPlantStatus() == PlantStatus.Chomper_chew)
+            this.SetPlantStatus(PlantStatus.Default);
+        else if (state.fullPathHash == ChewState && attributeCountdown <= 0f)
+        {
+            // A swallow requested before the chew state entered may have been consumed on another layer.
+            SetChomperTrigger("swallow");
+        }
+        if (ReadyToBite) ChomperSearchZombie();
     }
 
     public virtual void ChomperSearchZombie(Collider2D collision = null)
     {
-        if (board == null || anim == null || zombie != null) return;
+        if (!ReadyToBite) return;
 
-        if (board.zombieArray != null)
+        Zombie attacker = FindAttackingZombie();
+        if (attacker != null)
         {
-            foreach (GameObject item in board.zombieArray)
-            {
-                if (item != null && item.TryGetComponent<Zombie>(out var target)
-                    && target.theAttackTarget == gameObject && CanBiteTarget(target))
-                {
-                    BeginBite(target);
-                    return;
-                }
-            }
+            BeginBite(attacker);
+            return;
         }
 
         SetAttackRange();
@@ -101,7 +150,7 @@ public class Chomper : Plant
         Zombie selected = null;
         foreach (Collider2D hit in colliders)
         {
-            if (hit == null || !hit.TryGetComponent<Zombie>(out var target)
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target)
                 || target.theZombieRow != thePlantRow || !CanBiteTarget(target))
                 continue;
 
@@ -112,6 +161,18 @@ public class Chomper : Plant
         }
         if (selected != null)
             BeginBite(selected);
+    }
+
+    protected Zombie FindAttackingZombie()
+    {
+        if (board.zombieArray != null)
+        {
+            foreach (GameObject item in board.zombieArray)
+                if (item != null && item.TryGetComponent<Zombie>(out var target)
+                    && target.theAttackTarget == gameObject && CanBiteTarget(target))
+                    return target;
+        }
+        return null;
     }
 
     protected virtual bool CanBiteTarget(Zombie target)
@@ -142,18 +203,19 @@ public class Chomper : Plant
     protected void BeginBite(Zombie target)
     {
         zombie = target.gameObject;
+        this.SetPlantStatus(PlantStatus.Chomper_bite);
         anim.SetTrigger("bite");
     }
 
     public virtual void BiteEvent()
     {
-        if (zombie != null && zombie.TryGetComponent<Zombie>(out var target)
-            && !target.isMindControlled && !target.beforeDying)
+        if (zombie != null && zombie.TryGetComponent<Zombie>(out var target))
         {
             if (TypeMgr.IsGargantuar(target.theZombieType))
                 target.TakeSourcedDamage(DamageType.Shieldless, this.ScaleMaLiangDamage(40),
                     (MixData.PlantType)thePlantType);
-            else if (target.theStatus < (int)ZombieStatus.Dying || target.theStatus > (int)ZombieStatus.Pol_jump)
+            else if ((uint)(target.theStatus - (int)ZombieStatus.Dying) > 2u
+                && !target.isMindControlled && !target.beforeDying)
             {
                 ChompTarget(target);
                 return;
@@ -162,41 +224,36 @@ public class Chomper : Plant
         ChompBack();
     }
 
-    protected virtual void ChompTarget(Zombie target)
+    protected virtual void ChompTarget(Zombie target) => Chomp(target);
+
+    protected virtual void Chomp(Zombie target)
     {
-        float multiplier = this.GetMaLiangDamageMultiplier();
-        if (multiplier >= 1f)
-            target.Die(2);
-        else
-            target.TakeSourcedDamage(DamageType.Explode, Mathf.RoundToInt(target.theMaxHealth * multiplier),
-                (MixData.PlantType)thePlantType);
+        target.Die(2);
         StartChewing();
         GameAPP.PlaySound(49);
     }
 
     protected void StartChewing()
     {
+        this.SetPlantStatus(PlantStatus.Chomper_chew);
         attributeCountdown = swallowMaxCountDown;
         canToChew = true;
         zombie = null;
     }
 
-    private void ChompBack()
+    protected virtual void ChompBack()
     {
         zombie = null;
-        anim?.SetTrigger("back");
+        canToChew = false;
+        this.SetPlantStatus(PlantStatus.Default);
+        SetChomperTrigger("back");
         GameAPP.PlaySound(49);
-    }
-
-    protected void ResetCount()
-    {
-        attributeCountdown = 0f;
     }
 
     public void ToChew()
     {
-        if (canToChew)
-            anim?.Play("chew");
+        if (canToChew && anim != null && anim.HasState(0, ChewState))
+            anim.Play(ChewState, 0, 0f);
         canToChew = false;
     }
 

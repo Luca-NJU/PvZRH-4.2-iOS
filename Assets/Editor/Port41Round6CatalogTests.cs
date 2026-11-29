@@ -68,7 +68,7 @@ public static class Port41Round6CatalogTests
 			yield return null; // Let the original Start callbacks set up the plants and HUD.
 
 			marigold.thePlantProduceCountDown = 0;
-			yield return null;
+			foreach (var frame in fixture.CollectFlowerCoins(1)) yield return frame;
 			int afterMarigold = EvolutionEconomy.GetMoney();
 			Require(IsFlowerReward(afterMarigold) && fixture.Balances.Count == 1,
 				$"E10 Marigold did not award one wallet credit, balance={afterMarigold}.");
@@ -76,7 +76,7 @@ public static class Port41Round6CatalogTests
 			Debug.Log("[E10 CATALOG STAGE] Marigold credited.");
 
 			twin.thePlantProduceCountDown = 0;
-			yield return null;
+			foreach (var frame in fixture.CollectFlowerCoins(3)) yield return frame;
 			int afterTwin = EvolutionEconomy.GetMoney();
 			Require(fixture.Balances.Count == 3 && IsFlowerReward(fixture.Balances[1] - afterMarigold)
 				&& IsFlowerReward(afterTwin - fixture.Balances[1]),
@@ -244,6 +244,7 @@ public static class Port41Round6CatalogTests
 		private readonly GameObject previousBoardObject = GameAPP.board;
 		private readonly Mouse previousMouse = Mouse.Instance;
 		private readonly CreateCoin previousCoins = CreateCoin.Instance;
+		private readonly CreateItem previousItems = Board.Instance != null ? Board.Instance.GetComponent<CreateItem>() : null;
 		private readonly CreateBullet previousBulletFactory = CreateBullet.Instance;
 		private readonly InGameUIMgr previousHud = InGameUIMgr.Instance;
 		private readonly List<SoundCtrl> previousSound = GameAPP.sound;
@@ -266,8 +267,8 @@ public static class Port41Round6CatalogTests
 			TestBoard.theSun = 91;
 			Board.Instance = TestBoard;
 			Mouse.Instance = boardObject.AddComponent<Mouse>();
-			// The currency credit precedes the optional sunshine drop. Hold that pickup system idle.
 			CreateCoin.Instance = null;
+			CreateItem.Instance = boardObject.AddComponent<CreateItem>();
 			GameAPP.board = boardObject;
 			GameAPP.theGameStatus = 0;
 			GameAPP.sound = new List<SoundCtrl>();
@@ -326,6 +327,18 @@ public static class Port41Round6CatalogTests
 			return pea;
 		}
 
+		public IEnumerable<object> CollectFlowerCoins(int creditCount)
+		{
+			float deadline = Time.realtimeSinceStartup + 8f;
+			while (Balances.Count < creditCount && Time.realtimeSinceStartup < deadline)
+			{
+				// Keep the fixture board's Update disabled while the real coins land and collect.
+				foreach (var coin in TestBoard.GetComponentsInChildren<CoinMoney>(true))
+					coin.transform.SetParent(Root.transform, true);
+				yield return null;
+			}
+		}
+
 		public void VerifyHud(int balance, int sun)
 		{
 			var label = screen.transform.Find("EvolutionMoney")?.GetComponent<TextMeshProUGUI>();
@@ -345,6 +358,7 @@ public static class Port41Round6CatalogTests
 			Board.Instance = previousBoard;
 			Mouse.Instance = previousMouse;
 			CreateCoin.Instance = previousCoins;
+			CreateItem.Instance = previousItems;
 			CreateBullet.Instance = previousBulletFactory;
 			InGameUIMgr.Instance = previousHud;
 			GameAPP.board = previousBoardObject;

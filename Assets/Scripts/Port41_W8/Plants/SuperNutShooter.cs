@@ -1,86 +1,51 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class SuperNutShooter : SuperSnowGatling
 {
     public SpriteRenderer nutBody;
 
-    protected override void Awake()
+    protected override int GetBulletType() => 2;
+
+    protected override Bullet Shoot1()
     {
-        base.Awake();
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        int chance = Lawnf.TravelUltimate(50) ? 6 : 2;
+        if (Random.Range(0, 100) < chance)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            timer = 5f;
+            damageProtectionUntil = Time.time + 5f;
+            flashCountDown = 5f;
+            Recover(thePlantMaxHealth);
+            shieldHealth += thePlantMaxHealth / 4;
+            anim.SetTrigger("superShoot");
+            return null;
         }
+        var go = FireGatlingProjectile(GetGatlingMuzzle(), GetBulletType(), attackDamage);
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return go != null ? go.GetComponent<Bullet>() : null;
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
+    public void AnimShoot2() => Shoot2();
 
-    protected override void Update()
+    protected override Bullet Shoot2()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void AnimShoot2()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        int count = Lawnf.TravelUltimate(51) ? 2 : 1;
+        for (int i = 0; i < count; i++)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            var go = board.createPlant.SetPlant(thePlantColumn, thePlantRow, 255, isFreeSet: true);
+            if (go != null && go.TryGetComponent<BigWallNut>(out var rolling)) rolling.dmg = attackDamage * 20;
         }
-    }
-    public override void Shoot1()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(0, 100), 0.5f, 1f);
-    }
-    public virtual void Shoot2()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
+        return null;
     }
 
-    protected virtual void ReplaceSprite()
+    public override void TakeDamage(int damage)
     {
-        float ratio = (float)thePlantHealth / Mathf.Max(1, thePlantMaxHealth);
-        for (int i = 0; i < transform.childCount; i++)
-        {
-            Transform child = transform.GetChild(i);
-            if (child == null) continue;
-            if (child.name.Contains("1")) child.gameObject.SetActive(ratio <= 0.66f);
-            else if (child.name.Contains("2")) child.gameObject.SetActive(ratio <= 0.33f);
-        }
+        base.TakeDamage(Mathf.Min(damage, thePlantMaxHealth / 4));
+        if (nutBody != null) Lawnf.ChangeSprite(thePlantHealth, thePlantMaxHealth, nutBody.gameObject);
+    }
+
+    public override void Crashed()
+    {
+        if (Time.time < damageProtectionUntil) return;
+        base.Crashed();
     }
 }

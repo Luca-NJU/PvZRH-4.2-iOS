@@ -13,17 +13,7 @@ public class Tower_starNut : TowerNut
         shootPoint = transform.Find("Shoot");
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (upgradeType == TowerUpgradeType.BranchB && attributeCountdown <= 0f
-            && GameAPP.theGameStatus == 0 && board != null && this.IsPlantActive())
-        {
-            AttributeEvent();
-        }
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (upgradeType != TowerUpgradeType.BranchB) return;
         Recover(100);

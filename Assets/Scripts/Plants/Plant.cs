@@ -59,6 +59,9 @@ public partial class Plant : MonoBehaviour
 
 	public GameObject shadow;
 
+	public Transform shoot;
+	public Transform shoot2;
+
 	public int baseLayer;
 
 	private float brightness = 1f;
@@ -76,6 +79,15 @@ public partial class Plant : MonoBehaviour
 	public bool adjustPosByLily;
 
 	protected bool isCrashed;
+
+	internal HoverGardenPlant hoverGardenPlant;
+	internal UltimateJalaPuff jalaPuffProtector;
+	internal float damageProtectionUntil;
+	private float WorkSpeed => hoverGardenPlant != null ? hoverGardenPlant.WorkRate : 1f;
+	private bool retirementStarted;
+	private bool attributeEventPending;
+	private int attributeCountdownRevision;
+	private float previousAttributeCountdown;
 
 	public bool uncrashable;
 
@@ -105,6 +117,8 @@ public partial class Plant : MonoBehaviour
 		{
 			Debug.LogError("Failed to find shadow." + base.gameObject);
 		}
+		if (shoot == null) shoot = transform.Find("Shoot") ?? transform.Find("shoot");
+		if (shoot2 == null) shoot2 = transform.Find("Shoot2") ?? transform.Find("shoot2");
 		anim = GetComponent<Animator>();
 		theConstSpeed = Random.Range(0.9f, 1.1f);
 		zombieLayer = LayerMask.GetMask("Zombie");
@@ -112,7 +126,20 @@ public partial class Plant : MonoBehaviour
 
 	protected virtual void Start()
 	{
+		if (board != null) InitText();
 	}
+
+	public virtual bool OnEat(Zombie eater) => false;
+	public virtual void AttributeEvent() { }
+	protected virtual void OnUpdate() { }
+	protected virtual void OnFixedUpdate() { }
+	public virtual void OnCreate(int theColumn, int theRow) { }
+	public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) { }
+	public virtual bool OnCrash() => false;
+	public virtual bool OnClicked(Mouse mouse) => false;
+	public virtual void DieEvent(DieReason reason = DieReason.Default) { }
+	public virtual void DieEventMustExecute(DieReason reason = DieReason.Default) { }
+	protected virtual void OnAfterInitText() { }
 
 	protected virtual void Update()
 	{
@@ -126,12 +153,16 @@ public partial class Plant : MonoBehaviour
 			fastShoot.OnUpdate();
 		if (effects.TryGetValue(EffectType.Curse, out var curse))
 			curse.OnUpdate();
+		if (!retirementStarted && board != null && this.IsPlantActive() && WorkSpeed > 0f) OnUpdate();
 	}
 
 	protected virtual void FixedUpdate()
 	{
 		MouseFixedUpdate();
 		FlashUpdate();
+		if (!retirementStarted && board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive()
+			&& anim != null && anim.speed > 0f && WorkSpeed > 0f)
+			OnFixedUpdate();
 	}
 
 	private void FlashUpdate()
@@ -208,10 +239,11 @@ public partial class Plant : MonoBehaviour
 
 	protected virtual void PlantUpdate()
 	{
+		if (retirementStarted) return;
 		if (thePlantHealth <= 0)
 		{
-			EventManager.TriggerEvent(GameEvent.PlantZeroHealth, this);
-			Die();
+			ResolveZeroHealth();
+			if (retirementStarted) return;
 		}
 		float playbackSpeed = this is Shooter && GameAPP.theGameStatus == 0
 			? thePlantSpeed * EvolutionModeDirector.OdysseyAttackMultiplier : thePlantSpeed;
@@ -220,14 +252,69 @@ public partial class Plant : MonoBehaviour
 		{
 			WheatUpdate();
 		}
-		if (GameAPP.theGameStatus == 0 && attributeCountdown > 0f)
+		if (!retirementStarted && board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive())
+			UpdateAttributeCountdown(Time.deltaTime * WorkSpeed * this.GetAttributeSpeed());
+	}
+
+	public void SetAttributeCountdown(float remaining, float maximum = -1f)
+	{
+		var state = this.GetExtraState();
+		if (maximum >= 0f)
+			state.eventAttributeCountdownMaximum = Mathf.Max(remaining, maximum);
+		attributeCountdown = Mathf.Max(0f, remaining);
+		previousAttributeCountdown = attributeCountdown;
+		attributeEventPending = attributeCountdown == 0f;
+		attributeCountdownRevision++;
+	}
+
+	public void UpdateAttributeCountdown(float elapsed)
+	{
+		if (attributeCountdown <= 0f && !attributeEventPending) return;
+		var state = this.GetExtraState();
+		float maximum = state.eventAttributeCountdownMaximum;
+		if (maximum >= 0f && previousAttributeCountdown <= 0f && attributeCountdown > 0f)
+			attributeCountdown = Mathf.Max(0.0001f, maximum);
+		attributeCountdown = Mathf.Max(0f, attributeCountdown - elapsed);
+		if (attributeCountdown == 0f)
 		{
-			attributeCountdown -= Time.deltaTime;
+			attributeEventPending = false;
+			int revision = attributeCountdownRevision;
+			AttributeEvent();
+			if (attributeCountdown > 0f && maximum >= 0f && attributeCountdownRevision == revision)
+				attributeCountdown = Mathf.Max(0.0001f, maximum);
+		}
+		previousAttributeCountdown = attributeCountdown;
+	}
+
+	internal void ResolveZeroHealth()
+	{
+		UltimateJalapeno rescuer = jalaPuffProtector;
+		if (rescuer != null && rescuer.GetAttributeCount() == 0)
+		{
+			jalaPuffProtector.DontSet();
+			rescuer = null;
+		}
+		if (rescuer == null && board != null && board.plantArray != null)
+		{
+			foreach (var entry in board.plantArray)
+			{
+				if (entry == null || !entry.TryGetComponent<UltimateJalapeno>(out var pepper)
+					|| pepper.thePlantType != (int)MixData.PlantType.UltimateJalapeno || pepper.GetAttributeCount() <= 0) continue;
+				rescuer = pepper;
+				break;
+			}
+		}
+		if (rescuer != null) rescuer.RecoverAll(this);
+		else
+		{
+			EventManager.TriggerEvent(GameEvent.PlantZeroHealth, this);
+			Die();
 		}
 	}
 
 	public virtual void TakeDamage(int damage)
 	{
+		if (damage > 0 && (damageProtectionUntil > Time.time || SuperMachineNut.RedirectDamage(this, damage))) return;
 		if (damage > 0)
 		{
 			var tm = TravelMgr.Instance;
@@ -293,6 +380,8 @@ public partial class Plant : MonoBehaviour
 
 	public virtual void Die(int reason = 0)
 	{
+		if (retirementStarted) return;
+		retirementStarted = true;
 		if (Mouse.Instance != null && Mouse.Instance.thePlantOnGlove == base.gameObject)
 		{
 			Object.Destroy(Mouse.Instance.theItemOnMouse);
@@ -304,9 +393,17 @@ public partial class Plant : MonoBehaviour
 		{
 			GiveSunInIZ();
 		}
-		EventManager.TriggerEvent((GameEvent)19, this);
-		TryRemoveFromList();
+		DispatchDeath((DieReason)reason);
 		Object.Destroy(base.gameObject);
+	}
+
+	private void DispatchDeath(DieReason reason)
+	{
+		TryRemoveFromList();
+		if (reason != DieReason.ByFreeze && reason != DieReason.Hid && reason != DieReason.Wheel)
+			DieEvent(reason);
+		DieEventMustExecute(reason);
+		EventManager.TriggerEvent(GameEvent.OnPlantDeath, this);
 	}
 
 	protected bool TryRemoveFromList()
@@ -403,7 +500,7 @@ public partial class Plant : MonoBehaviour
 		{
 			return;
 		}
-		if (isCrashed)
+		if (isCrashed || retirementStarted)
 		{
 			return;
 		}
@@ -468,9 +565,11 @@ public partial class Plant : MonoBehaviour
 			Die();
 			break;
 		}
-		if (board.boxType[thePlantColumn, thePlantRow] == 1)
+		if (retirementStarted) return;
+		bool water = board.GetBoxType(thePlantColumn, thePlantRow) == BoxType.Water;
+		if (OnCrash() || water)
 		{
-			Die();
+			Die((int)(water ? DieReason.CrashInWater : DieReason.Crash));
 			return;
 		}
 		if (board.isIZ && !board.isEveStarted)
@@ -492,7 +591,8 @@ public partial class Plant : MonoBehaviour
 			Mouse.Instance.thePlantTypeOnMouse = -1;
 			Mouse.Instance.thePlantOnGlove = null;
 		}
-		TryRemoveFromList();
+		retirementStarted = true;
+		DispatchDeath(DieReason.Crash);
 		Collider2D[] components = GetComponents<Collider2D>();
 		for (int i = 0; i < components.Length; i++)
 		{

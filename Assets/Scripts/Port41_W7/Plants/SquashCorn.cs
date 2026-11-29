@@ -4,7 +4,6 @@ public class SquashCorn : Cornpult
 {
     public GameObject butter;
     [SerializeField] private int butterP = 4;
-    [SerializeField] private float flightTime = 1.5f;
 
     protected override int GetBulletType() => 196;
 
@@ -14,7 +13,7 @@ public class SquashCorn : Cornpult
         return 197;
     }
 
-    public override GameObject AnimShoot() => Launch(GetBulletType());
+    protected override GameObject FireShot() => Launch(GetBulletType());
 
     public override GameObject AnimShoot2() => Launch(GetBulletType2());
 

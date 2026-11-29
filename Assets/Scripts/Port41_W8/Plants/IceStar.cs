@@ -23,47 +23,9 @@ public class IceStar : StarFruit
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Vector2[] dirs = new Vector2[] { Vector2.right, new Vector2(0.707f, 0.707f), Vector2.up, new Vector2(-0.707f, 0.707f), new Vector2(0.707f, -0.707f) };
-        GameObject first = null;
-        foreach (var d in dirs)
-        {
-            var g = Port41BulletHelper.SpawnDirectionalBullet(pos.x, pos.y, thePlantRow, d, 102, dmg, 7.5f, false);
-            if (first == null) first = g;
-        }
-        GameObject go = first;
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
     protected override int GetBulletType() => 102;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Bullet first = Shoot1();
         return first != null ? first.gameObject : null;
@@ -103,22 +65,9 @@ public class IceStar : StarFruit
         }
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
     protected override GameObject SearchZombie()
     {
         if (this == null) return default;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         var z = Lawnf.GetNearestZombie(transform.position, -1, 14f);
         return (z != null && Lawnf.InLandStatus(z.theStatus)) ? z.gameObject : null;
     }

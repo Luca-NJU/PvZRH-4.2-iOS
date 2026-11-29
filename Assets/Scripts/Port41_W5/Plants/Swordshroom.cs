@@ -37,7 +37,7 @@ public class Swordshroom : Shooter
 
     protected bool CanSwing => board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive();
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return null;

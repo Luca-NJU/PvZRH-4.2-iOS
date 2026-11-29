@@ -1,55 +1,17 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class ShulkBamboo : Bamboo
 {
-    protected float _portAttackTimer;
-
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        attributeCountdown = 1.5f;
     }
 
-    protected override void Start()
+    public override void AttributeEvent()
     {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (thePlantAttackInterval > 0f || true)
-        {
-            float interval = thePlantAttackInterval > 0f ? thePlantAttackInterval : 1.5f;
-            _portAttackTimer += Time.deltaTime;
-            if (_portAttackTimer >= interval)
-            {
-                _portAttackTimer = 0f;
-                if (FindNearestZombieInRange(14f, true) != null)
-                {
-                    { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-                }
-            }
-        }
-    }
-
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
+        attributeCountdown = 1.5f;
+        GetShield(AdvantureData.GetResult(66, 2) ? 180 : 60);
+        shieldHealth = Mathf.Min(shieldHealth, thePlantMaxHealth);
     }
 }

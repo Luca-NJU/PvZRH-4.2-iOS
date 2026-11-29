@@ -3,6 +3,8 @@ using UnityEngine;
 
 public class Bullet_springMelon : Bullet_fireMelon
 {
+    public int shootingLevel;
+
     protected override void RotateUpdate()
     {
         if (spriteObject != null && TryGetComponent<Rigidbody2D>(out var rb))

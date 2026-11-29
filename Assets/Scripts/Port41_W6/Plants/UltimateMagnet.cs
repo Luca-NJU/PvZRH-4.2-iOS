@@ -50,28 +50,8 @@ public class UltimateMagnet : LanternMagnet
 
     protected override void Update()
     {
+        base.Update();
         BucketsUpdate();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
     }
 
     public virtual void BucketsUpdate()
@@ -85,7 +65,7 @@ public class UltimateMagnet : LanternMagnet
             if (FindNearestZombieInRange(14f, true) != null) Shoot();
         }
     }
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         MagnetSystem.MagnetSystemUpdate();
@@ -119,25 +99,6 @@ public class UltimateMagnet : LanternMagnet
         int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120);
         Port41BulletHelper.SpawnBullet(transform.position.x + 0.4f, transform.position.y + 0.35f, thePlantRow, 9, 0, dmg);
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board != null && board.zombieArray != null)
-        {
-            int dmg = Mathf.Max(300, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
-            var list = new List<GameObject>(board.zombieArray);
-            foreach (GameObject zGo in list)
-            {
-                if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z)) continue;
-                if (z.theStatus == 1 || z.isMindControlled) continue;
-                if (Vector2.Distance(z.transform.position, transform.position) <= radius)
-                {
-                    z.TakeDamage(10, dmg);
-                }
-            }
-        }
-        GameAPP.PlaySound(40);
     }
 
     protected virtual bool MoreAttrack(Zombie zombie)

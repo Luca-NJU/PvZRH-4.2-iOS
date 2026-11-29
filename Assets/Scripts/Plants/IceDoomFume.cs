@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class IceDoomFume : Shooter
 {
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Bullet projectile = ShootIceDoomFume();
         return projectile != null ? projectile.gameObject : null;

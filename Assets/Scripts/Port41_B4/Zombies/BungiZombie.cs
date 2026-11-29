@@ -82,8 +82,7 @@ public class BungiZombie : Zombie
                 if (nearby is BloverUmbrella blover && nearby.thePlantColumn == targetColumn && nearby.thePlantRow == theZombieRow)
                 {
                     GameAPP.PlaySound(106, 0.5f, 1f);
-                    blover.GetComponent<Animator>()?.SetTrigger("block");
-                    Blocked();
+                    blover.BlockBungi(this);
                     return;
                 }
                 if (nearby is Umbrellaleaf umbrella && umbrella.thePlantSpeed > 0f)

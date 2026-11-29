@@ -3,79 +3,20 @@ using UnityEngine;
 
 public class IceSeaShroom : Plant
 {
-    protected override void Awake()
+    public void Eat() => anim.SetTrigger("eat");
+
+    public void AnimEat()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        Vector2 center = shadow.transform.position;
+        var seen = new HashSet<Zombie>();
+        foreach (var hit in Physics2D.OverlapCircleAll(center, 2f, zombieLayer))
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target) || target.isMindControlled
+                || Mathf.Abs(target.theZombieRow - thePlantRow) > 1 || !Lawnf.InPcLandStatus(target.theStatus)
+                || !seen.Add(target)) continue;
+            target.TakeSourcedDamage(DamageType.IceAll, 20, (MixData.PlantType)thePlantType);
+            target.SetFreeze(4f);
         }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 1, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AnimEat()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void Eat()
-    {
-        var a = anim; if (a != null) a.SetTrigger("eat");
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        ParticleManager.Instance?.SetParticle(85, center + Vector2.up * 0.5f, thePlantRow);
     }
 }

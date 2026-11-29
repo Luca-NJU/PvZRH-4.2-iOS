@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class SnowGatlingPuff : IcePuff
 {
-    public Transform shoot;
-    public Transform shoot2;
     public bool skin;
 
     protected override void Awake()
@@ -12,7 +10,7 @@ public class SnowGatlingPuff : IcePuff
         if (shoot == null) shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

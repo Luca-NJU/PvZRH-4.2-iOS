@@ -75,6 +75,8 @@ public static class Port41EngineeringTests
 			Port41Round30ParityTests.Run();
 			Port41Round31Authentic41Tests.Run();
 			Port41Round17RealGameplayTests.Run();
+			Port41Round96MaLiangChomperTests.Run();
+			Port41Round97AllPlantsAuditTests.RunEditMode();
 		});
 	}
 

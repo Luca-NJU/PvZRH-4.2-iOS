@@ -5,8 +5,6 @@ public class SquashNut : WallNut
 {
     private readonly List<Collider2D> disabledColliders = new List<Collider2D>();
 
-    public Transform shoot;
-    public Transform shoot2;
     private float _jumpCooldown;
     private bool _jumping;
 

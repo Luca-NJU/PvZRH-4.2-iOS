@@ -1,119 +1,72 @@
-using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 
 public class FireSunshroom : Producer
 {
+    private float growthTimer = 150f;
+
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        SetAttributeCountdown(120f);
+        this.SetPlantStatus((PlantStatus)34);
+        this.SetAttributeCount(12);
     }
 
     protected override void Start()
     {
         base.Start();
-        if (thePlantProduceInterval <= 0f) thePlantProduceInterval = 18f;
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (thePlantType is 231 or 232 && anim != null) anim.SetFloat("IdleType", 1f);
     }
 
     protected override void Update()
     {
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
-        var st = this.GetExtraState();
-        st.timer += Time.deltaTime;
-        if (st.timer >= 1.5f)
-        {
-            st.timer = 0f;
-            if (attributeCountdown > 0f) attributeCountdown = Mathf.Max(0f, attributeCountdown - 1.5f);
-            if (attributeCountdown <= 0f && thePlantType >= 0 && gameObject.activeInHierarchy)
-            {
-                if (anim != null) anim.SetTrigger("grow");
-            }
-        }
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
+        if (GameAPP.theGameStatus != 0 || board == null || !this.IsPlantActive() || growthTimer <= 0f) return;
+        growthTimer -= Time.deltaTime * this.GetLightLevel();
+        if (growthTimer >= 0f || thePlantType is not (230 or 231)) return;
+        float remaining = attributeCountdown;
+        Die();
+        var unit = board.createPlant.SetPlant(thePlantColumn, thePlantRow, thePlantType + 1, isFreeSet: true);
+        if (unit == null || !unit.TryGetComponent<FireSunshroom>(out var next)) return;
+        next.SetAttributeCountdown(remaining);
+        if (remaining == 0f) next.AttributeEvent();
     }
 
     protected override void ProduceSun()
     {
-        base.ProduceSun();
-        GameAPP.PlaySound(56, 0.3f, 1.0f);
-        if (CreateCoin.Instance != null)
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+        GameAPP.PlaySound(Random.Range(3, 5), .3f);
+        int type = this.GetPlantStatus() == PlantStatus.Default ? (int)ItemType.BlueSun : (int)ItemType.SmallBlueSun;
+        CreateItem.Instance?.SetCoin(thePlantColumn, thePlantRow, type, 0);
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-    public virtual void DieEvent()
-    {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(118, transform.position, thePlantRow);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        if (board != null) new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: 900);
-    }
-    public virtual void Grow()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    private System.Collections.IEnumerator GrowRoutine()
-    {
-        yield return new WaitForSeconds(0.5f);
-        thePlantMaxHealth = Mathf.Max(thePlantMaxHealth, 450);
-        thePlantHealth = Mathf.Min(thePlantMaxHealth, thePlantHealth + 150);
-        if (anim != null) anim.SetBool("big", true);
+        this.SetPlantStatus(PlantStatus.Default);
+        StartCoroutine(Grow());
+        GameAPP.PlaySound(56, .5f);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    private IEnumerator Grow()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
+        Vector3 target = transform.localScale * 1.5f;
+        Vector3 anchor = shadow.transform.position;
+        while ((target - transform.localScale).sqrMagnitude > .0001f)
         {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            transform.localScale = Vector3.Lerp(transform.localScale, target, .3f);
+            transform.position += anchor - shadow.transform.position;
+            yield return null;
         }
+    }
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
+    {
+        if (thePlantType != 232 || this.GetAttributeCount() <= 0 || shadow == null) return;
+        var point = shadow.transform.position;
+        float radius = this.GetPlantStatus() == PlantStatus.Default ? 2.5f : 1.5f;
+        foreach (var hit in Physics2D.OverlapCircleAll(point, radius, zombieLayer))
+            if (hit.TryGetComponent<Zombie>(out var zombie) && !zombie.isMindControlled && Lawnf.InLandStatus(zombie))
+                zombie.FireFlyed(this.GetAttributeCount());
+        ParticleManager.Instance?.SetParticle((ParticleType)118, point + Vector3.up * .3f, thePlantRow);
     }
 }

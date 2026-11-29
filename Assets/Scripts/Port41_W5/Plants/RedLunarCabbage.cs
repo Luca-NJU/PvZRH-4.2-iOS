@@ -28,20 +28,6 @@ public class RedLunarCabbage : LunarCabbage
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         if (board == null) return null;
@@ -58,7 +44,7 @@ public class RedLunarCabbage : LunarCabbage
         return go;
     }
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     public virtual void SuperEnd()
     {

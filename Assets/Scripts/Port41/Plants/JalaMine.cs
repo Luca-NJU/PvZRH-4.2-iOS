@@ -1,37 +1,27 @@
 using UnityEngine;
 
-public class JalaMine : Plant
+public class JalaMine : ContactMine
 {
-    public Transform shoot;
-    public Transform shoot2;
-    private bool _exploded;
-
-    private void OnTriggerStay2D(Collider2D collision)
+    protected override void ExplodeOnContact()
     {
-        if (_exploded || board == null) return;
-        if (!collision.CompareTag("Zombie")) return;
-        if (collision.TryGetComponent<PolevaulterZombie>(out var pv) && pv.polevaulterStatus != 2) return;
-        Zombie z = collision.GetComponent<Zombie>();
-        if (z != null && z.theZombieRow == thePlantRow && z.theStatus != 1 && !z.isMindControlled)
+        if (board == null) return;
+        Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+        AoeDamage.SmallBombPotato(position, 1f, zombieLayer, thePlantRow, 1800, thePlantType);
+        ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, position, board.VisualRow(thePlantRow));
+        GameAPP.PlaySound(47, .5f);
+        ScreenShake.TriggerShake(.15f);
+        int columns = board.SceneLayout?.Columns ?? board.boxType.GetLength(0);
+        int remaining = 7;
+        for (int distance = 1; distance < columns && remaining > 0; distance++)
         {
-            ExplodeOnContact();
-        }
-    }
-
-    protected virtual void ExplodeOnContact()
-    {
-        if (_exploded) return;
-        _exploded = true;
-        board.CreateFireLine(thePlantRow);
-        for (int c = 0; c < 9; c++)
-        {
-            if (c == thePlantColumn || board.createPlant == null) continue;
-            GameObject pm = board.createPlant.SetPlant(c, thePlantRow, 4);
-            if (pm != null && pm.TryGetComponent<PotatoMine>(out var comp))
+            foreach (int column in new[] { thePlantColumn + distance, thePlantColumn - distance })
             {
-                comp.attributeCountdown = 5f;
+                if (remaining == 0 || column < 0 || column >= columns) continue;
+                var unit = board.createPlant.SetPlant(column, thePlantRow, 4, isFreeSet: true);
+                if (unit == null || !unit.TryGetComponent<PotatoMine>(out var mine)) continue;
+                mine.attributeCountdown = 5f;
+                remaining--;
             }
         }
-        Die();
     }
 }

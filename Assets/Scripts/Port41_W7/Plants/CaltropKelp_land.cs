@@ -2,13 +2,8 @@ using UnityEngine;
 
 public class CaltropKelp_land : Caltrop
 {
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        OnFixedUpdate();
-    }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         var cell = board.gridSystem?.GetGrid(thePlantColumn, thePlantRow);

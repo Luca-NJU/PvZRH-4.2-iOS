@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class SplitPea : PeaShooter
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {
@@ -32,7 +30,7 @@ public class SplitPea : PeaShooter
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (thePlantType != (int)MixData.PlantType.SplitPea)
             return ShootForward(0, 20);

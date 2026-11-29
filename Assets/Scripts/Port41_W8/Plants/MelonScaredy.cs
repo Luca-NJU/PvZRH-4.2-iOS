@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class MelonScaredy : Melonpult
@@ -8,134 +7,136 @@ public class MelonScaredy : Melonpult
     public Transform Melon;
     public float FullChargeTime;
     public int MaxChargeDamage;
-    public float flightTime = 1.1f;
 
-    protected override void Awake()
+    private bool releasingCharge;
+    private float speedBonus;
+
+    public bool IsScared { get; private set; }
+    public bool HasChargedShot { get; private set; }
+    public float ChargeTime { get; private set; }
+
+    protected override int GetBulletType() => 268;
+
+    private bool HasNearZombie()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (GetProtectingPumpkin()?.thePlantType == (int)MixData.PlantType.ScaredyPumpkin) return false;
+        Vector3 center = shadow.transform.position + Vector3.up * .5f;
+        foreach (var contact in Physics2D.OverlapBoxAll(center, new Vector2(3.5f, 2.2f), 0f, zombieLayer))
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Zombie tz = FindNearestZombieInRange(14f, false) ?? FindNearestZombieInRange(16f, true);
-        GameObject targetGo = tz != null ? tz.gameObject : null;
-        GameObject go = Port41BulletHelper.SpawnLobbedBullet(pos.x, pos.y, thePlantRow, targetGo, 34, dmg, 1.8f, 0.75f);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    protected override int GetBulletType() => 34;
-
-    public override GameObject AnimShoot()
-    {
-        Bullet b = Shoot1();
-        return b != null ? b.gameObject : null;
-    }
-
-    public virtual void AnimReleaseCharge()
-    {
-        var a = anim; if (a != null) a.SetTrigger("chargedshoot");
-    }
-    public virtual bool HasNearZombie()
-    {
-        Collider2D[] cols = Physics2D.OverlapBoxAll(transform.position, new Vector2(3.5f, 2.2f), 0f, zombieLayer);
-        foreach (var c in cols)
-        {
-            if (c != null && c.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-                return true;
+            if (!BulletHitFilter.TryResolveZombie(contact, out var target) || target.isMindControlled
+                || target.IsAwaitingVisibleEntrance || target.theHealth <= 0f || target.beforeDying
+                || target.theStatus == (int)ZombieStatus.Dying || target.theStatus is >= 22 and <= 24 or 44)
+                continue;
+            return true;
         }
         return false;
     }
-    protected virtual void OnFixedUpdate()
+
+    protected override void OnFixedUpdate()
     {
-        if (!this.IsPlantActive() || GameAPP.theGameStatus != 0) return;
-        if (HasNearZombie()) this.ModifySpeed(0, -0.3f, false);
-        else this.ModifySpeed(0, SpeedPerShot, false);
-    }
-    private Zombie SearchChargedTarget()
-    {
-        Zombie best = null;
-        float bestDist = float.MaxValue;
-        foreach (var z in Lawnf.GetAllZombies(board))
+        bool nearZombie = HasNearZombie();
+        if (nearZombie && !IsScared)
         {
-            if (z == null || z.theStatus == 1 || z.isMindControlled || !Thrower.ThrowSearchZombie(z)) continue;
-            float d = Vector2.Distance(z.transform.position, transform.position);
-            if (d < bestDist)
-            {
-                bestDist = d;
-                best = z;
-            }
+            if (!HasChargedShot) ChargeTime = 0f;
+            HasChargedShot = false;
+            this.AddSpeed(-speedBonus);
+            speedBonus = 0f;
+            thePlantAttackCountDown = thePlantAttackInterval;
+            anim.ResetTrigger("shoot");
+            anim.ResetTrigger("chargedShoot");
         }
-        return best;
-    }
-    public virtual Bullet Shoot1()
-    {
-        Zombie tz = SearchChargedTarget();
-        if (tz == null || !this.IsPlantActive()) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, Mathf.Max(80, MaxChargeDamage));
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, Melon != null ? Melon : transform.Find("Shoot"), new Vector3(0.4f, 0.4f, 0f));
-        GameObject go = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, tz.gameObject, GetBulletType(), dmg, 1.8f, flightTime);
-        this.ModifySpeed(0, Mathf.Min(MaxSpeedBonus, SpeedPerShot), true);
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
+        else if (!nearZombie && IsScared)
+        {
+            HasChargedShot = true;
+        }
+
+        IsScared = nearZombie;
+        anim.SetBool("NearZombie", IsScared);
+        anim.SetBool("ChargeReady", HasChargedShot && SearchChargedTarget() != null);
+        if (IsScared) ChargeTime = Mathf.Min(ChargeDuration, ChargeTime + Time.fixedDeltaTime);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
+    private float ChargeDuration => Mathf.Max(.1f, FullChargeTime);
 
     protected override void PlantShootUpdate()
     {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        var tz = SearchChargedTarget();
-        if (tz != null && this.IsPlantActive())
+        if (IsScared || anim == null) return;
+        UpdateAttackCountDown();
+        if (thePlantAttackCountDown > 0f || anim.IsInTransition(0)
+            || !anim.GetCurrentAnimatorStateInfo(0).IsName("idle")) return;
+
+        Zombie target = HasChargedShot ? SearchChargedTarget() : ThrowerSearchZombie();
+        if (target == null) return;
+
+        thePlantAttackCountDown = thePlantAttackInterval * Random.Range(.95f, 1.05f);
+        if (!HasChargedShot)
+            anim.SetFloat("ShootSpeed", Mathf.Max(thePlantSpeed, .5f / Mathf.Max(.1f, thePlantAttackCountDown / thePlantSpeed)));
+        anim.SetTrigger(HasChargedShot ? "chargedShoot" : "shoot");
+    }
+
+    private Zombie SearchChargedTarget()
+    {
+        Zombie best = null;
+        float bestDistance = float.PositiveInfinity;
+        Vector3 origin = shadow.transform.position;
+        foreach (var target in Lawnf.GetAllZombies(board))
         {
-        base.PlantShootUpdate();
+            if (!ThrowSearchZombie(target) || target.theHealth <= 0f || target.shadow == null) continue;
+            float distance = (target.shadow.transform.position - origin).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+            best = target;
+            bestDistance = distance;
         }
+        return best;
+    }
+
+    public void AnimReleaseCharge()
+    {
+        if (IsScared || !HasChargedShot || !anim.GetCurrentAnimatorStateInfo(0).IsName("chargedshoot")) return;
+        releasingCharge = true;
+        try { AnimShoot(); }
+        finally { releasingCharge = false; }
+    }
+
+    protected override Bullet Shoot1()
+    {
+        if (!this.IsPlantActive() || IsScared || HasChargedShot != releasingCharge) return null;
+        Zombie target = HasChargedShot ? SearchChargedTarget() : ThrowerSearchZombie();
+        if (target == null || CreateBullet.Instance == null) return null;
+
+        int damage = attackDamage;
+        if (HasChargedShot)
+        {
+            const float baseMelonDamage = 80f;
+            damage = Mathf.RoundToInt(damage * Mathf.Max(1f, MaxChargeDamage / baseMelonDamage * ChargeTime / ChargeDuration));
+        }
+
+        Transform muzzle = Melon != null ? Melon : shoot;
+        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, muzzle, new Vector3(.4f, .4f));
+        GameObject shot = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, target.theZombieRow, target.gameObject,
+            GetBulletType(), damage, 1.8f, flightTime);
+        if (shot == null || !shot.TryGetComponent(out Bullet bullet)) return null;
+        bullet.Damage = damage;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+
+        if (HasChargedShot)
+        {
+            HasChargedShot = false;
+            ChargeTime = 0f;
+            thePlantAttackCountDown = thePlantAttackInterval;
+            anim.SetBool("ChargeReady", false);
+        }
+        else
+        {
+            float updatedBonus = Mathf.Min(MaxSpeedBonus, speedBonus + Mathf.Max(0f, SpeedPerShot));
+            this.AddSpeed(updatedBonus - speedBonus);
+            speedBonus = updatedBonus;
+        }
+
+        if (GetProtectingPumpkin()?.thePlantType == (int)MixData.PlantType.MelonPumpkin) MelonShoot();
+        UniqueEffect(bullet);
+        GameAPP.PlaySound(Random.Range(3, 5));
+        return bullet;
     }
 }

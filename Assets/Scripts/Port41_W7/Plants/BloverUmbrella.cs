@@ -1,90 +1,41 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class BloverUmbrella : Plant
 {
-    protected override void Awake()
+    private void BlockAnimation()
     {
-        base.Awake();
-        isFly = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (this.GetPlantStatus() != PlantStatus.Default) return;
+        anim.SetTrigger("block");
+        this.SetPlantStatus(PlantStatus.Umbrella_blocking);
+    }
+
+    public void Block(Bullet shot)
+    {
+        if (shot == null || shot.UmbrellaRedirected) return;
+        BlockAnimation();
+        shot.UmbrellaRedirected = true;
+        if (shot.theBulletType is 3 or 233)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            EffectManager.SetEffect(this, EffectType.Curse, 1f, 10f);
+            TakeDamage(100);
         }
+        FlashOnce();
+        shot.currentDireciton = new Vector2(shot.currentDireciton.x * 2f, -shot.currentDireciton.y);
+        if (shot.TryGetComponent(out Rigidbody2D body))
+            body.velocity = new Vector2(body.velocity.x * 2f, -body.velocity.y);
+        GameAPP.PlaySound(Random.Range(0, 3));
     }
 
-    protected override void Start()
+    private void OnTriggerEnter2D(Collider2D hit)
     {
-        base.Start();
-        EvolutionFogSystem.ClearFogTemporarily(30f);
+        if (hit.TryGetComponent(out Bullet shot) && shot.isZombieBullet && shot.theBulletRow == thePlantRow)
+            Block(shot);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public void BlockBungi(BungiZombie zombie)
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void Block()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void BlockBungi()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        GameAPP.PlaySound(106);
+        BlockAnimation();
+        zombie.Blocked();
     }
 }

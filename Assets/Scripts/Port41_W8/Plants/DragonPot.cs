@@ -53,29 +53,38 @@ public class DragonPot : CherryPot
             .SuppressCancellationThrow()) return;
         if (plant != null && plant.thePlantHealth > 0) plant.AddSpeed(-delta);
     }
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         Lawnf.SetDroppedCard(transform.position, 0);
     }
-    public virtual void InfluenceByJalapeno()
+    public override void InfluenceByJalapeno()
     {
-        if (board == null) return;
-        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+        if (board == null || jalaCD > 0f) return;
+        jalaCD = .2f;
+        var fire = PlantMixTreeManager.GetTree((MixData.PlantType)16);
+        var pea = PlantMixTreeManager.GetTree((MixData.PlantType)0);
+        var mushroom = PlantMixTreeManager.GetTree((MixData.PlantType)14);
+        foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
         {
-            if (p != null && p != this) AddSpeed(p, nomalAdd, 10);
+            if (plant == null || plant == this || plant.isPot || plant.isPumpkin || plant.isFly) continue;
+            var type = (MixData.PlantType)plant.thePlantType;
+            if ((int)type is 927 or 946 || fire?.CanMixInto(type) != true) continue;
+            if (pea?.CanMixInto(type) == true || mushroom?.CanMixInto(type) == true)
+                plant.StartCoroutine(JalaPot.TemporarySpeed(plant, .05f, 5f));
+            plant.Recover(thePlantMaxHealth / 3);
         }
-        new BoardAction(board).CreateFireLine(thePlantRow, 1800);
     }
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
-    public virtual void OnMove()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
-    public virtual void OnUpdate()
+    protected override void OnUpdate()
     {
+        jalaCD = Mathf.Max(0f, jalaCD - Time.deltaTime);
         UpdateDamage();
     }
     public virtual async void PierdUpdate()

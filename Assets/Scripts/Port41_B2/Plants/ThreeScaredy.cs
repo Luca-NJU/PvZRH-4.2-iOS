@@ -1,19 +1,20 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class ThreeScaredy : Shooter
+public class ThreeScaredy : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
-    public float SpeedPerShot = 0.05f;
+    public float SpeedPerShot = .05f;
     public float MaxSpeedBonus = 1.5f;
     public int BurstVolleyCount = 20;
-    public float BurstInterval = 0.05f;
+    public float BurstInterval = .04f;
 
-    private float _speedBonus;
-    private int _burstRemaining;
-    private float _burstTimer;
-    private int _previousNearCount;
+    private readonly HashSet<Zombie> nearby = new HashSet<Zombie>();
+    private int scaredHeadCount;
+    private int volleysLeft;
+    private float burstTimer;
+    private float speedBonus;
+    private Vector3 burstOrigin;
+    public bool IsScared => scaredHeadCount > 0;
 
     protected override void Awake()
     {
@@ -21,139 +22,96 @@ public class ThreeScaredy : Shooter
         if (shoot == null) shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
     }
 
-    protected override void FixedUpdate()
+    protected override void OnFixedUpdate()
     {
-        base.FixedUpdate();
-        if (GameAPP.theGameStatus != 0 || board == null || !this.IsPlantActive()) return;
-        int near = CountNearZombies();
-        if (anim != null)
+        int count = CountNearZombies();
+        anim.SetBool("LowerScared", count >= 1);
+        anim.SetBool("UpperScared", count >= 2);
+        anim.SetBool("NearZombie", count >= 3);
+        if (count == 3 && scaredHeadCount < 3)
         {
-            anim.SetBool("NearZombie", near >= 3);
-            anim.SetBool("LowerScared", near >= 1);
-            anim.SetBool("UpperScared", near >= 2);
+            speedBonus = 0f;
+            this.ModifySpeed((PlantSpeedAdder)4, 0f);
+            anim.ResetTrigger("shoot");
+            burstOrigin = transform.InverseTransformPoint(shoot.position);
+            volleysLeft = BurstVolleyCount;
+            burstTimer = 0f;
         }
-        if (near >= 3 && _previousNearCount < 3 && _burstRemaining <= 0)
-        {
-            _burstRemaining = BurstVolleyCount > 0 ? BurstVolleyCount : 20;
-            _burstTimer = 0f;
-            _speedBonus = 0f;
-            if (anim != null) anim.SetFloat("ShootSpeed", 1f);
-        }
-        _previousNearCount = near;
-        if (_burstRemaining > 0)
-        {
-            _burstTimer -= Time.fixedDeltaTime;
-            if (_burstTimer <= 0f)
-            {
-                _burstTimer = BurstInterval > 0f ? BurstInterval : 0.05f;
-                _burstRemaining--;
-                FireThreeRows(20);
-            }
-        }
+        scaredHeadCount = count;
+        if (volleysLeft <= 0) return;
+        burstTimer -= Time.fixedDeltaTime;
+        if (burstTimer > 0f) return;
+        Vector3 origin = transform.TransformPoint(burstOrigin);
+        CreatePea(origin, thePlantRow);
+        CreatePea(origin, Mathf.Max(0, thePlantRow - 1));
+        CreatePea(origin, Mathf.Min(board.roadNum - 1, thePlantRow + 1));
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        volleysLeft--;
+        burstTimer += BurstInterval;
     }
 
     private int CountNearZombies()
     {
-        Vector2 center = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-        var seen = new HashSet<Zombie>();
-        foreach (var contact in Physics2D.OverlapBoxAll(center, new Vector2(3.5f, 3.5f), 0f, zombieLayer))
+        if (board == null || shadow == null) return 0;
+        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+            if (p.thePlantType == 1200) return 0;
+        nearby.Clear();
+        foreach (var collider in Physics2D.OverlapBoxAll((Vector2)shadow.transform.position + Vector2.up * .5f,
+                     new Vector2(2.5f, 2.5f), 0f, zombieLayer))
         {
-            if (BulletHitFilter.TryResolveZombie(contact, out var zombie) && zombie.board == board
-                && BulletHitFilter.CanHitGroundZombie(zombie))
-                seen.Add(zombie);
+            if (!BulletHitFilter.TryResolveZombie(collider, out var z) || z.isMindControlled || z.beforeDying
+                || z.IsAwaitingVisibleEntrance || z.theHealth <= 0) continue;
+            nearby.Add(z);
+            if (nearby.Count == 3) break;
         }
-        return seen.Count;
+        return nearby.Count;
     }
 
     protected override GameObject SearchZombie()
     {
-        if (board == null || board.zombieArray == null) return null;
-        float origin = shadow != null ? shadow.transform.position.x : transform.position.x;
-        foreach (GameObject item in board.zombieArray)
+        if (board == null) return null;
+        foreach (var unit in board.zombieArray)
         {
-            if (item == null) continue;
-            if (!item.TryGetComponent<Zombie>(out var zombie) || zombie.board != board
-                || Mathf.Abs(zombie.theZombieRow - thePlantRow) > 1 || !SearchUniqueZombie(zombie))
-                continue;
-
-            float x = zombie.shadow != null ? zombie.shadow.transform.position.x : zombie.transform.position.x;
-            if (x > origin && x < 9.2f)
-                return item;
+            if (unit == null || !unit.TryGetComponent<Zombie>(out var z) || !SearchUniqueZombie(z)) continue;
+            int offset = z.theZombieRow - thePlantRow;
+            if (offset != 0 && !(offset == 1 && scaredHeadCount < 1) && !(offset == -1 && scaredHeadCount < 2)) continue;
+            float x = z.shadow.transform.position.x;
+            if (x > shadow.transform.position.x && x < CreateZombie.GetDefaultEntranceX(board)) return unit;
         }
         return null;
     }
 
-    public override GameObject AnimShoot()
-    {
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()
-            || _previousNearCount >= 3 || _burstRemaining > 0)
-            return null;
-
-        _speedBonus = Mathf.Min(MaxSpeedBonus > 0f ? MaxSpeedBonus : 1.5f, _speedBonus + (SpeedPerShot > 0f ? SpeedPerShot : 0.05f));
-        if (anim != null) anim.SetFloat("ShootSpeed", 1f + _speedBonus);
-        return FireThreeRows(20);
-    }
-
-    private GameObject FireThreeRows(int dmg)
-    {
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));
-        float x = origin.x + 0.1f;
-        float y = origin.y;
-        GameAPP.PlaySound(57);
-        GameObject mainObj = Port41BulletHelper.SpawnBullet(x, y, thePlantRow, 0, 0, dmg);
-        if (thePlantRow > 0) Port41BulletHelper.SpawnBullet(x, y, thePlantRow - 1, 0, 4, dmg);
-        if (board != null && thePlantRow < board.roadNum - 1) Port41BulletHelper.SpawnBullet(x, y, thePlantRow + 1, 0, 5, dmg);
-        return mainObj;
-    }
-
-    protected virtual void CreatePea()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected virtual void OnFixedUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
+    protected override bool Shootable() => scaredHeadCount < 3 && volleysLeft == 0 && base.Shootable();
 
     protected override void PlantShootUpdate()
     {
-        if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
+        if (anim == null || anim.IsInTransition(0) || !anim.GetCurrentAnimatorStateInfo(0).IsName("idle")) return;
         thePlantAttackCountDown -= Time.deltaTime;
-        if (_previousNearCount < 3 && _burstRemaining <= 0 && thePlantAttackCountDown <= 0f
-            && SearchZombie() != null)
-        {
-            thePlantAttackCountDown = thePlantAttackInterval > 0f ? thePlantAttackInterval : 1.4f;
-            if (anim != null) anim.SetTrigger("shoot");
-            else AnimShoot();
-        }
+        if (thePlantAttackCountDown >= 0f || !Shootable()) return;
+        thePlantAttackCountDown = thePlantAttackInterval * Random.Range(.95f, 1.05f);
+        anim.SetFloat("ShootSpeed", Mathf.Max(.01f, thePlantSpeed));
+        anim.SetTrigger("shoot");
     }
 
-    protected virtual Bullet Shoot1()
+    protected override Bullet Shoot1()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theMovingWay = 0;
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
+        if (!this.IsPlantActive() || scaredHeadCount >= 3 || volleysLeft > 0) return null;
+        speedBonus = Mathf.Min(MaxSpeedBonus, speedBonus + SpeedPerShot);
+        this.ModifySpeed((PlantSpeedAdder)4, speedBonus);
+        var center = CreatePea(shoot.position, thePlantRow);
+        if (scaredHeadCount < 1) CreatePea(shoot.position, Mathf.Min(thePlantRow + 1, board.roadNum - 1));
+        if (scaredHeadCount < 2) CreatePea(shoot.position, Mathf.Max(thePlantRow - 1, 0));
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return center;
+    }
+
+    private Bullet CreatePea(Vector3 origin, int row)
+    {
+        var go = CreateBullet.Instance.SetBullet(origin.x + .1f, origin.y, row, GetBulletType(), row == thePlantRow ? 0 : row < thePlantRow ? 4 : 5);
+        if (go == null || !go.TryGetComponent<Bullet>(out var shot)) return null;
+        shot.Damage = attackDamage;
+        shot.fromType = (MixData.PlantType)thePlantType;
+        shot.parentPlant = gameObject;
+        return shot;
     }
 }

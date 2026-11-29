@@ -1993,7 +1993,7 @@ MonoBehaviour:
   isLoopProduce: 0
   isGod: 0
   shoot1: {fileID: 1507398830279409}
-  shoot2: {fileID: 1269939782645039}
+  shoot2: {fileID: 4879937014356837}
   shoot3: {fileID: 1500253962713152}
 --- !u!1 &1539512719002504
 GameObject:

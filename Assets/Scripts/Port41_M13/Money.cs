@@ -64,6 +64,7 @@ public class Money : MonoBehaviour
     {
         Instance = this;
         if (board == null) board = Board.Instance;
+        foreach (var graphic in GetComponentsInChildren<Graphic>(true)) graphic.raycastTarget = false;
     }
     public void EnableMoneyBank()
     {

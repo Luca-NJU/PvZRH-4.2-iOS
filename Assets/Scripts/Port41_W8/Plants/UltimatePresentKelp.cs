@@ -3,7 +3,6 @@ using UnityEngine;
 public class UltimatePresentKelp : ThreePeater
 {
     private const int GoldSquashKelpType = 115;
-    [SerializeField] private Transform shoot;
     private float travelPointsSpeed;
 
     protected override void Start()
@@ -32,7 +31,7 @@ public class UltimatePresentKelp : ThreePeater
             ModifySpeed(PlantSpeedAdder.Self, travelPointsSpeed + 0.25f * Mathf.Min(grid.WaterLevel, 1));
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         var bullet = Shoot1();
         return bullet != null ? bullet.gameObject : null;
@@ -112,7 +111,7 @@ public class UltimatePresentKelp : ThreePeater
         }
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");

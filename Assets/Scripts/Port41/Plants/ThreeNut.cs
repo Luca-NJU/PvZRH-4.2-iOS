@@ -4,8 +4,6 @@ public class ThreeNut : Shooter
 {
     private int crack => _crackStage;
 
-    public Transform shoot;
-    public Transform shoot2;
     private int _crackStage;
 
     protected override void Awake()
@@ -46,7 +44,7 @@ public class ThreeNut : Shooter
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.45f, 0f));
         int dmg = _crackStage == 0 ? 80 : (_crackStage == 1 ? 60 : 40);

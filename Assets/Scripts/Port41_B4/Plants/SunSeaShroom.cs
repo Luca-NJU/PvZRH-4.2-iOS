@@ -10,16 +10,7 @@ public class SunSeaShroom : Producer
         attributeCountdown = 20f;
     }
 
-    protected override void Update()
-    {
-        if (board == null || board != Board.Instance) return;
-
-        base.Update();
-        if (GameAPP.theGameStatus == 0 && thePlantHealth > 0 && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (growLevel >= 2) return;
 

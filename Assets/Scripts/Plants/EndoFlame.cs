@@ -10,7 +10,6 @@ public class EndoFlame : Plant
     {
         if (retired) return;
         retired = true;
-        DieEvent((DieReason)reason);
         base.Die(reason);
     }
 
@@ -27,10 +26,9 @@ public class EndoFlame : Plant
         if (!isCrashed || retired) return;
 
         retired = true;
-        DieEvent(DieReason.Crash);
     }
 
-    protected virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || CreateZombie.Instance == null) return;
         Vector3 pos = shadow != null ? shadow.transform.position : transform.position;
@@ -40,11 +38,11 @@ public class EndoFlame : Plant
             ParticleManager.Instance.SetParticle(ParticleType.RandomCloud, pos.Add(y: 0.4f), thePlantRow);
     }
 
-    protected virtual void DieEvent(DieReason reason = DieReason.Default)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null || reason == DieReason.ByShovel) return;
         Vector2 pos = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-        GameObject prefab = fertilizePrefab != null ? fertilizePrefab : Resources.Load<GameObject>("Items/Fertilize/Ferilize");
+        GameObject prefab = fertilizePrefab != null ? fertilizePrefab : Resources.Load<GameObject>("items/fertilize/Ferilize");
         if (prefab != null)
             Object.Instantiate(prefab, new Vector2(pos.x, pos.y + 0.5f), Quaternion.identity, board.transform);
     }
@@ -93,7 +91,7 @@ public class EndoFlame : Plant
                 p.FlashOnce();
             }
         }
-        GameObject prefab = fertilizePrefab != null ? fertilizePrefab : Resources.Load<GameObject>("Items/Fertilize/Ferilize");
+        GameObject prefab = fertilizePrefab != null ? fertilizePrefab : Resources.Load<GameObject>("items/fertilize/Ferilize");
         if (prefab != null && board != null && Random.Range(0, 10) == 0)
         {
             GameObject go = Object.Instantiate(prefab, transform.position, Quaternion.identity, board.transform);

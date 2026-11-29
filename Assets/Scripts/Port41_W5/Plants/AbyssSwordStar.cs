@@ -6,7 +6,6 @@ public class AbyssSwordStar : SwordStarfruit
 {
     public static AbyssSwordStar Instance;
     public GameObject bigSwordPrefab;
-    [SerializeField] private Transform shoot;
 
     private Vector2 ShootPosition => shoot != null ? shoot.position : transform.position;
 
@@ -37,7 +36,7 @@ public class AbyssSwordStar : SwordStarfruit
 
     public void SetStatus(int status) => this.SetPlantStatus((PlantStatus)status);
 
-    public override void SetSwords()
+    private void SetSwords()
     {
         if (board == null || bigSwordPrefab == null || GameAPP.theGameStatus != 0) return;
 
@@ -114,7 +113,7 @@ public class AbyssSwordStar : SwordStarfruit
         ParticleManager.Instance?.SetParticle(101, position, row);
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public new virtual Bullet Shoot1()
     {

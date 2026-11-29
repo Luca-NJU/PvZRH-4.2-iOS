@@ -146,9 +146,9 @@ public partial class Zombie
     public float attributeCountDown;
     public bool beforeDying;
     public bool isSplited;
-    private float _compatTimer;
 
-    public float GetTimer() => _compatTimer;
+    public float GetTimer(ZombieTimer timer) =>
+        _compatTimerDict.TryGetValue(timer, out float value) ? value : 0f;
 
     public virtual void KnockBack(float distance = 1f, int reason = 0)
     {
@@ -392,7 +392,7 @@ public partial class Zombie
     private float _kelpedTimer;
     private float _kelpedSpeed = 1f;
 
-    private float EffectiveFreezeSpeed => _kelpedTimer > 0f ? Mathf.Min(freezeSpeed, _kelpedSpeed) : freezeSpeed;
+    private float EffectiveFreezeSpeed => portalRemaining > 0f ? 0f : _kelpedTimer > 0f ? Mathf.Min(freezeSpeed, _kelpedSpeed) : freezeSpeed;
 
     public void AddTimer(ZombieTimer zombieTimer, float value)
     {
@@ -900,7 +900,44 @@ public partial class Zombie
         PlayFallSound();
     }
 
-    public virtual void SetPortaled(float timer = 1.5f) => theFreezeCountDown = Mathf.Max(theFreezeCountDown, 0.25f);
+    private float portalRemaining;
+    private float portalElapsed;
+    private Particle portalGlow;
+
+    public virtual void SetPortaled(float timer = 1.5f)
+    {
+        if (theStatus == (int)ZombieStatus.Dying || beforeDying || timer <= 0f) return;
+        if (TypeMgr.IsBossZombie(theZombieType))
+        {
+            int damage = Lawnf.TravelUltimate(41) ? (int)(100 + (theHealth + theFirstArmorHealth) * .01f * timer) : 100;
+            TakeDamage((int)DamageType.Normal, damage);
+            return;
+        }
+        if (portalRemaining <= 0f)
+        {
+            portalElapsed = 0f;
+            AddBuff(EffectType.Portal);
+            Vector2 position = BulletHitFilter.TryGetAimPoint(this, out var point) ? (Vector2)point : (Vector2)transform.position;
+            portalGlow = ParticleManager.Instance?.SetParticle(110, position, theZombieRow);
+            if (portalGlow != null) portalGlow.transform.SetParent(transform, true);
+        }
+        portalRemaining = Mathf.Max(portalRemaining, timer);
+    }
+
+    private void UpdatePortal(float deltaTime)
+    {
+        if (portalRemaining <= 0f || GameAPP.theGameStatus != 0) return;
+        portalElapsed += deltaTime;
+        portalRemaining = Mathf.Max(0f, portalRemaining - deltaTime);
+        bool banish = portalElapsed > CurrentAllHealth / 30;
+        if (!banish && portalRemaining > 0f) return;
+        portalRemaining = 0f;
+        RemoveBuff((int)EffectType.Portal);
+        if (portalGlow != null) Destroy(portalGlow.gameObject);
+        if (banish) Die(1);
+        else TakeDamage((int)DamageType.Shieldless, (int)(portalElapsed * 30f));
+        portalElapsed = 0f;
+    }
 
     private void ShootingDropSun()
     {

@@ -38,34 +38,7 @@ public class UltimateBigSniper : Shooter
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 107, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 107, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
+    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
     public virtual void AnimShoot2Start()
     {
@@ -79,7 +52,7 @@ public class UltimateBigSniper : Shooter
         ParticleManager.Instance?.SetParticle(100, transform.position, Mathf.Clamp(thePlantRow, 0, 11));
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
     }
@@ -142,27 +115,28 @@ public class UltimateBigSniper : Shooter
         if (nz != null && CanHitZombie(nz))
             CalculateAngle(nz.transform.position);
     }
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
         { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
         var a = anim; if (a != null) a.SetTrigger("shoot");
+        return true;
     }
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
-    protected virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (Lawnf.TravelAdvanced(0x2EFA) && this.IsPlantActive())
             PlantShootUpdate();
     }
-    public virtual async void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    public override async void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         var token = this.GetCancellationTokenOnDestroy();
         if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) return;
         DrawLines();
     }
-    protected virtual void OnUpdate()
+    protected override void OnUpdate()
     {
         if (headPos != null)
             headPos.rotation = Quaternion.Slerp(headPos.rotation, Quaternion.Euler(0f, 0f, angle), Time.deltaTime * 10f);
@@ -189,16 +163,6 @@ public class UltimateBigSniper : Shooter
     {
         var nz = FindNearestZombieInRange(14f, true);
         if (nz != null) CalculateAngle(nz.transform.position);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     private float ApplyLowHealthBonus(float dmg)
@@ -286,9 +250,6 @@ public class UltimateBigSniper : Shooter
     protected override void PlantShootUpdate()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (GameAPP.theGameStatus == 0 && SearchZombie() != null)
         base.PlantShootUpdate();
     }

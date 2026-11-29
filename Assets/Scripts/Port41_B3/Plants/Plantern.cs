@@ -133,7 +133,7 @@ public class Plantern : Plant
         }
     }
 
-    protected virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (IsBasePlantern)
         {

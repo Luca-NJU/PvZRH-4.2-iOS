@@ -20,12 +20,6 @@ public class ThornsLotus : IceLotus
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     public override void AnimRecover()
     {
         if (board == null || board != Board.Instance || !isActiveAndEnabled || !this.IsPlantActive()

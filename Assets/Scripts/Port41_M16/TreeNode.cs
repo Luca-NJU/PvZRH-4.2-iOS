@@ -60,11 +60,10 @@ public class TreeNode : MonoBehaviour
     }
     public void AddNode()
     {
-        var pf = Resources.Load<GameObject>("Tree/Node");
-        GameObject go = pf != null ? Instantiate(pf, transform) : new GameObject($"TreeNode_{childs.Count}", typeof(TreeNode));
-        if (pf == null) go.transform.SetParent(transform, false);
-        if (!go.TryGetComponent<TreeNode>(out var tn))
-            tn = go.AddComponent<TreeNode>();
+        // The PC distribution contains no Tree/Node prefab. A child carries the same data component as its parent.
+        var go = new GameObject($"TreeNode_{childs.Count}", typeof(TreeNode));
+        go.transform.SetParent(transform, false);
+        var tn = go.GetComponent<TreeNode>();
         tn.parent = this;
         tn.transform.position = transform.position + new Vector3(0.5f * (childs.Count + 1), -1f, 0f);
         childs.Add(tn);

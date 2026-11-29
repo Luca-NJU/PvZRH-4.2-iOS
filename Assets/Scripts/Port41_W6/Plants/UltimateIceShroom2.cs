@@ -3,7 +3,6 @@ using UnityEngine;
 
 public class UltimateIceShroom2 : Plant
 {
-    [SerializeField] private Transform shoot;
 
     protected override void Start()
     {
@@ -12,18 +11,7 @@ public class UltimateIceShroom2 : Plant
         EventManager.AddListenerOnZombieTakeDamage(OnZombieTakeDamage, this);
     }
 
-    protected override void Update()
-    {
-        bool wasCoolingDown = attributeCountdown > 0f;
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0 ||
-            !wasCoolingDown || attributeCountdown > 0f) return;
-
-        attributeCountdown = 0f;
-        AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null) return;
 
@@ -95,7 +83,7 @@ public class UltimateIceShroom2 : Plant
         var lineObject = new GameObject("IceLine");
         lineObject.transform.SetParent(transform, false);
         var line = lineObject.AddComponent<LineRenderer>();
-        line.sharedMaterial = Resources.Load<Material>("Plants/ElectricOnion/electirc");
+        line.sharedMaterial = Resources.Load<Material>("plants/electriconion/electirc");
         line.sortingLayerName = $"plant{row}";
         line.sortingOrder = 30000;
         line.useWorldSpace = true;

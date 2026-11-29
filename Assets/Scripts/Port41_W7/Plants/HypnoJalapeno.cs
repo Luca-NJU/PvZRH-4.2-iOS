@@ -1,8 +1,6 @@
 public class HypnoJalapeno : Jalapeno
 {
-    private bool detonated;
-
-    public new virtual void AnimExplode()
+    public override void AnimExplode()
     {
         if (detonated || board == null) return;
         detonated = true;

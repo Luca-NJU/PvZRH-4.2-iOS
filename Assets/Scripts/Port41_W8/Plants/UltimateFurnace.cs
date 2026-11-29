@@ -30,15 +30,6 @@ public class UltimateFurnace : SuperFurnace
 
         if (lastCell.x != thePlantColumn || lastCell.y != thePlantRow)
             Near();
-        if (!rejectedPlacement && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        if (board != null && GameAPP.theGameStatus == 0 && thePlantHealth > 0 && !rejectedPlacement)
-            OnFixedUpdate();
     }
 
     public override void Near()
@@ -84,7 +75,7 @@ public class UltimateFurnace : SuperFurnace
         if (es3 != null) es3.SetActive(essenceCount >= 3);
     }
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         if (!rejectedPlacement && thePlantHealth > 0)
             SetEssenceCount(essenceCount + 1);
@@ -107,7 +98,7 @@ public class UltimateFurnace : SuperFurnace
         DropEssence();
     }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || essenceCount <= 0) return;
 
@@ -188,7 +179,6 @@ public class UltimateFurnace : SuperFurnace
         AnimShoot();
     }
 
-    protected override bool UsesLegacyFurnaceAttack => false;
 
     protected override void AnimShoot()
     {

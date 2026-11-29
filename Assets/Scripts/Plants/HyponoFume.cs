@@ -25,7 +25,7 @@ public class HyponoFume : FumeShroom
 			GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
 	}
 
-	public override GameObject AnimShoot()
+	protected override GameObject FireShot()
 	{
 		Shoot1();
 		return null;

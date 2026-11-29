@@ -12,7 +12,7 @@ public class IronPeaZ : PeaShooterZ
 	protected virtual void LoseHeadEvent()
 	{
 		if (board == null || shadow == null) return;
-		GameObject prefab = Resources.Load<GameObject>("Items/Bucket");
+		GameObject prefab = Resources.Load<GameObject>("items/Bucket");
 		if (prefab == null) return;
 
 		Vector3 position = shadow.transform.position + Vector3.up;

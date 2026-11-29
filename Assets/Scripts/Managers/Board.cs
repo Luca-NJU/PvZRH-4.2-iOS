@@ -91,6 +91,15 @@ public partial class Board : MonoBehaviour
 
 	public float holdOnTime;
 
+	public float lastRandomBuffTime;
+	private int nextMaLiangWaveReady = -1;
+	internal bool AutoMaLiangWave { get; set; }
+	internal bool IsMaLiangBoard => GameAPP.theBoardType == (int)LevelType.Challenge
+		&& GameAPP.theBoardLevel == (int)ChallengeLevel.MaLiang;
+	internal bool CanStartMaLiangWave => nextMaLiangWaveReady == theWave && theWave > 0 && theWave < theMaxWave
+		&& GameAPP.theGameStatus == 0 && !over && Time.timeScale > 0f && newZombieWaveCountDown > 0f
+		&& !isHugeWave && !boardTag.disableSummonZombie && iceDoomFreezeTime <= 0f;
+
 	public float iceDoomFreezeTime;
 
 	public bool isIZ;
@@ -254,7 +263,7 @@ public partial class Board : MonoBehaviour
 			return;
 		}
 		int sceneType = UIMgr.GetSceneType(GameAPP.theBoardType, GameAPP.theBoardLevel);
-		Object.Instantiate(Resources.Load<GameObject>("UI/InGameMenu/Tutor"), GameAPP.canvasUp.transform).name = "Tutor";
+		Object.Instantiate(Resources.Load<GameObject>("ui/ingamemenu/Tutor"), GameAPP.canvasUp.transform).name = "Tutor";
 		switch (sceneType)
 		{
 		case 6:
@@ -376,6 +385,7 @@ public partial class Board : MonoBehaviour
 		time += Time.deltaTime;
 		if (GameAPP.theBoardLevel != -1 && GameAPP.theGameStatus == 0)
 		{
+			lastRandomBuffTime = Mathf.Max(0f, lastRandomBuffTime - Time.deltaTime);
 			IceRoadUpdate();
 			if (isIZ && isEveStart && !EveManager.ControlsRounds(this))
 			{
@@ -615,6 +625,16 @@ public partial class Board : MonoBehaviour
 
 	private void UpdateZombieHealth()
 	{
+		if (IsMaLiangBoard)
+		{
+			zombieCurrentWaveHealth = 0f;
+			if (boardEntity.waveZombies.TryGetValue(theWave, out var currentWave))
+				foreach (var zombie in currentWave)
+					if (zombie != null && !zombie.isMindControlled)
+						zombieCurrentWaveHealth += zombie.theHealth + zombie.theFirstArmorHealth + zombie.theSecondArmorHealth * .2f;
+			zombieCurrentHealth = zombieCurrentWaveHealth;
+			return;
+		}
 		int num = 0;
 		foreach (GameObject item in zombieArray)
 		{
@@ -660,7 +680,14 @@ public partial class Board : MonoBehaviour
 		}
 		newZombieWaveCountDown -= Time.deltaTime;
 		holdOnTime += Time.deltaTime;
-		if (zombieCurrentHealth < zombieTotalHealth / Random.Range(3.5f, 4f) && theWave > 0 && holdOnTime > 6f)
+		if (IsMaLiangBoard)
+		{
+			if (theWave > 0 && zombieCurrentWaveHealth <= zombieSpawnHealth && holdOnTime > config.holdTimer)
+				nextMaLiangWaveReady = theWave;
+			if ((AutoMaLiangWave || theWave > theMaxWave * .5f) && CanStartMaLiangWave)
+				newZombieWaveCountDown = -1f;
+		}
+		else if (zombieCurrentHealth < zombieTotalHealth / Random.Range(3.5f, 4f) && theWave > 0 && holdOnTime > 6f)
 		{
 			newZombieWaveCountDown = -1f;
 			holdOnTime = 0f;
@@ -681,7 +708,7 @@ public partial class Board : MonoBehaviour
 			{
 				isHugeWave = true;
 				GameAPP.PlaySound(32);
-				GameObject gameObject = Resources.Load<GameObject>("Board/RSP/HugeWavePrefab");
+				GameObject gameObject = Resources.Load<GameObject>("board/rsp/HugeWavePrefab");
 				if (gameObject == null)
 				{
 					Debug.LogError("hugeWavePrefab预制体加载错误");
@@ -701,6 +728,7 @@ public partial class Board : MonoBehaviour
 			return;
 		}
 		theWave++;
+		if (IsMaLiangBoard) holdOnTime = 0f;
 		EventManager.TriggerEvent(GameEvent.BoardWaveAdd);
 		isHugeWave = false;
 		if (theWave == 1)
@@ -710,7 +738,7 @@ public partial class Board : MonoBehaviour
 		if (theWave == theMaxWave)
 		{
 			GameAPP.PlaySound(33);
-			GameObject gameObject2 = Resources.Load<GameObject>("Board/RSP/FinalWavePrefab");
+			GameObject gameObject2 = Resources.Load<GameObject>("board/rsp/FinalWavePrefab");
 			if (gameObject2 == null)
 			{
 				Debug.LogError("finalWavePrefab预制体加载错误");
@@ -927,9 +955,9 @@ public partial class Board : MonoBehaviour
 		return false;
 	}
 
-	public void ApplyGridHeat(int row, int heat = 500)
+	public void ApplyGridHeat(int row, int heat = 500, bool recoverCrater = true)
 	{
-		if (row < 0 || row >= roadNum || row >= iceRoadX.Length || heat <= 0)
+		if (row < 0 || row >= roadNum || row >= iceRoadX.Length || heat < 0)
 			return;
 		iceRoadX[row] = ClearedIceRoadX;
 		iceRoadFadeTime[row] = 0f;
@@ -939,7 +967,9 @@ public partial class Board : MonoBehaviour
 				continue;
 			if (item is FreezedPlant ice)
 				ice.ApplyHeat(heat);
-			else if (item is Crater crater)
+			else if (!recoverCrater && item.theItemType == GridItemType.Ladder)
+				item.Die();
+			else if (recoverCrater && item is Crater crater)
 				crater.RecoverFromAsh(heat >= 2000 ? 180f : 45f);
 		}
 	}
@@ -949,37 +979,7 @@ public partial class Board : MonoBehaviour
 
 	internal void SetDoom(int theColumn, int theRow, bool setPit, Vector2 position, float damageMultiplier)
 	{
-		var effect = Object.Instantiate(GameAPP.particlePrefab[25], position, Quaternion.identity, base.transform);
-		if (effect.TryGetComponent<Doom>(out var doom)) doom.maLiangDamageMultiplier = damageMultiplier;
-		ScreenShake.TriggerShake();
-		GameAPP.PlaySound(41);
-		if (!setPit)
-		{
-			return;
-		}
-		if (boxType[theColumn, theRow] != 1)
-		{
-			if (isNight)
-			{
-				GridItem.CreateGridItem(theColumn, theRow, 1);
-			}
-			else
-			{
-				GridItem.CreateGridItem(theColumn, theRow, 0);
-			}
-		}
-		GameObject[] array = plantArray;
-		foreach (GameObject gameObject in array)
-		{
-			if (gameObject != null)
-			{
-				Plant component = gameObject.GetComponent<Plant>();
-				if (component.thePlantRow == theRow && component.thePlantColumn == theColumn)
-				{
-					component.Die();
-				}
-			}
-		}
+		boardAction.SetDoom(theColumn, theRow, setPit, position: position, damage: Mathf.RoundToInt(1800f * damageMultiplier));
 	}
 
 	public void CreateExplode(Vector2 v, int theRow)
@@ -996,101 +996,14 @@ public partial class Board : MonoBehaviour
 
 	internal void CreateFreeze(Vector2 pos, float damageMultiplier)
 	{
-		ZombieBall.RemoveCounteredBalls(this, Obstacle.ObstacleType.FireBall);
-		UltimateFurnace.AddIceShroomEssence(this);
-		List<Zombie> list = new List<Zombie>();
-		foreach (GameObject item in zombieArray)
-		{
-			if (item != null)
-			{
-				Zombie component = item.GetComponent<Zombie>();
-				if (component.theStatus != 1 && !component.isMindControlled)
-				{
-					list.Add(component);
-				}
-			}
-		}
-		foreach (Zombie item2 in list)
-		{
-			item2.SetFreeze(4f);
-			item2.TakeDamage(1, Mathf.RoundToInt(20 * damageMultiplier));
-		}
-		GameAPP.PlaySound(67);
-		Object.Instantiate(Resources.Load<GameObject>("Particle/Prefabs/IceShroomExplode"), pos, Quaternion.identity, base.transform);
+		boardAction.CreateFreeze(pos, damage: Mathf.RoundToInt(20f * damageMultiplier));
 	}
 
 	public void CreateFireLine(int row) => CreateFireLine(row, 1f);
 
 	internal void CreateFireLine(int row, float damageMultiplier)
 	{
-		ZombieBall.RemoveCounteredBalls(this, Obstacle.ObstacleType.IceBall, row);
-		GameAPP.PlaySound(42);
-		ScreenShake.TriggerShake();
-		if (fireLineArray[row] == null)
-		{
-			GameObject original = Resources.Load<GameObject>("Particle/Anim/FineLine/FireLine");
-			float num = SceneLayout != null ? SceneLayout.HeightAtX(row, 0f)
-				: base.transform.Find("floor" + row).transform.position.y + 0.3f;
-			num = ((roadNum != 5) ? (2.2f - 1.45f * (float)row) : (1.9f - 1.7f * (float)row));
-			Vector2 vector = new Vector2(-6f, num);
-			GameObject obj = Object.Instantiate(original, vector, Quaternion.identity, base.transform);
-			obj.GetComponent<FireLineMgr>().theFireRow = row;
-			foreach (Transform item in obj.transform)
-			{
-				item.GetComponent<SpriteRenderer>().sortingLayerName = $"particle{row}";
-				item.GetComponent<SpriteRenderer>().sortingOrder += 1000;
-			}
-		}
-		else
-		{
-			Object.Destroy(fireLineArray[row]);
-			fireLineArray[row] = null;
-			CreateFireLine(row, damageMultiplier);
-		}
-		List<Zombie> list = new List<Zombie>();
-		foreach (GameObject item2 in zombieArray)
-		{
-			if (item2 != null)
-			{
-				Zombie component = item2.GetComponent<Zombie>();
-				if (component.theZombieRow == row && !component.isMindControlled)
-				{
-					list.Add(component);
-				}
-			}
-		}
-		foreach (Zombie item3 in list)
-		{
-			int theZombieType = item3.theZombieType;
-			if ((theZombieType == 16 || theZombieType == 18 || theZombieType == 201) && damageMultiplier >= 1f)
-			{
-				item3.Die(2);
-				continue;
-			}
-			item3.Warm();
-			int damage = Mathf.RoundToInt(1800 * damageMultiplier);
-			if (item3.theHealth > damage)
-			{
-				item3.TakeDamage(10, damage);
-			}
-			else
-			{
-				item3.Charred();
-			}
-		}
-		GameObject[] array = plantArray;
-		foreach (GameObject gameObject in array)
-		{
-			if (gameObject != null)
-			{
-				Plant component2 = gameObject.GetComponent<Plant>();
-				if (component2.thePlantRow == row && component2.thePlantType == 1073)
-				{
-					component2.Recover(1000);
-				}
-			}
-		}
-		ApplyGridHeat(row, int.MaxValue);
+		boardAction.CreateFireLine(row, Mathf.RoundToInt(1800f * damageMultiplier));
 	}
 
 	public bool YellowFirePea(Bullet bullet, Plant torch, bool fromThreeTorch = false)
@@ -1320,7 +1233,7 @@ public partial class Board : MonoBehaviour
 
 	private void ShowChoice(int round)
 	{
-		Object.Instantiate(Resources.Load<GameObject>("UI/InGameMenu/Travel/TravelMenu"), GameAPP.canvasUp.transform);
+		Object.Instantiate(Resources.Load<GameObject>("ui/ingamemenu/travel/TravelMenu"), GameAPP.canvasUp.transform);
 		if (round == 7)
 		{
 			TravelMenuMgr.Instance.ChangeText(1);
@@ -1337,7 +1250,7 @@ public partial class Board : MonoBehaviour
 	public void DarkQuit()
 	{
 		if (this != Instance || !isActiveAndEnabled) return;
-		Object.Instantiate(Resources.Load<GameObject>("UI/DarkQuit"));
+		Object.Instantiate(Resources.Load<GameObject>("ui/DarkQuit"));
 		Invoke("DelayNextRound", 1f);
 		SaveMgr.SaveBoard(GameAPP.theBoardLevel);
 	}
@@ -1345,7 +1258,7 @@ public partial class Board : MonoBehaviour
 	public void DelayNextRound()
 	{
 		if (this != Instance || !isActiveAndEnabled) return;
-		Object.Instantiate(Resources.Load<GameObject>("UI/DarkEnter"));
+		Object.Instantiate(Resources.Load<GameObject>("ui/DarkEnter"));
 		GameAPP.ClearItemInCanvas();
 		UIMgr.EnterTravelGame(GameAPP.theBoardType, GameAPP.theBoardLevel, theCurrentSurvivalRound);
 		Object.Destroy(base.gameObject);

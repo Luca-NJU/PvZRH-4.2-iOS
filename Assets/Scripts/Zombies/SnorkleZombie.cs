@@ -100,7 +100,7 @@ public class SnorkleZombie : Zombie
     protected override void ChangeArmSpirte(GameObject arm)
     {
         if (arm == null || !arm.TryGetComponent<SpriteRenderer>(out var sr)) return;
-        Sprite sp = Resources.Load<Sprite>("Zombies/Zombie_snorkle/Zombie_snorkle_outerarm_upper2");
+        Sprite sp = Resources.Load<Sprite>("zombies/zombie_snorkle/Zombie_snorkle_outerarm_upper2");
         if (sp != null) sr.sprite = sp;
     }
 }

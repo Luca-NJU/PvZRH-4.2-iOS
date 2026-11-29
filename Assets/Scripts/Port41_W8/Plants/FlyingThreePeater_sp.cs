@@ -12,7 +12,7 @@ public class FlyingThreePeater_sp : SuperThreePeater_sp
         isFly = true;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null) return null;
         Transform muzzle = transform.Find("Shoot") ?? transform.Find("shoot");
@@ -27,10 +27,6 @@ public class FlyingThreePeater_sp : SuperThreePeater_sp
     {
         if (retiring) return;
         retiring = true;
-        if (reason != (int)DieReason.ByFreeze && reason != (int)DieReason.Hid && reason != (int)DieReason.Wheel)
-            DieEvent();
-        if (reason == (int)DieReason.ByShovel)
-            DieEventMustExecute();
         // Default retirement in the parent also fires every row. The volley owns that effect here.
         int cleanupReason = reason == (int)DieReason.Default && board != null && !board.isIZ
             ? (int)DieReason.BySelf
@@ -38,16 +34,16 @@ public class FlyingThreePeater_sp : SuperThreePeater_sp
         base.Die(cleanupReason);
     }
 
-    public override void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         Board owner = board;
         if (owner == null || owner != Board.Instance) return;
         DeathVolley(owner, transform.position.x, attackDamage, (MixData.PlantType)thePlantType).Forget();
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        if (board != null && board == Board.Instance)
+        if (reason == DieReason.ByShovel && board != null && board == Board.Instance)
             Lawnf.SetDroppedCard(transform.position, MixData.PlantType.SuperThreePeater_sp);
     }
 

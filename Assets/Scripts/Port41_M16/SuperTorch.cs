@@ -1,92 +1,92 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Networking;
-using UnityEngine.Pool;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
-using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Unity.Collections;
-using Unity.Jobs;
-using Unity.VisualScripting;
-using UnityEngine.U2D;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using BLiveConfig = OpenBLive.Runtime.BLiveConfig;
-using WorkView = HoverGardenInterface.WorkView;
-using Indicator = HoverGardenInterface.Indicator;
-using Core;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.Abyss;
-using GameLevel.Tower;
-using GameLevel.OnLine;
-using GameLevel.EventNodes;
-using GameLevel.RogueShooting;
-using GameLevel.RogueShooting.CurseBuffs;
-using AdvBuffData;
-using ZenGarden;
-using AutoChess;
-using RhythmGame;
-using RhythmGameEditor;
-using VarietyFX;
-using PVPScaryPot;
-using HuaLun;
-using UI;
 
 public class SuperTorch : Plant
 {
     private float fireCountDown;
+    private bool dying;
+    private readonly HashSet<Zombie> pulseTargets = new HashSet<Zombie>();
 
-    public SuperTorch()
-    {
-    }
-    protected virtual void DieEvent(DieReason reason = 0)
-    {
-        if (Board.Instance != null) new BoardAction(Board.Instance).CreateFireLine(thePlantRow, 1800);
-    }
-    private void OnTriggerEnter2D(Collider2D collision)
-    {
-        if (collision == null || !collision.TryGetComponent<Bullet>(out var b)) return;
-        if (b.isZombieBullet || b.torchWood == gameObject || b.theBulletRow != thePlantRow) return;
-        b.torchWood = gameObject;
-        if (board != null)
-            board.boardAction.FirePeas(b, this, Mathf.Max(b.theBulletDamage * 2, 40), (int)BulletType.FirePea_orange);
-    }
-    private void ReadyToFire()
-    {
-        if (board != null && GameAPP.theGameStatus == 0)
-        {
-            var target = Lawnf.GetNearestZombie(transform.position, thePlantRow, 4.0f);
-            if (target != null) target.TakeDamage(0, 235);
-        }
-        GameAPP.PlaySound(14);
-    }
     protected override void Update()
     {
         base.Update();
-        if (GameAPP.theGameStatus != 0) return;
-        fireCountDown += Time.deltaTime;
-        if (fireCountDown >= 3f)
+        if (dying || GameAPP.theGameStatus != 0) return;
+        if (fireCountDown > 0f)
         {
-            fireCountDown = 0f;
-            ReadyToFire();
+            fireCountDown -= Time.deltaTime;
+            return;
         }
+        fireCountDown = 1.5f;
+        ReadyToFire();
+    }
+
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (!AdvancedTorchWood.TryGetBullet(collision, this, out Bullet bullet)) return;
+
+        switch (AdvancedTorchWood.TorchBulletType(bullet))
+        {
+            case 0:
+            case 7:
+            case 25:
+            case 26:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 27, 40);
+                break;
+            case 15:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 0, 0);
+                break;
+            case 1:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 105, 3 * bullet.theBulletDamage);
+                break;
+            case 8:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 109, 3 * bullet.theBulletDamage);
+                break;
+            case 11:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 108, 3 * bullet.theBulletDamage);
+                break;
+            case 153:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 154, 30);
+                break;
+            case 175:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 87, 30);
+                break;
+            case 204:
+                AdvancedTorchWood.ConvertBullet(bullet, this, 205, 3 * bullet.theBulletDamage);
+                break;
+        }
+    }
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
+    {
+        if (dying) return;
+        dying = true;
+        board?.boardAction.CreateFireLine(thePlantRow, 1800, fromType: thePlantType);
+        base.DieEvent(reason);
+    }
+
+    private void ReadyToFire()
+    {
+        if (board == null || shadow == null) return;
+
+        pulseTargets.Clear();
+        Collider2D[] hits = Physics2D.OverlapBoxAll(shadow.transform.position, new Vector2(4f, 4f), 0f, zombieLayer);
+        foreach (Collider2D hit in hits)
+        {
+            if (!hit.TryGetComponent(out Zombie zombie) || zombie.theZombieRow != thePlantRow ||
+                zombie.theStatus == 1 || zombie.isMindControlled || zombie.board != board || !pulseTargets.Add(zombie))
+                continue;
+
+            GameObject prefab = GameAPP.particlePrefab[35];
+            if (pulseTargets.Count <= 3 && prefab != null && zombie.shadow != null)
+            {
+                GameObject effect = Instantiate(prefab, zombie.shadow.transform.position, Quaternion.identity, board.transform);
+                if (effect.TryGetComponent(out SpriteRenderer sprite))
+                    sprite.sortingLayerName = $"particle{board.VisualRow(thePlantRow)}";
+            }
+            zombie.TakeSourcedDamage(DamageType.NormalAll, attackDamage, (MixData.PlantType)thePlantType);
+            zombie.Warm();
+        }
+
+        if (pulseTargets.Count > 0) GameAPP.PlaySound(Random.Range(59, 61), 0.5f, 1f);
     }
 }

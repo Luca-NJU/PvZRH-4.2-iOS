@@ -1,92 +1,40 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateCannon : CobCannon
 {
-    private float _subTimer = 1.5f;
+    public override void FirstLoad() => this.SetAttributeCountdown(1f);
 
-    protected override void Awake()
+    public override void StartShoot()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
+        base.StartShoot();
+        if (Lawnf.TravelUltimate(15)) this.SetAttributeCountdown(thePlantAttackInterval / 3f);
     }
 
     protected override void Update()
     {
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        _subTimer -= Time.deltaTime;
-        if (_subTimer <= 0f)
-        {
-            _subTimer = Random.Range(0.95f, 1.05f) * 1.5f;
-            SubShootUpdate();
-        }
+        if (board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive()) SubShootUpdate();
     }
 
-    public virtual void AnimSubShoot()
+    public void SubShootUpdate()
     {
-        if (board != null && CreateBullet.Instance != null)
-        {
-            var bGo = CreateBullet.Instance.SetBullet(transform.position.x + 0.4f, transform.position.y + 0.3f, thePlantRow, 5, 0);
-            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) b.theBulletDamage = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        }
-        GameAPP.PlaySound(5);
-    }
-    public override void FirstLoad()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public override void Shoop()
-    {
-        if (GameAPP.theGameStatus != 0) return;
-    }
-    public override void ShootSound() => base.ShootSound();
-    public override void StartShoot()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void SubShootUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        thePlantAttackCountDown -= Time.deltaTime;
+        if (thePlantAttackCountDown > 0f) return;
+        thePlantAttackCountDown = Random.Range(.95f, 1.05f) * 1.5f;
+        if (SearchZombie() != null || SearchBoss() != null) anim.SetTrigger("subshoot");
     }
 
-    protected override void AnimShoot()
+    public void AnimSubShoot()
     {
-        LaunchVariantShot(84);
+        Vector3 muzzle = transform.GetChild(1).position;
+        var go = CreateBullet.Instance.SetBullet(muzzle.x, muzzle.y, thePlantRow, 85, 0);
+        if (go != null && go.TryGetComponent<Bullet>(out var shot))
+        {
+            shot.Damage = Mathf.FloorToInt(attackDamage * .2f);
+            shot.fromType = (MixData.PlantType)thePlantType;
+        }
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
     }
+
+    protected override void AnimShoot() => LaunchVariantShot(84);
 }

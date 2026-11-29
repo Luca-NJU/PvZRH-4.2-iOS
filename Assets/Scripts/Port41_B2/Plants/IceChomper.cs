@@ -3,8 +3,12 @@ using UnityEngine;
 
 public class IceChomper : Chomper
 {
-    public Transform shoot;
-    public Transform shoot2;
+
+    protected override float ChompRange
+    {
+        get => base.ChompRange + 1f;
+        set => base.ChompRange = value;
+    }
 
     private readonly HashSet<Zombie> biteTargets = new HashSet<Zombie>();
 
@@ -19,9 +23,7 @@ public class IceChomper : Chomper
         }
         else
         {
-            zombie = null;
-            anim?.SetTrigger("back");
-            GameAPP.PlaySound(49);
+            ChompBack();
         }
 
         if (board == null) return;
@@ -29,12 +31,12 @@ public class IceChomper : Chomper
         biteTargets.Clear();
         foreach (var hit in Physics2D.OverlapCircleAll(origin, 2f, zombieLayer != 0 ? zombieLayer : ~0))
         {
-            if (hit == null || !hit.TryGetComponent(out Zombie nearby) || nearby.board != board ||
-                !Lawnf.InLandStatus(nearby) || !Squash.IsThrowLandStatus(nearby) ||
+            if (!BulletHitFilter.TryResolveZombie(hit, out Zombie nearby) || nearby.board != board ||
+                !Lawnf.InPcLandStatus(nearby.theStatus) ||
                 Mathf.Abs(nearby.theZombieRow - thePlantRow) > 1 || !biteTargets.Add(nearby))
                 continue;
 
-            nearby.SetCold(10f);
+            nearby.SetCold(15f);
             nearby.AddfreezeLevel(51);
             nearby.TakeSourcedDamage(DamageType.MaxDamage, attackDamage, (MixData.PlantType)thePlantType);
         }

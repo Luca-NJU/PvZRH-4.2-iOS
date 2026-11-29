@@ -25,12 +25,6 @@ public class WaterLichen : Lichen
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     protected void ChangeEnergy(int value)
     {
         int cnt = Mathf.Max(0, this.GetAttributeCount() + value);
@@ -63,11 +57,11 @@ public class WaterLichen : Lichen
         ChangeEnergy(15);
     }
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         ChangeEnergy(15);
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
@@ -78,7 +72,7 @@ public class WaterLichen : Lichen
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
 
         bool charged = this.GetAttributeCount() > 0;
-        int dmg = attackDamage > 0 ? attackDamage : Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
+        int dmg = attackDamage;
         foreach (Zombie zombie in zombieList)
         {
             if (!Lawnf.InLandStatus(zombie)) continue;

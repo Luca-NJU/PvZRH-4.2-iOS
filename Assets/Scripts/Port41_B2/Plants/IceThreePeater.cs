@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class IceThreePeater : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     private const int IceBeanPea = 97;
 
@@ -24,7 +22,7 @@ public class IceThreePeater : ThreePeater
         return null;
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public virtual CreateBullet.BulletType GetBulletType()
     {

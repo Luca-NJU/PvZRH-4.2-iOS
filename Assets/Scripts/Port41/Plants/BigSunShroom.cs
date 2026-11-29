@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class BigSunShroom : Producer
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int _bankedSun;
     private float _absorbTimer;
 

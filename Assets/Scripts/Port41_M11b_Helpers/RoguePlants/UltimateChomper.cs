@@ -1,91 +1,183 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using BulletType = CreateBullet.BulletType;
 
 public class UltimateChomper : SuperChomper
 {
-    public override void AnimShoot()
+    public bool eatRecover = true;
+    private bool undead;
+    private float undeadTimer;
+    private float undeadCooldown = 10f;
+    protected override float OverhealDecay => 0.1f;
+
+    protected override void Update()
     {
-        if (board == null) return;
-        Transform muzzle = transform.Find("Shoot");
-        Vector3 pos = muzzle != null ? muzzle.position : transform.position + Vector3.right * 0.5f;
-        var go = CreateBullet.Instance != null ? CreateBullet.Instance.SetBullet(pos.x, pos.y, thePlantRow, (int)BulletType.NormalTrack, 1) : null;
-        if (go != null && go.TryGetComponent<Bullet>(out var b))
-            b.theBulletDamage = Mathf.Max(120, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120));
-        GameAPP.PlaySound(UnityEngine.Random.Range(3, 5));
+        base.Update();
+        if (GameAPP.theGameStatus != 0) return;
+        if (undeadCooldown > 0f && (undeadCooldown -= Time.deltaTime) <= 0f)
+        {
+            undead = true;
+            undeadTimer = 0f;
+        }
+        if (undeadTimer > 0f && (undeadTimer -= Time.deltaTime) <= 0f)
+        {
+            undead = false;
+            undeadTimer = 0f;
+        }
     }
 
-    protected virtual void Bite(Zombie zombie)
+    public override void StarUp() => starUp = true;
+
+    public override void TakeDamage(int damage)
     {
-        if (zombie == null) return;
-        int dmg = TypeMgr.IsBossZombie((ZombieType)zombie.theZombieType)
-            ? Mathf.Max(200, Mathf.RoundToInt(zombie.theMaxHealth * 0.1f))
-            : Mathf.Max(400, zombie.theMaxHealth);
-        zombie.TakeDamage(0, dmg);
-        if (Lawnf.TravelAdvanced(12032)) Summon();
-        this.SetAttributeCountdown(Lawnf.TravelUltimate(10) ? 2f : 5f);
+        base.TakeDamage(damage);
+        if (!undead || thePlantHealth > 0) return;
+        thePlantHealth = 1;
+        ReplaceSprite();
+        if (undeadTimer <= 0f)
+        {
+            undeadTimer = 5f;
+            undeadCooldown = 10f;
+        }
     }
 
     public override void BiteEvent()
     {
-        if (zombie != null && zombie.TryGetComponent<Zombie>(out var target))
+        var selected = zombie != null ? zombie.GetComponent<Zombie>() : null;
+        if (selected != null && !selected.isMindControlled) Bite(selected);
+        SetAttackRange();
+        var hitTargets = new HashSet<Zombie>();
+        foreach (Collider2D hit in Physics2D.OverlapBoxAll(pos, range, 0f, zombieLayer))
         {
-            Bite(target);
-            GameAPP.PlaySound(49);
-            return;
+            if (!BulletHitFilter.TryResolveZombie(hit, out var other) || other == selected
+                || other.theZombieRow != thePlantRow || !CanBiteTarget(other) || !hitTargets.Add(other)) continue;
+            Bite(other);
         }
-        Vector2 center = (Vector2)transform.position + Vector2.right * 0.8f;
-        var cols = Physics2D.OverlapBoxAll(center, new Vector2(2f, 1.5f), 0f);
-        foreach (var c in cols)
+        zombie = null;
+        GameAPP.PlaySound(49);
+    }
+
+    protected virtual void Bite(Zombie target)
+    {
+        var source = (MixData.PlantType)thePlantType;
+        int count = this.GetAttributeCount();
+        if (attributeCountdown <= 0f)
         {
-            if (c != null && c.TryGetComponent<Zombie>(out var z) && !z.isMindControlled && z.theStatus != 1)
+            if (TypeMgr.IsBossZombie(target.theZombieType))
+                target.TakeSourcedDamage(DamageType.MaxDamage, 1000000, source);
+            else
             {
-                Bite(z);
-                break;
+                target.Die(2);
+                if (Lawnf.TravelAdvanced(12032)) Summon();
+            }
+            attributeCountdown = Lawnf.TravelUltimate(1) ? 15f : 40f;
+            this.SetAttributeCount(Mathf.Min(485, count + 1));
+            Recover((float)thePlantMaxHealth * 4);
+            undead = true;
+            undeadTimer = 0f;
+            if (starUp) SetChomperTrigger("supershoot");
+        }
+        else
+        {
+            float biteBonus = (3f + count * 0.2f)
+                * ((long)target.theMaxHealth + target.theFirstArmorMaxHealth) * 0.01f;
+            int damage = attackDamage;
+            if (board != null && board.boardTag.isTravel)
+            {
+                float travelDamage = damage + damage * 0.001f * biteBonus;
+                target.TakeSourcedDamage(DamageType.NormalAll, (int)travelDamage, source);
+                Recover(travelDamage);
+            }
+            else
+            {
+                target.TakeSourcedDamage(DamageType.NormalAll, damage, source);
+                Recover(damage);
+                if (TravelRogueManager.IsLevel)
+                    target.TakeSourcedDamage(DamageType.NormalAll, (int)(damage * (1f + count * 0.05f)), source);
+                else
+                    target.TakeDamage((int)DamageType.NormalAll, (int)biteBonus);
             }
         }
         GameAPP.PlaySound(49);
     }
 
-    protected virtual void LimHealth()
-    {
-        if (Lawnf.TravelAdvanced(12032))
-            thePlantMaxHealth = Mathf.Max(thePlantMaxHealth, 8000);
-        if (thePlantHealth > thePlantMaxHealth) thePlantHealth = thePlantMaxHealth;
-        if (thePlantHealth < 0) thePlantHealth = 0;
-    }
-
-    protected virtual void OnAfterInitText()
-    {
-        if (thePlantMaxHealth < 4000) thePlantMaxHealth = 4000;
-        if (thePlantHealth < thePlantMaxHealth) thePlantHealth = thePlantMaxHealth;
-        LimHealth();
-    }
+    public override void Recover(int health) => Recover((float)health);
 
     public virtual void Recover(float health, DamageType damageType = DamageType.Normal, bool particle = true, bool continuous = false)
     {
-        int amt = Mathf.Max(1, Mathf.RoundToInt(health * (Lawnf.TravelUltimate(10) ? 1.5f : 1f)));
-        base.Recover(amt);
-        if (particle)
-            CreateParticle.SetParticle((int)ParticleType.Health, transform.position, thePlantRow);
+        if (Lawnf.TravelUltimate(0)) health *= 3f;
+        if (!eatRecover) health /= 100f;
+        long cap = System.Math.Min(1000000000L, (long)thePlantMaxHealth * 4);
+        if (board != null && Lawnf.TravelAdvanced(3000) && board.plantArray != null)
+        {
+            foreach (var entry in board.plantArray)
+            {
+                if (entry == null || !entry.TryGetComponent<Plant>(out var plant)) continue;
+                if (plant.thePlantType != 913 && plant.thePlantType != 925) continue;
+                cap = 1000000000L;
+                break;
+            }
+        }
+        RecoverWithCap((int)Mathf.Min(1000000000, health), cap, particle);
     }
 
     private void Summon()
     {
-        if (CreateZombie.Instance == null) return;
-        CreateZombie.Instance.SetZombieWithMindControl(thePlantColumn, thePlantRow, (int)ZombieType.Gargantuar, transform.position.x + 0.5f, false);
-        CreateParticle.SetParticle((int)ParticleType.MindControl, transform.position + Vector3.right * 0.5f, thePlantRow);
-        GameAPP.PlaySound(30);
+        if (CreateZombie.Instance == null || board == null) return;
+        float x = shadow != null ? shadow.transform.position.x : transform.position.x;
+        for (int row = 0; row < board.roadNum; row++)
+        {
+            var spawned = CreateZombie.Instance.SetZombieWithMindControl(thePlantColumn, row,
+                (int)ZombieType.UltimateChomperZombie, x);
+            if (spawned == null || !spawned.TryGetComponent<Zombie>(out var ally)) continue;
+            ally.theMaxHealth = (int)System.Math.Min(int.MaxValue, (long)thePlantMaxHealth * 4);
+            ally.theHealth = ally.theMaxHealth;
+            ally.theAttackDamage = (int)((attackDamage / 100) * (1f + this.GetAttributeCount() * 0.05f));
+            CreateParticle.SetParticle((int)ParticleType.MindControl, ally.shadow.transform.position + Vector3.up * 0.7f, row);
+        }
+    }
+
+    public override void AnimShoot()
+    {
+        if (board == null || CreateBullet.Instance == null) return;
+        if (starUp)
+            StartCoroutine(Shooting());
+        else
+        {
+            Vector3 pos = (transform.Find("Shoot") ?? transform).position;
+            FireCherry(pos);
+        }
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+    }
+
+    private Bullet FireCherry(Vector3 pos)
+    {
+        var go = CreateBullet.Instance.SetBullet(pos.x, pos.y, thePlantRow, (int)BulletType.SuperCherry, 0);
+        if (go == null || !go.TryGetComponent<Bullet>(out var bullet)) return null;
+        bullet.Damage = (int)((long)attackDamage * 3 / 10);
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+        return bullet;
     }
 
     private IEnumerator Shooting()
     {
-        for (int i = 0; i < 3; i++)
+        Vector3 origin = (transform.Find("Shoot") ?? transform).position;
+        var step = new WaitForFixedUpdate();
+        for (int volley = 0; volley < 5; volley++)
         {
-            AnimShoot();
-            yield return new WaitForSeconds(0.15f);
+            if (board == null || CreateBullet.Instance == null || thePlantHealth <= 0) yield break;
+            for (int shot = 0; shot < 5; shot++)
+            {
+                Vector3 pos = origin + new Vector3(Random.Range(-0.1f, 0.1f), Random.Range(-0.1f, 0.1f));
+                var bullet = FireCherry(pos);
+                if (bullet == null) continue;
+                bullet.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(-30f, 30f));
+                bullet.StraightSpeed = Random.Range(12f, 14f);
+            }
+            yield return step;
         }
-        FlashOnce();
     }
 
     public void SuperShoot()

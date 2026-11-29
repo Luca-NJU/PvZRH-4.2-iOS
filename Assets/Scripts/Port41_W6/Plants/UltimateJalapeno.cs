@@ -1,132 +1,85 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateJalapeno : Plant
 {
+    private int kills;
+
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        this.AddAttributeCount(1);
     }
 
     protected override void Start()
     {
         base.Start();
-        Invoke(nameof(AnimExplode), 0.75f);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        if (board == null) return;
+        if (Lawnf.GetPlantCount(thePlantType, board) > board.roadNum + 2)
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            var card = Lawnf.SetDroppedCard(shadow.transform.position, (MixData.PlantType)thePlantType);
+            if (card != null && this is UltimateJalaPuff) card.usedTimes = 2;
+            InGameText.Instance?.ShowText("究极黑曜石辣椒数量已达上限", 3f, -400f);
+            Die((int)DieReason.BySelf);
+            return;
+        }
+        EventManager.AddListener_obj(GameEvent.ZombieDeath, OnZombieDeath, this);
+    }
+
+    private void OnZombieDeath(object value)
+    {
+        if (!(value is Zombie zombie) || zombie.isMindControlled) return;
+        bool upgrade = Lawnf.TravelUltimate(46);
+        int maximum = upgrade ? 10 : 3;
+        if (upgrade && zombie.theZombieType != 243 && TypeMgr.IsLeaderZombie(zombie.theZombieType))
+            GainCharge(maximum);
+        if (++kills >= 500)
+        {
+            kills -= 500;
+            GainCharge(maximum);
         }
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    private void GainCharge(int maximum)
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 3600);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
+        this.SetAttributeCount(Mathf.Min(maximum, this.GetAttributeCount() + 1));
+        InitText();
     }
 
-    public virtual void AnimExplode()
+    protected override void OnAfterInitText()
     {
-        if (board != null) new BoardAction(board).CreateFireLine(thePlantRow, 1800);
-        RecoverAll();
+        GetComponentInChildren<HealthSlider>(true)?.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
     }
-    public virtual void DieEvent()
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
+        if (reason != DieReason.BySelf) OnDeath();
     }
-    public virtual void DieEventMustExecute()
+
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        EventManager.RemoveOwner(this);
-        if (board != null) new BoardAction(board).CreateFireLine(thePlantRow, 1800);
+        EventManager.RemoveListener(GameEvent.ZombieDeath, OnZombieDeath);
     }
-    protected void GetEnergy(int max = 100)
-    {
-        attributeCountdown = Mathf.Min(max, attributeCountdown + 10f);
-    }
-    protected virtual void LimCount()
-    {
-        if (GameAPP.theGameStatus != 0) return;
-        if (Lawnf.GetPlantCount(thePlantType, board) > 10)
-        {
-            Lawnf.SetDroppedCard(transform.position + new Vector3(0f, 0.5f, 0f), thePlantType);
-            if (InGameText.Instance != null)
-                InGameText.Instance.ShowText("已达场上数量上限", 3.0f, -400f);
-            Die(0);
-        }
-    }
-    public virtual void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
+
     public virtual void OnDeath()
     {
-        if (board != null) new BoardAction(board).CreateFireLine(thePlantRow, 1800);
-    }
-
-    public virtual void RecoverAll()
-    {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        RecoverAllTarget(null);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
         if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        for (int row = 0; row < board.roadNum; row++)
+            board.boardAction.CreateFireLine(row, attackDamage, fix: true, fromType: thePlantType);
+        board.boardAction.CreateFreeze(shadow.transform.position, 4f);
     }
 
-    protected void OnZombieDeath(object value)
+    public virtual void RecoverAll(Plant dyingPlant)
     {
-        if (GameAPP.theGameStatus != 0) return;
-        if (value is Zombie z && TypeMgr.IsLeaderZombie((ZombieType)z.theZombieType) && Lawnf.TravelUltimate(11))
-        {
-            this.AddAttributeCount(1);
-            Recover(Mathf.Max(50, thePlantMaxHealth / 10));
-        }
+        foreach (Plant plant in Lawnf.GetAllPlants(board)) Rescue(plant, plant.thePlantMaxHealth / 2);
+        this.AddAttributeCount(-1);
+        InitText();
+        OnDeath();
     }
 
-    public void RecoverAllTarget(Plant _plant)
+    protected static void Rescue(Plant plant, int health)
     {
-        int heal = Lawnf.TravelUltimate(0) ? 1500 : 800;
-        foreach (var p in Lawnf.GetAllPlants(board))
-        {
-            if (p != null && (_plant == null || p == _plant)) p.Recover(heal);
-        }
+        plant.thePlantHealth = Mathf.Max(1, plant.thePlantHealth);
+        plant.Recover(health);
+        if (Lawnf.TravelUltimate(47)) plant.damageProtectionUntil = Time.time + 1f;
     }
 }

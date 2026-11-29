@@ -1,116 +1,63 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class IcePumpkin : Pumpkin
 {
     public GameObject back;
+    private static bool releasingCold;
 
     protected override void Awake()
     {
         base.Awake();
-        isPumpkin = true;
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        this.SetAttributeCountdown(5f);
+    }
+
+    public override void AttributeEvent()
+    {
+        this.SetAttributeCountdown(5f);
+        if (this.GetAttributeCount() > 1) OnClicked(null);
+    }
+
+    protected override void ReplaceSprite()
+    {
+        if (back != null) Lawnf.ChangeSprite(thePlantHealth, thePlantMaxHealth, back);
+    }
+
+    public override bool OnEat(Zombie eater)
+    {
+        eater.SetCold(4f);
+        eater.AddfreezeLevel(5);
+        return base.OnEat(eater);
+    }
+
+    public bool StoragedCool(Vector2 origin)
+    {
+        int count = this.GetAttributeCount();
+        Vector2 center = shadow.transform.position + Vector3.up * 0.5f;
+        if (releasingCold || count >= 3 || Vector2.Distance(origin, center) > 1.5f) return false;
+        ParticleManager.Instance?.SetParticle(85, center, thePlantRow);
+        this.SetAttributeCount(count + 1);
+        UpdateText();
+        return true;
+    }
+
+    public override bool OnClicked(Mouse mouse)
+    {
+        int count = this.GetAttributeCount();
+        if (count <= 0 || board == null) return false;
+        releasingCold = true;
+        try
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            board.boardAction.CreateFreeze(shadow.transform.position + Vector3.up * 0.5f, 4f);
         }
+        finally { releasingCold = false; }
+        this.SetAttributeCount(count - 1);
+        UpdateText();
+        return true;
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 1, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-    public virtual void OnClicked()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void OnEat()
-    {
-        if (board != null)
-        {
-            var fz = Lawnf.GetNearestZombie(transform.position, -1, 3.5f);
-            if (fz != null) fz.AddfreezeLevel(25);
-        }
-    }
-    public virtual void StoragedCool()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        if (slider != null) slider.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
     }
 }

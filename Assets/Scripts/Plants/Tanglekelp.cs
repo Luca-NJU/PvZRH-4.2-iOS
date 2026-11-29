@@ -56,33 +56,9 @@ public class Tanglekelp : Plant
 	protected override void FixedUpdate()
 	{
 		base.FixedUpdate();
-		if (grabCommitted || TargetZombie != null || board == null || GameAPP.theGameStatus != 0 ||
-			shadow == null || grab == null || grab.transform.childCount == 0 || anim == null) return;
+        GrabUpdate();
+    }
 
-		colliders = Physics2D.OverlapBoxAll(shadow.transform.position, range, 0f);
-		foreach (Collider2D contact in colliders)
-		{
-			if (contact == null || !contact.TryGetComponent<Zombie>(out var zombie) || !CanGrabTarget(zombie) ||
-				zombie.theZombieRow != thePlantRow) continue;
-
-			TargetZombie = zombie;
-			heldTarget = zombie;
-			grabCommitted = true;
-			heldOriginSpeed = zombie.theOriginSpeed;
-			zombie.theOriginSpeed = 0f;
-			heldCollider = contact;
-			heldCollider.enabled = false;
-			anim.SetTrigger("grab");
-			SetLayer();
-			Vector2 position = GrabPosition(zombie);
-			grab.transform.position = position + new Vector2(-0.75f, 0.25f);
-			GameAPP.PlaySound(62);
-			if (zombie.theZombieType != 14)
-				SetWaterSplat(position + Vector2.down * 0.2f, new Vector2(0.27f, 0.27f));
-			GameAPP.PlaySound(71);
-			break;
-		}
-	}
 
 	protected virtual void Grab()
 	{
@@ -165,7 +141,7 @@ public class Tanglekelp : Plant
 	{
 		if (board == null) return null;
 		GameObject prefab = GameAPP.particlePrefab?[206];
-		if (prefab == null) prefab = Resources.Load<GameObject>("Particle/Anim/Water/WaterSplashPrefab");
+		if (prefab == null) prefab = Resources.Load<GameObject>("particle/anim/water/WaterSplashPrefab");
 		GameObject splash = null;
 		if (prefab != null)
 		{
@@ -224,7 +200,7 @@ public class Tanglekelp : Plant
         base.Crashed();
     }
 
-    protected virtual void DieEventMustExecute(DieReason reason = DieReason.Default)
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (CanGrabTarget(TargetZombie))
             TargetZombie.Die(2);
@@ -243,29 +219,48 @@ public class Tanglekelp : Plant
 
     protected virtual void GrabUpdate()
     {
-        if (TargetZombie != null || shadow == null) return;
-        Collider2D[] hits = Physics2D.OverlapBoxAll(shadow.transform.position, range, 0f);
-        foreach (var h in hits)
+		if (grabCommitted || TargetZombie != null || board == null || GameAPP.theGameStatus != 0 ||
+			shadow == null || grab == null || grab.transform.childCount == 0 || anim == null) return;
+
+		colliders = Physics2D.OverlapBoxAll(shadow.transform.position, range, 0f);
+		foreach (Collider2D contact in colliders)
+		{
+			if (contact == null || !contact.TryGetComponent<Zombie>(out var zombie) || !CanGrabTarget(zombie) ||
+				zombie.theZombieRow != thePlantRow || board.GetBoxType(zombie.Column, thePlantRow) != BoxType.Water ||
+				TypeMgr.IsGargantuar(zombie.theZombieType) || TypeMgr.IsBossZombie(zombie.theZombieType)) continue;
+
+			TargetZombie = zombie;
+			heldTarget = zombie;
+			grabCommitted = true;
+			heldOriginSpeed = zombie.theOriginSpeed;
+			zombie.theOriginSpeed = 0f;
+			heldCollider = contact;
+			heldCollider.enabled = false;
+			anim.SetTrigger("grab");
+			SetLayer();
+			GrabPrepare();
+			Vector2 position = GrabPosition(zombie);
+			grab.transform.position = position + new Vector2(-0.75f, 0.25f);
+			GameAPP.PlaySound(62);
+			if (zombie.theZombieType != 14)
+				SetWaterSplat(position + Vector2.down * 0.2f, new Vector2(0.27f, 0.27f));
+			GameAPP.PlaySound(71);
+			break;
+		}
+    }
+
+    protected void ReleaseGrab()
+    {
+        if (CanGrabTarget(heldTarget) && !heldTarget.beforeDying)
         {
-            if (h != null && h.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled && z.theZombieRow == thePlantRow)
-            {
-                TargetZombie = z;
-                if (TypeMgr.IsGargantuar(z.theZombieType) || TypeMgr.IsBossZombie(z.theZombieType))
-                {
-                    z.TakeDamage(4, 600);
-                    Die();
-                    return;
-                }
-                z.theOriginSpeed = 0f;
-                if (z.TryGetComponent<Collider2D>(out var col)) col.enabled = false;
-                if (grab != null && TargetZombie.shadow != null)
-                    grab.transform.position = new Vector3(TargetZombie.shadow.transform.position.x - 0.75f, TargetZombie.shadow.transform.position.y + 0.25f, 0f);
-                GrabPrepare();
-                GameAPP.PlaySound(62);
-                GameAPP.PlaySound(71);
-                break;
-            }
+            if (heldCollider != null) heldCollider.enabled = true;
+            heldTarget.theOriginSpeed = heldOriginSpeed;
         }
+        heldTarget = null;
+        heldCollider = null;
+        TargetZombie = null;
+        grabCommitted = false;
+        grabStarted = false;
     }
 
     protected virtual IEnumerator Moving()

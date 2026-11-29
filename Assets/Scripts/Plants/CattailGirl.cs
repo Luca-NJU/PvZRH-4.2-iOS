@@ -7,7 +7,7 @@ public class CattailGirl : Shooter
     private readonly float frequency = 1.2f;
     private bool deathHandled;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     private GameObject AnimShoot2() => Shoot2()?.gameObject;
 
@@ -84,18 +84,9 @@ public class CattailGirl : Shooter
         if (deathHandled) return;
         deathHandled = true;
         base.Die(reason);
-        switch ((MixData.PlantType)thePlantType)
-        {
-            case MixData.PlantType.CattailGirl:
-            case MixData.PlantType.CattailPlant:
-            case MixData.PlantType.IceCattail:
-            case MixData.PlantType.FireCattail:
-                DieEventMustExecute((DieReason)reason);
-                break;
-        }
     }
 
-    protected virtual void DieEventMustExecute(DieReason reason = DieReason.Default)
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (board == null || board.plantArray == null || board.createPlant == null
             || (reason != DieReason.Default && reason != DieReason.ByShovel)) return;

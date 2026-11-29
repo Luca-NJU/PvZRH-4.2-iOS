@@ -28,17 +28,11 @@ public class PotatoPumpkin : Pumpkin
         GameAPP.PlaySound(47);
     }
 
-    public void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (_explodedDie) return;
         _explodedDie = true;
         Explode(1800);
-    }
-
-    public override void Die(int reason = 0)
-    {
-        DieEvent();
-        base.Die(reason);
     }
 
     protected override void ReplaceSprite()

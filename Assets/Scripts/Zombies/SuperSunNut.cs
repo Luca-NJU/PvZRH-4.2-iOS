@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class SuperSunNut : WallNut
 {
-	private BigSunNut summonedNut;
+	protected BigSunNut summonedNut;
 
 	public override void TakeDamage(int damage)
 	{
@@ -11,7 +11,13 @@ public class SuperSunNut : WallNut
 		base.TakeDamage(reduceDamage ? 10 : 50);
 	}
 
-	public void SummonAndRecover()
+	public override bool OnClicked(Mouse mouse)
+    {
+        SummonAndRecover();
+        return true;
+    }
+
+    public virtual void SummonAndRecover()
 	{
 		int cost = Lawnf.TravelAdvanced(AdvBuff.妙手回春) ? 200 : 500;
 		if (board == null || board.theSun < cost) return;

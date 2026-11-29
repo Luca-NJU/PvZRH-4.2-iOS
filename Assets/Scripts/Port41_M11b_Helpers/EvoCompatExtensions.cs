@@ -231,12 +231,6 @@ public static class EvoCompatExtensions
         return true;
     }
 
-    public static void SetAttributeCountdown(this Plant p, float val)
-    {
-        if (p == null) return;
-        p.attributeCountdown = Mathf.Max(0f, val);
-    }
-
     public static void ScaleDefence(this Plant p, float mult)
     {
         if (p == null) return;
@@ -388,7 +382,7 @@ public static class EvoCompatExtensions
         if (p == null || damage <= 0) return;
         p.thePlantHealth -= damage;
         if (p.thePlantHealth <= 0)
-            p.Die();
+            p.ResolveZeroHealth();
     }
 
     public static void GetShield(this Plant p, float value)

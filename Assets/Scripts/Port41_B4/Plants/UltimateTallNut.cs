@@ -25,7 +25,7 @@ public class UltimateTallNut : TallNutFootball
         base.TakeDamage(damage);
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         Recover(500);
     }

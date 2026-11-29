@@ -24,11 +24,6 @@ public class DiamondPotatoNut : WallNut
         if (thePlantProduceInterval <= 0f) thePlantProduceInterval = 18f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -42,36 +37,9 @@ public class DiamondPotatoNut : WallNut
         }
     }
 
-    protected void ProducePortResource()
-    {
-        Port41ContentBootstrap.AddMoneySafe(25);
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (shadow != null) EmitNutDust();
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     public override void TakeDamage(int damage)
@@ -83,7 +51,6 @@ public class DiamondPotatoNut : WallNut
     {
         if (deathHandled) return;
         deathHandled = true;
-        DieEvent();
         base.Die(reason);
     }
 

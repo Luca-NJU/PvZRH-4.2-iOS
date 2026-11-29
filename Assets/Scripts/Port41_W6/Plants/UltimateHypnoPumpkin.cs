@@ -1,125 +1,108 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateHypnoPumpkin : HypnoPumpkin
 {
     public GameObject c1;
     public GameObject c2;
-    protected override void Awake()
-    {
-        base.Awake();
-        isPumpkin = true;
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
+
+    private float pulseTimer;
+    private Plant boostedHypno;
+    private int Charge => this.GetAttributeCount() >= 100 && Lawnf.TravelUltimate(17) ? 3
+        : this.GetAttributeCount() >= 50 ? 2 : 1;
 
     protected override void Start()
     {
         base.Start();
+        pulseTimer = 15f;
+        this.SetAttributeCountdown(1f);
         GetEnergy(0);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public override bool OnEat(Zombie eater)
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (eater == null || eater.isMindControlled) return false;
+        eater.SetMindControl();
+        return true;
     }
 
-    protected override void Update()
+    protected override void OnUpdate()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
-        HypnoUpdate();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        pulseTimer -= Time.deltaTime;
+        if (pulseTimer > 0f) return;
+        int charge = Charge;
+        pulseTimer = charge == 3 ? 6f : charge == 2 ? 10f : 15f;
+        float bonus = .6f * charge;
+        Hypnotize(thePlantColumn, thePlantRow, bonus, shadow.transform.position);
+        foreach (var plant in MagnetSystem.GetPlants(this))
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            if (plant == null || plant.board != board || plant.thePlantType is not (911 or 922)) continue;
+            Hypnotize(plant.thePlantColumn, plant.thePlantRow, bonus, plant.shadow.transform.position);
         }
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    private void Hypnotize(int column, int row, float bonus, Vector2 origin)
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 13, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
+        var hits = Physics2D.OverlapCircleAll(origin + Vector2.up * .5f, 2.25f, zombieLayer);
+        foreach (var collider in hits)
+        {
+            if (!BulletHitFilter.TryResolveZombie(collider, out var target) || !SearchUniqueZombie(target)
+                || !Lawnf.InPcLandStatus(target.theStatus)) continue;
+            target.SetMindControl();
+            if (!target.isMindControlled) continue;
+            ParticleManager.Instance?.SetParticle(99, origin, row);
+            foreach (var plant in Lawnf.Get1x1Plants(column, row))
+                if (plant != null && plant.thePlantType != 924)
+                    plant.ModifyTempDamage(PlantDamageAdder.UltimateHypnoPumpkin, bonus, 1f, false);
+            break;
+        }
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
+        this.SetAttributeCountdown(1f);
+        if (m_zombie != null && m_zombie.isMindControlled && m_zombie.theStatus != 1)
         {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
+            float ratio = Lawnf.TravelUltimate(18) ? .05f : .1f;
+            m_zombie.TakeSourcedDamage(DamageType.Shieldless, Mathf.Max(1, (int)((m_zombie.theMaxHealth + m_zombie.theFirstArmorMaxHealth) * ratio)),
+                (MixData.PlantType)thePlantType);
+            GetEnergy(4);
         }
-    }
-    public virtual void DieEventMustExecute()
-    {
-        Lawnf.SetDroppedCard(transform.position, 0);
+        GetEnergy(Charge == 1 ? -1 : -2);
+
+        Plant next = null;
+        foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+            if (plant != null && plant.thePlantType == 924) { next = plant; break; }
+        if (boostedHypno != null && boostedHypno != next)
+            boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, 0f);
+        boostedHypno = next;
+        if (boostedHypno != null)
+            boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, Charge * .6f);
     }
 
-    public virtual void HypnoUpdate()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void HypnoZombie()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
+        ClearBoost();
+        base.OnMove(originalColumn, originalRow, newColumn, newRow);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        ClearBoost();
+        if (reason == DieReason.ByShovel)
+            Lawnf.SetDroppedCard(shadow.transform.position, 924);
+        base.DieEventMustExecute(reason);
+    }
+
+    private void ClearBoost()
+    {
+        if (boostedHypno != null) boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, 0f);
+        boostedHypno = null;
     }
 
     private void GetEnergy(int value)
     {
-        int cur = this.GetAttributeCount() + value;
-        this.SetAttributeCount(cur);
-        bool ulti = Lawnf.TravelUltimate(17);
-        if (c1 != null) c1.SetActive(cur >= 1 || ulti);
-        if (c2 != null) c2.SetActive(cur >= 2 || ulti);
+        this.SetAttributeCount(Mathf.Clamp(this.GetAttributeCount() + value, 0, 100));
+        if (c1 != null) c1.SetActive(Charge >= 2);
+        if (c2 != null) c2.SetActive(Charge >= 3);
     }
 }
-

@@ -16,19 +16,13 @@ public class CattailLour : CattailPlant
     public bool skin;
     public int flyCount;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot2() => Shoot1();
 
-    public virtual void AttributeEvent() => Supply(true);
+    public override void AttributeEvent() => Supply(true);
 
-    public override void Die(int reason = 0)
-    {
-        DieEventMustExecute();
-        base.Die(reason);
-    }
-
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         foreach (GameObject fly in supplyFlies)
         {

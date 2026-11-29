@@ -8,7 +8,7 @@ public class UltimateCorn : Cornpult
 
     protected override int GetButterDamage() => attackDamage + 20;
 
-    public override GameObject AnimShoot() => ReleaseCorn(GetBulletType(), attackDamage);
+    protected override GameObject FireShot() => ReleaseCorn(GetBulletType(), attackDamage);
 
     public override GameObject AnimShoot2() => ReleaseCorn(GetBulletType2(), GetButterDamage());
 

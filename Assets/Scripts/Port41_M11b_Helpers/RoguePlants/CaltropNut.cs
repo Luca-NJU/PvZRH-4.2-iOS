@@ -1,31 +1,17 @@
-using UnityEngine;
+using System.Linq;
 
 public class CaltropNut : WallNut
 {
-    public virtual void Crashed(int level = 0, int soundID = 0, Zombie zombie = null)
+    public override void Crashed()
     {
-        if (this.TryProtectByCaltropPumpkin(zombie))
-        {
-            FlashOnce();
-            return;
-        }
-        if (level > 1 && TryGetComponent<Collider2D>(out _))
-        {
-            base.Crashed();
-            return;
-        }
-        GameAPP.PlaySound(soundID > 0 ? soundID : 28);
-        FlashOnce();
+        if (TravelRoguePlant.HasCrushProtection(this) || this.TryProtectByCaltropPumpkin(currentCrashAttacker)) return;
+        base.Crashed();
     }
 
     protected override int GetDamage(int damage)
     {
-        int reduced = Mathf.Max(1, Mathf.RoundToInt(damage * 0.5f));
-        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p != this && p.isCaltrop)
-                reduced = Mathf.Max(1, reduced / 2);
-        }
-        return base.GetDamage(reduced);
+        bool shielded = Lawnf.Get1x1Plants(thePlantColumn, thePlantRow)
+            .Any(plant => plant != null && plant.thePlantType == (int)MixData.PlantType.CaltropPot);
+        return base.GetDamage(shielded ? damage / 2 : damage);
     }
 }

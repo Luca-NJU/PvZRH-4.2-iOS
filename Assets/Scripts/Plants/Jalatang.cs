@@ -1,13 +1,4 @@
-public class Jalatang : Tanglekelp
+// Retained for the original serialized iOS prefab.
+public class Jalatang : Jalakelp
 {
-	private bool deathStarted;
-
-	public override void Die(int reason = 0)
-	{
-		if (deathStarted) return;
-		deathStarted = true;
-		if (board != null)
-			board.boardAction.CreateFireLine(thePlantRow, 1800, fromType: thePlantType);
-		base.Die(reason);
-	}
 }

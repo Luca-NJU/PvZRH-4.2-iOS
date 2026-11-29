@@ -31,11 +31,10 @@ public class IFVPumpkin : Pumpkin
     {
         if (_retired) return;
         _retired = true;
-        DieEventMustExecute();
         base.Die(reason);
     }
 
-    protected virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         if (temp && board != null && board == Board.Instance && GameAPP.theGameStatus == 0)

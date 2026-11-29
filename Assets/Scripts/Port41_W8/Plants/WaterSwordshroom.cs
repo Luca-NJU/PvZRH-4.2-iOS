@@ -47,7 +47,7 @@ public class WaterSwordshroom : Swordshroom
         this.SetAttributeCount(energy);
         if (waterR != null) waterR.enabled = energy == 0;
         if (iceR != null) iceR.enabled = energy > 0;
-        OnAfterInitText();
+        InitText();
     }
 
     public virtual void ChangeEnergy() => ChangeEnergy(1);
@@ -56,9 +56,9 @@ public class WaterSwordshroom : Swordshroom
 
     public virtual void InfluenceByBigsnow() => ChangeEnergy(15);
 
-    public virtual void InfluenceByIceShroom() => ChangeEnergy(15);
+    public override void InfluenceByIceShroom() => ChangeEnergy(15);
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null)

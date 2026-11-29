@@ -1,13 +1,13 @@
 using UnityEngine;
 
-public class Cornpult : Cabbage
+public class Cornpult : Thrower
 {
     protected override int GetBulletType()
     {
         return 54;
     }
 
-    protected virtual int GetBulletType2()
+    protected override int GetBulletType2()
     {
         return 55;
     }
@@ -80,7 +80,7 @@ public class Cornpult : Cabbage
         GameObject target = SearchZombie();
         GameAPP.PlaySound(Random.Range(3, 5));
         int damage = GetButterDamage();
-        GameObject bGo = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, target, GetBulletType2(), damage, 1.6f, 0.8f);
+        GameObject bGo = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, target, GetBulletType2(), damage, 1.6f, flightTime);
         if (bGo != null && bGo.TryGetComponent<Bullet>(out var b))
         {
             b.parentPlant = gameObject;

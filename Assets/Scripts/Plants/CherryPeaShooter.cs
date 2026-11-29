@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class CherryPeaShooter : Shooter
 {
-	public override GameObject AnimShoot() => Shoot1()?.gameObject;
+	protected override GameObject FireShot() => Shoot1()?.gameObject;
 
 	protected override Bullet Shoot1()
 	{

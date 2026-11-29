@@ -59,7 +59,7 @@ public class WaterSpray : MonoBehaviour
     private float coolTimer;
     public bool active;
 
-    private static GameObject Prefab => _prefab != null ? _prefab : (_prefab = Resources.Load<GameObject>("Zombies/WaterSpray"));
+    private static GameObject Prefab => _prefab != null ? _prefab : (_prefab = Resources.Load<GameObject>("zombies/WaterSpray"));
 
     public WaterSpray()
     {

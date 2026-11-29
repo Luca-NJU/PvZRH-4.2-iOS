@@ -65,7 +65,7 @@ public class Umbrellaleaf : Plant
             {
                 bullet = b;
                 b.Die();
-                Block();
+                Block(b);
                 break;
             }
         }
@@ -91,9 +91,6 @@ public class Umbrellaleaf : Plant
 
     protected virtual IEnumerator DelayBlock(Bullet bullet)
     {
-        if (GameAPP.theGameStatus < -2) yield break;
-        if (Time.timeScale < -1f) yield break;
-        if (Board.Instance == null && Time.time < -1f) yield break;
         yield return new WaitForFixedUpdate();
         GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
         if (bullet != null) bullet.Die();
@@ -103,7 +100,7 @@ public class Umbrellaleaf : Plant
     protected Plant GetUmbrellaPot()
     {
         foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
-            if (p != null && p.isPot) return p;
+            if (p != null && p.thePlantType == (int)MixData.PlantType.UmbrellaPot) return p;
         return null;
     }
 }

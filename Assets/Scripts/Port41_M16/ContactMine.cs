@@ -57,9 +57,9 @@ public abstract class ContactMine : Plant
     protected ContactMine()
     {
     }
-    protected virtual void DieEvent(DieReason reason = 0)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        detonated = false;
+        if (detonated && reason == DieReason.Default) ExplodeOnContact();
     }
     protected abstract void ExplodeOnContact();
     protected virtual void OnTriggerEnter2D(Collider2D collision)
@@ -72,11 +72,12 @@ public abstract class ContactMine : Plant
     }
     private void TryDetonate(Collider2D collision)
     {
-        if (detonated || !this.IsPlantActive() || GameAPP.theGameStatus != 0 || collision == null) return;
-        if (collision.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
+        if (detonated || board == null || !this.IsPlantActive() || GameAPP.theGameStatus != 0) return;
+        if (BulletHitFilter.TryResolveZombie(collision, out var target) && SearchUniqueZombie(target)
+            && target.board == board && target.theZombieRow == thePlantRow && Lawnf.InPcLandStatus(target.theStatus))
         {
             detonated = true;
-            ExplodeOnContact();
+            Die();
         }
     }
 }

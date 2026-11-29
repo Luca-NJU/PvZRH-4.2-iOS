@@ -1,7 +1,6 @@
-using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
-using System.Collections;
 
 public class IFVIronPuff : IronPuff
 {
@@ -9,245 +8,211 @@ public class IFVIronPuff : IronPuff
     public Transform shoot_sniper;
     public SortingGroup heart;
     public Transform pult;
+    private Zombie airTarget;
+    private Zombie sniperTarget;
+    private float sniperTimer;
+    private float pultTimer;
 
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (heart != null) heart.gameObject.SetActive(false);
+        sniperTimer = Random.Range(.5f, 3f);
+        pultTimer = Random.Range(.5f, 3f);
+    }
+
+    protected override void OnUpdate()
+    {
+        base.OnUpdate();
+        if (board == null || !this.IsPlantActive()) return;
+        PultUpdate();
+        float elapsed = Time.deltaTime * thePlantSpeed;
+        sniperTimer -= elapsed;
+        if (sniperTimer < 0f)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            sniperTimer = thePlantAttackInterval * 3f * Random.Range(.95f, 1.05f);
+            if (Lawnf.TravelAdvanced(24)) sniperTimer *= 2.5f;
+            sniperTarget = SniperSearch();
+            if (sniperTarget != null) anim.SetTrigger("shoot2");
+        }
+        pultTimer -= elapsed;
+        if (pultTimer < 0f)
+        {
+            pultTimer = thePlantAttackInterval * 2f * Random.Range(.95f, 1.05f);
+            if (airTarget != null) anim.SetTrigger("shoot3");
         }
     }
 
-    protected override void Start()
+    protected override Bullet Shoot1()
     {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        if (shoot == null || board == null) return null;
+        var shot = Port41BulletHelper.SpawnBullet(shoot.position.x, shoot.position.y, thePlantRow, 90, 0, attackDamage);
+        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) return null;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+        GameAPP.PlaySound(Random.Range(3, 5), .5f);
+        return bullet;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public void AnimShoot2() => Shoot2();
+
+    protected override Bullet Shoot2()
     {
-        if (board == null || board.zombieArray == null) return null;
-        Zombie best = null;
-        float bestDist = float.MaxValue;
-        foreach (GameObject zGo in board.zombieArray)
+        sniperTarget = SniperSearch();
+        if (sniperTarget == null || shoot_sniper == null) return null;
+        var hit = sniperTarget.GetComponent<Collider2D>();
+        Vector2 target = hit.bounds.center;
+        ParticleManager.Instance?.SetParticle((ParticleType)18, target, sniperTarget.theZombieRow);
+        this.AddAttributeCount(1);
+        bool boosted = Lawnf.TravelAdvanced(24);
+        bool critical = this.GetAttributeCount() >= 6 || boosted;
+        if (critical) this.SetAttributeCount(0);
+        var type = critical ? DamageType.MaxDamage : DamageType.Shieldless;
+        int damage = critical ? 1000000 : attackDamage * 5;
+        sniperTarget.TakeSourcedDamage(type, damage, (MixData.PlantType)thePlantType);
+        Vector2 origin = shoot_sniper.position;
+        int pierce = this.GetShootingLevel();
+        Vector2 direction = (target - origin).normalized;
+        if (Lawnf.TravelAdvanced(12011))
+            StartCoroutine(Ricochet(origin, direction, pierce));
+        else
         {
-            if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z)) continue;
-            if (z.theStatus == 1 || z.isMindControlled) continue;
-            if (!anyRow && z.theZombieRow != thePlantRow) continue;
-            float dx = z.transform.position.x - transform.position.x;
-            if (dx >= -1.2f && dx <= rangeX)
+            DrawBeam(origin, origin + direction * 50f);
+            foreach (var ray in Physics2D.RaycastAll(origin, direction, 50f, zombieLayer))
             {
-                float d = Mathf.Abs(dx);
-                if (d < bestDist) { bestDist = d; best = z; }
+                if (!ray.collider.TryGetComponent<Zombie>(out var targetZombie) || !CanSnipe(targetZombie)) continue;
+                HitWithBeam(targetZombie, ray.point, damage, type);
+                if (--pierce == 0) break;
             }
+        }
+        GameAPP.PlaySound(40, .2f);
+        if (boosted && Random.Range(0, 3) == 0) anim.SetTrigger("shoot2");
+        return null;
+    }
+
+    public void AnimShoot3()
+    {
+        if (shoot_pult == null || board == null) return;
+        var shot = Port41BulletHelper.SpawnBullet(shoot_pult.position.x, shoot_pult.position.y, thePlantRow,
+            116, (int)BulletMoveWay.Track, attackDamage);
+        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) return;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+        bullet.zombie = airTarget == null ? null : airTarget.gameObject;
+        bullet.transform.rotation = shoot_pult.rotation;
+        bullet.StraightSpeed *= 2.5f;
+        GameAPP.PlaySound(Random.Range(3, 5), .5f);
+    }
+
+    private void PultUpdate()
+    {
+        if (!CanHitAir(airTarget))
+            airTarget = Lawnf.GetAllZombies(board).Find(CanHitAir);
+        if (heart != null)
+        {
+            heart.gameObject.SetActive(airTarget != null);
+            if (airTarget != null)
+            {
+                heart.transform.position = airTarget.GetComponent<Collider2D>().bounds.center;
+                heart.sortingLayerName = $"bullet{board.VisualRow(thePlantRow)}";
+            }
+        }
+        if (pult == null || shoot_pult == null) return;
+        float angle = 45f;
+        if (airTarget != null)
+        {
+            var direction = airTarget.GetComponent<Collider2D>().bounds.center - shoot_pult.position;
+            angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        }
+        float z = Mathf.LerpAngle(pult.eulerAngles.z, angle, Time.deltaTime * 7f);
+        pult.rotation = Quaternion.Euler(0, 0, z);
+    }
+
+    private bool CanHitAir(Zombie target) => target != null && target.TryGetComponent<Collider2D>(out var hit)
+        && hit.enabled && !target.isMindControlled && target.theZombieRow == thePlantRow
+        && target.theStatus == (int)ZombieStatus.Flying && target.Position.x > shadow.transform.position.x
+        && target.Position.x < CreateZombie.GetDefaultEntranceX(board);
+
+    private static bool CanSnipe(Zombie target) => target != null && !target.isMindControlled && !target.beforeDying
+        && target.TryGetComponent<Collider2D>(out var hit) && hit.enabled &&
+        target.theStatus is not (1 or 12 or 21 or 23 or 24 or 44);
+
+    private Zombie SniperSearch()
+    {
+        Zombie best = null;
+        float distance = float.PositiveInfinity;
+        foreach (var target in Lawnf.GetAllZombies(board))
+        {
+            if (!CanSnipe(target)) continue;
+            float range = (target.Position - (Vector2)shadow.transform.position).sqrMagnitude;
+            if (range >= distance) continue;
+            distance = range;
+            best = target;
         }
         return best;
     }
 
-    protected override void Update()
+    private IEnumerator Ricochet(Vector2 start, Vector2 direction, int pierce)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (attributeCountdown > 0f) attributeCountdown -= Time.deltaTime;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        Rect bounds = board.SceneLayout?.Bounds ?? Rect.MinMaxRect(Lawnf.GetBoxXFromColumn(0) - .675f,
+            Lawnf.GetBoxYFromRow(board.roadNum - 1) - .8f,
+            Lawnf.GetBoxXFromColumn(board.columnNum - 1) + .675f, Lawnf.GetBoxYFromRow(0) + .8f);
+        int hits = 0;
+        for (int bounce = 0; bounce <= pierce + 2; bounce++)
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void AnimShoot2()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
+            float dx = Mathf.Abs(direction.x) < .0001f ? float.PositiveInfinity
+                : ((direction.x > 0 ? bounds.xMax : bounds.xMin) - start.x) / direction.x;
+            float dy = Mathf.Abs(direction.y) < .0001f ? float.PositiveInfinity
+                : ((direction.y > 0 ? bounds.yMax : bounds.yMin) - start.y) / direction.y;
+            float extent = Mathf.Min(50f, dx, dy);
+            if (extent <= 0f) yield break;
+            Vector2 end = start + extent * direction;
+            foreach (var ray in Physics2D.RaycastAll(start, direction, extent, zombieLayer))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
+                if (!ray.collider.TryGetComponent<Zombie>(out var zombie) || !CanSnipe(zombie)) continue;
+                hits++;
+                float scale = Mathf.Clamp(1f - .1f * (hits - pierce), .1f, 1f);
+                HitWithBeam(zombie, ray.point, (int)(5f * attackDamage * scale), DamageType.Shieldless);
             }
-        }
-    }
-    public virtual void AnimShoot3()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            DrawBeam(start, end);
+            if (extent >= 50f) yield break;
+            direction = Vector2.Reflect(direction, dx <= dy ? Vector2.right : Vector2.up);
+            start = end + direction * .01f;
+            yield return null;
         }
     }
 
-    public virtual void CheckZombie()
+    private void HitWithBeam(Zombie zombie, Vector2 position, int damage, DamageType type)
     {
-        var tz = FindNearestZombieInRange(4f, false);
-        if (tz != null) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-    }
-    public virtual void ExtraShootUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        zombie.TakeSourcedDamage(type, damage, (MixData.PlantType)thePlantType);
+        ParticleManager.Instance?.SetParticle((ParticleType)18, position, zombie.theZombieRow);
     }
 
-    public virtual void PierceZombie()
+    private void DrawBeam(Vector2 from, Vector2 to)
     {
-        var z = FindNearestZombieInRange(14f, true);
-        Vector2 start = shoot_sniper != null ? (Vector2)shoot_sniper.position : (Vector2)transform.position;
-        Vector2 dir = z != null ? ((Vector2)z.transform.position - start).normalized : Vector2.right;
-        PierceZombieRecursive(start, dir, 14f, 4, DamageType.Normal, 0, 2, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+        var node = new GameObject("IFV sniper beam");
+        node.transform.SetParent(board.transform, false);
+        var line = node.AddComponent<LineRenderer>();
+        line.sharedMaterial = Resources.Load<Material>("plants/electriconion/electirc_repeat");
+        line.sortingLayerName = "particle11";
+        line.sortingOrder = 30000;
+        line.numCapVertices = 10;
+        line.textureMode = LineTextureMode.Tile;
+        line.widthMultiplier = .25f;
+        line.positionCount = 2;
+        line.SetPosition(0, from);
+        line.SetPosition(1, to);
+        StartCoroutine(FadeBeam(line));
+        Destroy(node, 1f);
     }
 
-    public virtual void PultUpdate()
+    private static IEnumerator FadeBeam(LineRenderer line)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        for (float alpha = 1f; line != null && alpha > 0f; alpha -= 5f * Time.deltaTime)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            line.startColor = line.endColor = new Color(.8f, .8f, .8f, .8f * alpha);
+            yield return null;
         }
-    }
-    protected override Bullet Shoot1()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theMovingWay = 0;
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
-    }
-    public virtual void Shoot2()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(40, 0.5f, 1f);
-    }
-    public virtual void SniperSearch()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void TryGetFlyingZombie()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board != null && board.zombieArray != null)
-        {
-            int dmg = Mathf.Max(300, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
-            var list = new List<GameObject>(board.zombieArray);
-            foreach (GameObject zGo in list)
-            {
-                if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z)) continue;
-                if (z.theStatus == 1 || z.isMindControlled) continue;
-                if (Vector2.Distance(z.transform.position, transform.position) <= radius)
-                {
-                    z.TakeDamage(10, dmg);
-                }
-            }
-        }
-        GameAPP.PlaySound(40);
-    }
-
-    public virtual bool CheckAir(Zombie zombie)
-    {
-        return zombie != null && zombie.enabled && TypeMgr.IsAirborneZombie(zombie);
-    }
-
-    public virtual void FromTo(Vector2 from, Vector2 to)
-    {
-        if (GameAPP.theGameStatus != 0) return;
-        Port41BulletHelper.SpawnDirectionalBullet(from.x, from.y, thePlantRow, (to - from).normalized, 0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120), 12f, true);
-    }
-
-    public virtual void PierceZombieRecursive(Vector2 start, Vector2 direction, float remainingDistance, int remainingPierce, DamageType damageType, int currentBounceCount, int maxPierceForBounce, int originalDamage, int hitCount = 0)
-    {
-        if (GameAPP.theGameStatus != 0 || remainingPierce <= 0 || board == null) return;
-        Vector2 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector2.right;
-        RaycastHit2D[] hits = Physics2D.RaycastAll(start, dir, Mathf.Max(0.5f, remainingDistance), zombieLayer);
-        foreach (var hit in hits)
-        {
-            if (hit.collider != null && hit.collider.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-            {
-                z.TakeDamage((int)damageType, Mathf.Max(20, originalDamage));
-                remainingPierce--;
-                if (remainingPierce <= 0) break;
-            }
-        }
-    }
-
-    public virtual bool PultSearch()
-    {
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && !z.isMindControlled && Vector2.Distance(z.transform.position, transform.position) <= 14f)
-                return true;
-        }
-        return false;
+        if (line != null) Destroy(line.gameObject);
     }
 }
-

@@ -71,6 +71,8 @@ public static class Port41Round4PlayRunner
 	public static void RunRound29() => Start(29);
 	public static void RunRound30() => Start(30);
 	public static void RunRound31() => Start(31);
+	public static void RunRound96() => Start(96);
+	public static void RunRound97() => Start(97);
 
 	private static void PrepareRealScene()
 	{
@@ -121,6 +123,8 @@ public static class Port41Round4PlayRunner
 				Port41Round2PrefabTests.ProtectFontCachesDuringBatchValidation();
 				routine = round switch
 				{
+					97 => Port41Round97AllPlantsAuditTests.RunLive(),
+					96 => Port41Round96MaLiangChomperTests.RunLive(),
 					31 => Port41Round31Authentic41Tests.RunLive(),
 					30 => Port41Round30ParityTests.RunLive(),
 					29 => Port41Round29ParityTests.RunLive(),

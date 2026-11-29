@@ -16,6 +16,16 @@ public class Tentacle : MonoBehaviour
     public bool grab;
     public UltimateSeaShroom plant;
 
+    internal void Configure(UltimateSeaShroom source, int form, Vector3 water)
+    {
+        plant = source;
+        status = form;
+        board = source.board;
+        waterRow = source.thePlantRow;
+        waterPosition = water;
+        damage = source.attackDamage;
+    }
+
     protected virtual void Start()
     {
         if (animator != null) animator.enabled = true;

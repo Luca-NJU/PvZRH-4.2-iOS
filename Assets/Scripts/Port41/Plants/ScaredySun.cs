@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class ScaredySun : Producer
 {
-    public Transform shoot;
-    public Transform shoot2;
     private bool _isScared;
     private float _baseInterval = 25f;
 

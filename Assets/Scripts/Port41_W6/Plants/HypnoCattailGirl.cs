@@ -24,55 +24,25 @@ public class HypnoCattailGirl : CattailGirl, ITouchSkillTarget
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
+    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 13, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 13, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
-
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         Lawnf.SetDroppedCard(transform.position, 0);
     }
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
         SetTargetByMouse();
         Shoot1();
+        return true;
     }
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         var nz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 6f);
         if (nz != null) Recover(1);
     }
-    public virtual void OnUpdate()
+    protected override void OnUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown - Time.deltaTime);
@@ -110,21 +80,11 @@ public class HypnoCattailGirl : CattailGirl, ITouchSkillTarget
         if (this != null && this.IsPlantActive()) Shoot2();
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
     public virtual void OnTouchTap(Vector2 worldPos)
     {
         if (board == null || thePlantHealth <= 0) return;
         manualAimTarget = Lawnf.GetNearestZombie(worldPos, -1, 16f);
-        OnClicked();
+        OnClicked(Mouse.Instance);
     }
 
     public virtual bool OnTouchLongPress(Vector2 worldPos)

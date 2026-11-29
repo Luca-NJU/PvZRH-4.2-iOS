@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class FumeShroom : Shooter
 {
-    private const float FumeRange = 7f;
+    protected float FumeRange { get; set; } = 7f;
 
     protected override GameObject SearchZombie()
     {
@@ -67,7 +67,7 @@ public class FumeShroom : Shooter
         AttackZombie();
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

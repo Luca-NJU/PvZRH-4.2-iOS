@@ -19,11 +19,7 @@ public class MelonCannon : CobCannon
         base.Update();
         if (!CanOperate) return;
 
-        if (!avaliable)
-        {
-            if (attributeCountdown > 0f) return;
-            AttributeEvent();
-        }
+        if (!avaliable) return;
 
         if (HasShotAnimation && !anim.GetCurrentAnimatorStateInfo(0).IsName("idle")) return;
         _portAttackTimer -= Time.deltaTime;

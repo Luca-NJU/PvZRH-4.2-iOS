@@ -24,13 +24,7 @@ public class WaterBallista : SpruceBallista
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot() => FireBallistaBolt(149);
+    protected override GameObject FireShot() => FireBallistaBolt(149);
 
     public virtual void AnimShoot2() => Shoot2();
 

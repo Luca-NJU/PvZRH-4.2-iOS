@@ -50,12 +50,6 @@ public class LaserUmbrella : LanternUmbrella
         }
     }
 
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        OnFixedUpdate();
-    }
-
     public virtual void AddPlant()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
@@ -164,7 +158,7 @@ public class LaserUmbrella : LanternUmbrella
         }
     }
 
-    public override void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EvolutionFogSystem.UnregisterLightPlant(this);
         foreach (var go in _channelObjects)
@@ -206,7 +200,7 @@ public class LaserUmbrella : LanternUmbrella
         }
     }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         if (board.bulletArray != null)
@@ -226,9 +220,6 @@ public class LaserUmbrella : LanternUmbrella
     public virtual void SearchPlant()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         _connectedPlants.Clear();
         foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {

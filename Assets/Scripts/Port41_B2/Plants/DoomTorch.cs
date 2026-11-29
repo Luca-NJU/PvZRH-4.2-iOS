@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class DoomTorch : TorchWood
 {
-    public Transform shoot;
-    public Transform shoot2;
     private float _energy = 60f;
     private int _bulletHits;
 

@@ -5,16 +5,12 @@ public class SuperGatlingPeaMine : SuperSnowGatling
     private bool deathRequested;
     private bool deathBlastFired;
 
-    protected override bool UsesNativeGatlingSequence => true;
 
     protected override int GetBulletType() => Lawnf.TravelUltimate(50) ? 231 : 7;
 
-    public override GameObject AnimShoot() => timer > 0f ? null : base.AnimShoot();
+    protected override GameObject FireShot() => timer > 0f ? null : base.FireShot();
 
-    public override void Shoot1()
-    {
-        if (timer <= 0f) base.Shoot1();
-    }
+    protected override Bullet Shoot1() => timer <= 0f ? base.Shoot1() : null;
 
     public override void AttributeEvent()
     {
@@ -47,12 +43,10 @@ public class SuperGatlingPeaMine : SuperSnowGatling
     {
         if (deathRequested) return;
         deathRequested = true;
-        if (reason != (int)DieReason.ByFreeze && reason != (int)DieReason.Hid && reason != (int)DieReason.Wheel)
-            DieEvent();
         base.Die(reason);
     }
 
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (deathBlastFired || board == null) return;
         deathBlastFired = true;

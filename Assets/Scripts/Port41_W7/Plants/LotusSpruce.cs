@@ -14,7 +14,6 @@ public class LotusSpruce : Plant
     {
         base.Start();
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-        OnAfterInitText();
     }
 
     protected override void Update()
@@ -22,7 +21,6 @@ public class LotusSpruce : Plant
         base.Update();
         if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0) return;
 
-        if (attributeCountdown <= 0f) AttributeEvent();
         if (this.GetPlantStatus() != PlantStatus.Raised) return;
 
         _portAttackTimer -= Time.deltaTime;
@@ -32,7 +30,7 @@ public class LotusSpruce : Plant
         Recover();
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         Charge();
         this.SetAttributeCountdown(10f);
@@ -47,19 +45,13 @@ public class LotusSpruce : Plant
             this.SetPlantStatus(PlantStatus.Raised);
         }
 
-        UpdateText();
+        InitText();
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.cyan, () => this.GetAttributeCount().ToString());
-    }
-
-    public override void UpdateText()
-    {
-        base.UpdateText();
-        OnAfterInitText();
     }
 
     protected virtual void AnimShoot()
@@ -96,6 +88,6 @@ public class LotusSpruce : Plant
             this.SetAttributeCount(0);
         }
 
-        UpdateText();
+        InitText();
     }
 }

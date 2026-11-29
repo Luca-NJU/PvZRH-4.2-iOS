@@ -1,109 +1,53 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateJalaNut : SuperJalaNut
 {
-    protected override void Awake()
+    private float coolTime = 0.1f;
+
+    protected override void OnFixedUpdate()
     {
-        base.Awake();
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        base.OnFixedUpdate();
+        coolTime = Mathf.Max(0f, coolTime - Time.fixedDeltaTime);
+    }
+
+    public void GetEnergy(int value = 10)
+    {
+        if (coolTime > 0f || board == null) return;
+        this.AddAttributeCount(value);
+        if (this.GetAttributeCount() >= 100)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void GetEnergy()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
+            this.AddAttributeCount(-100);
+            var go = board.createPlant.SetPlant(thePlantColumn + 1, thePlantRow, 251, isFreeSet: true);
+            if (go != null && go.TryGetComponent<BigSunNut>(out var nut))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
+                nut.jala = nut.ulti = true;
+                ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud,
+                    nut.shadow.transform.position + Vector3.up * 0.5f, board.VisualRow(thePlantRow));
+                for (int i = 0; i < 5; i++) nut.Larger();
             }
         }
+        InitText();
     }
-    public virtual void OnAfterInitText()
+
+    public override void TakeDamage(int damage)
     {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
+        GetEnergy(2);
+        base.TakeDamage(damage);
     }
+
     protected override void SummonAndRecover()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        int price = Lawnf.TravelAdvanced(5) ? 200 : 500;
+        if (board == null || thePlantHealth <= price) return;
+        GetEnergy(10);
+        thePlantHealth -= price;
+        UpdateText();
+        ReplaceSprite();
+        SpawnJalaNut(true);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    protected override void OnAfterInitText()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 2.2f))
-        {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20));
-                break;
-            }
-        }
+        GetComponentInChildren<HealthSlider>(true)?.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
     }
 }

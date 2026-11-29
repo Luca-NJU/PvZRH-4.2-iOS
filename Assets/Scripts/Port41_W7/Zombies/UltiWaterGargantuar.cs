@@ -94,7 +94,7 @@ public class UltiWaterGargantuar : DrownGargantuar
         if (isMindControlled || theStatus == 1 || attributeCount <= 0) return null;
         if (Lawnf.TravelDebuff(27)) Recover(((long)theMaxHealth + theFirstArmorMaxHealth) / 10L);
 
-        var projectilePrefab = Resources.Load<GameObject>("Zombies/Zombie_drown/weapon");
+        var projectilePrefab = Resources.Load<GameObject>("zombies/zombie_drown/weapon");
         if (projectilePrefab == null || board == null || weapons == null) return null;
         foreach (var weapon in weapons)
         {

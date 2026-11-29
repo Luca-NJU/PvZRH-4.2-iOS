@@ -3,25 +3,54 @@ using UnityEngine;
 
 public class PotatoMine : Plant
 {
-	private bool isAready;
+	protected bool isAready;
 	private GameObject nearestZombie;
-	private float flashInterval = 3f;
-	private float flashTime;
+	protected float flashInterval = 3f;
+	protected float flashTime;
 	private bool riseRequested;
-	private bool exploded;
+	protected bool exploded;
+	private BoxCollider2D[] armedContactTriggers;
+	private readonly List<Collider2D> contacts = new List<Collider2D>();
 
 	private bool IsCoreMine => thePlantType == (int)MixData.PlantType.PotatoMine
-		|| thePlantType == (int)MixData.PlantType.SunMine;
+		|| thePlantType == (int)MixData.PlantType.SunMine || this is HypnoMine or PeaMine or Potathisom;
 
 	protected override void Awake()
 	{
 		base.Awake();
 		attributeCountdown = Random.Range(14f, 16f);
+		if (this is HypnoMine or Potathisom) armedContactTriggers = GetComponents<BoxCollider2D>();
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if (armedContactTriggers == null || exploded) return;
+		// These prefabs have two authored sensors. Recheck the attack sensor when an enemy is already there on arming.
+		if (!isAready && anim.GetCurrentAnimatorStateInfo(0).IsName("armed")) AnimRiseOver();
+		if (!isAready) return;
+
+		var filter = new ContactFilter2D { useTriggers = true };
+		filter.SetLayerMask(zombieLayer);
+		foreach (var trigger in armedContactTriggers)
+		{
+			if (!trigger.enabled || !trigger.isTrigger || trigger.callbackLayers.value == 0) continue;
+			trigger.OverlapCollider(filter, contacts);
+			foreach (var contact in contacts)
+			{
+				OnTriggerStay2D(contact);
+				if (exploded) return;
+			}
+		}
 	}
 
 	protected override void Update()
 	{
 		base.Update();
+		UpdateMine();
+	}
+
+	protected virtual void UpdateMine()
+	{
 		if (exploded || GameAPP.theGameStatus != 0 || !this.IsPlantActive()
 			|| thePlantSpeed <= 0f || anim == null || anim.speed == 0f)
 			return;
@@ -43,7 +72,7 @@ public class PotatoMine : Plant
 		}
 	}
 
-	private void OnTriggerStay2D(Collider2D collision)
+	protected virtual void OnTriggerStay2D(Collider2D collision)
 	{
 		if (!isAready || exploded || !collision.TryGetComponent<Zombie>(out var zombie)
 			|| zombie.theZombieRow != thePlantRow)
@@ -55,11 +84,11 @@ public class PotatoMine : Plant
 		else if (collision.CompareTag("Zombie") && !zombie.isMindControlled && zombie.theStatus != 1
 			&& (zombie is not PolevaulterZombie polevaulter || polevaulter.polevaulterStatus == 2))
 		{
-			ExplodeLegacyMine();
+			Explode();
 		}
 	}
 
-	private static bool PotatoSearchZombie(Zombie zombie)
+	protected static bool PotatoSearchZombie(Zombie zombie)
 	{
 		if (zombie.beforeDying || zombie.isMindControlled) return false;
 		if (zombie is PolevaulterZombie polevaulter && polevaulter.polevaulterStatus != 2)
@@ -81,13 +110,15 @@ public class PotatoMine : Plant
 			base.Crashed();
 	}
 
-	public void AnimStartRise()
+	public void AnimStartRise() => BeginRise(1f);
+
+	protected void BeginRise(float delay)
 	{
 		if (isAshy || exploded) return;
 		riseRequested = true;
 		GameAPP.PlaySound(48);
 		isAshy = true;
-		Invoke(nameof(AnimRiseOver), 1f);
+		Invoke(nameof(AnimRiseOver), delay);
 		Object.Instantiate(GameAPP.particlePrefab[9], transform.position + Vector3.up * 0.5f,
 			Quaternion.identity, board.transform);
 	}
@@ -102,13 +133,26 @@ public class PotatoMine : Plant
 		Invoke("Die", 2f);
 	}
 
-	private void Explode()
+	protected virtual void Explode()
 	{
+		if (!IsCoreMine)
+		{
+			ExplodeLegacyMine();
+			return;
+		}
 		exploded = true;
 		Vector3 axis = shadow != null ? shadow.transform.position : transform.position;
-		int damage = attackDamage > 0 ? attackDamage : this.CalculateAttackDamage(1800);
 		Die();
+		BombEffect();
+		CreateParticle.SetParticle(ParticleType.PotaoExplode, axis, thePlantRow);
+		GameAPP.PlaySound(47);
+		ScreenShake.TriggerShake(0.15f);
+	}
 
+	protected virtual void BombEffect()
+	{
+		Vector3 axis = shadow != null ? shadow.transform.position : transform.position;
+		int damage = attackDamage > 0 ? attackDamage : this.CalculateAttackDamage(1800);
 		var hitZombies = new HashSet<Zombie>();
 		foreach (Collider2D hit in Physics2D.OverlapCircleAll(axis, 1f, zombieLayer))
 		{
@@ -122,9 +166,6 @@ public class PotatoMine : Plant
 
 			zombie.TakeSourcedDamage(DamageType.Explode, damage, (MixData.PlantType)thePlantType);
 		}
-		CreateParticle.SetParticle(ParticleType.PotaoExplode, axis, thePlantRow);
-		GameAPP.PlaySound(47);
-		ScreenShake.TriggerShake(0.15f);
 	}
 
 	// Fusion mines that still use this base trigger retain their legacy detonation.
@@ -150,7 +191,7 @@ public class PotatoMine : Plant
 		Die();
 	}
 
-	private void SetFlash()
+	protected void SetFlash()
 	{
 		GameObject target = GetNearestZombie();
 		if (target == null)

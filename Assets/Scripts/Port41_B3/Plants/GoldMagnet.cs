@@ -58,15 +58,6 @@ public class GoldMagnet : Plant
         if (!_active || board == null || GameAPP.theGameStatus != 0) return;
         _active = false;
         _cycleTimer = Cooldown;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z)
-                && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
     }
 
     private void PullAdjacentLaneBullets()
@@ -97,22 +88,9 @@ public class GoldMagnet : Plant
         }
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         var a = anim; if (a != null) a.Play("attrack");
     }
 
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 2.2f))
-        {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20));
-                break;
-            }
-        }
-    }
 }

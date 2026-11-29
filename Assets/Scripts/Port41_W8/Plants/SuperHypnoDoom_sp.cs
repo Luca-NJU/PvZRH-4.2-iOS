@@ -26,7 +26,7 @@ public class SuperHypnoDoom_sp : SuperHypnoDoom
             ZombieUpdate(zombie).Forget();
     }
 
-    protected virtual void Effect(Zombie zombie)
+    protected override void Effect(Zombie zombie)
     {
         if (zombie == null || zombie.theStatus == 1) return;
 

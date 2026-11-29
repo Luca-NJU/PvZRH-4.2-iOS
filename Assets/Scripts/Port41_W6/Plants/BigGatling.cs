@@ -1,116 +1,55 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class BigGatling : Shooter
 {
     protected float attackSpeed = 1f;
+    public float multiplier = 1f;
     private int shootCount;
 
-    public float multiplier;
-
-    protected override void Awake()
+    protected override void PlantShootUpdate()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (this.GetPlantStatus() == PlantStatus.BigGatling_raised)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            anim.SetBool("shooting", true);
+            return;
         }
+        thePlantAttackCountDown -= Time.deltaTime;
+        if (thePlantAttackCountDown < 0f)
+        {
+            thePlantAttackCountDown = thePlantAttackInterval * Random.Range(.95f, 1.05f);
+            if (!Shootable())
+            {
+                anim.SetBool("shooting", false);
+                shootCount = 0;
+            }
+        }
+        if (board.boardTag.isSingle) shootCount = 500;
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
+    public virtual void ModifyAttackSpeed() =>
+        attackSpeed = shootCount > 300 ? 1.6875f : shootCount > 100 ? 1.125f : .75f;
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
+    public void Raised() => this.SetPlantStatus(PlantStatus.BigGatling_raised);
 
-    protected override void Update()
+    protected override Bullet Shoot1()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+        if (this.GetPlantStatus() != PlantStatus.BigGatling_raised) return null;
         ModifyAttackSpeed();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        anim.SetFloat("attackSpeed", attackSpeed * multiplier);
+        float speed = shootCount > 300 ? 12f : shootCount > 100 ? 9f : 6f;
+        Vector3 muzzle = transform.Find("Shoot").position;
+        Bullet first = null;
+        for (int offset = -1; offset <= 1; offset++)
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            var go = CreateBullet.Instance.SetBullet(muzzle.x, muzzle.y - .1f + .3f * offset, thePlantRow, 0, 0);
+            if (go == null || !go.TryGetComponent<Bullet>(out var shot)) continue;
+            shot.Damage = attackDamage;
+            shot.StraightSpeed = speed;
+            shot.fromType = (MixData.PlantType)thePlantType;
+            if (offset == -1) first = shot;
         }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void ModifyAttackSpeed()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void Raised()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void Shoot1()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        shootCount++;
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return first;
     }
 }

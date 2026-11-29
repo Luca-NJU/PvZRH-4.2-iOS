@@ -8,7 +8,7 @@ public class FlyingThreePeater : ThreePeater
         isFly = true;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (!CanFire()) return null;
 
@@ -24,7 +24,7 @@ public class FlyingThreePeater : ThreePeater
         return center;
     }
 
-    protected virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);

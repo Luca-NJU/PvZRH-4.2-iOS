@@ -60,54 +60,7 @@ public class SniperPea : Shooter
 		}
 	}
 
-	public override GameObject AnimShoot()
-	{
-		attackCount++;
-		GameAPP.PlaySound(40, 0.2f);
-		if (targetZombie != null)
-		{
-			if (SearchUniqueZombie(targetZombie))
-			{
-				if (attackCount % 8 == 0)
-				{
-					targetZombie.TakeDamage(4, 100000);
-					ShowImpact(targetZombie);
-				}
-				else
-				{
-					targetZombie.TakeDamage(4, 1800);
-					ShowImpact(targetZombie);
-				}
-				if (targetZombie.theStatus == 1)
-				{
-					targetZombie = null;
-				}
-			}
-			else
-			{
-				if (SearchZombie() != null)
-				{
-					attackCount++;
-					GameAPP.PlaySound(40);
-					if (attackCount % 10 == 0)
-					{
-						targetZombie.TakeDamage(4, int.MaxValue);
-						ShowImpact(targetZombie);
-					}
-					else
-					{
-						targetZombie.TakeDamage(4, 1800);
-						ShowImpact(targetZombie);
-					}
-				}
-				if (targetZombie != null && targetZombie.theStatus == 1)
-				{
-					targetZombie = null;
-				}
-			}
-		}
-		return null;
-	}
+	protected override GameObject FireShot() => Shoot1()?.gameObject;
 
 	protected override GameObject SearchZombie()
 	{
@@ -176,16 +129,17 @@ public class SniperPea : Shooter
 
     protected override Bullet Shoot1()
     {
-        attackCount++;
         GameAPP.PlaySound(40, 0.2f);
         if (targetZombie == null || !SearchUniqueZombie(targetZombie))
             SearchZombie();
-        if (targetZombie != null)
-        {
-            int dmg = (attackCount % 8 == 0 || Lawnf.TravelAdvanced(AdvBuff.枪枪爆头)) ? 100000 : 1800;
-            AttackZombie(targetZombie, dmg, DamageType.Shieldless);
-            if (targetZombie.theStatus == 1) targetZombie = null;
-        }
+        if (targetZombie == null) return null;
+        attackCount++;
+        int shotsPerHeadshot = Lawnf.TravelUltimate(51) ? 3 : 6;
+        bool headshot = attackCount % shotsPerHeadshot == 0;
+        AttackZombie(targetZombie, headshot ? 1000000 : attackDamage,
+            headshot ? DamageType.MaxDamage : DamageType.Shieldless);
+        if (targetZombie == null || targetZombie.theStatus == 1 || targetZombie.beforeDying) targetZombie = null;
+        if (headshot && Lawnf.TravelUltimate(50)) anim.SetTrigger("shoot");
         return null;
     }
 }

@@ -548,7 +548,7 @@ public class UIMgr : MonoBehaviour
 		else
 		{
 			var prefab = Resources.Load<GameObject>(GetMapName(levelType, levelNumber))
-				?? Resources.Load<GameObject>("Background/background1");
+				?? Resources.Load<GameObject>("background/background1");
 			boardObj = Object.Instantiate(prefab);
 			boardObj.name = "Background";
 			GameAPP.board = boardObj;
@@ -605,8 +605,7 @@ public class UIMgr : MonoBehaviour
 		{
 			case ChallengeLevel.ZumaGame:
 			{
-				GameObject zumaPrefab = Resources.Load<GameObject>("zuma/background/Background")
-					?? Resources.Load<GameObject>("Zuma/Background/Background");
+				GameObject zumaPrefab = Resources.Load<GameObject>("zuma/background/Background");
 				if (zumaPrefab == null)
 				{
 					back();
@@ -787,7 +786,7 @@ public class UIMgr : MonoBehaviour
 			: (levelType == 3 && levelNumber == 32) ? 18
 			: Mathf.Max(1, levelNumber);
 		string mapPath = TowerData.GetTowerMap(mapLevel);
-		var prefab = Resources.Load<GameObject>(mapPath) ?? Resources.Load<GameObject>("Background/TowerMaps/Tower1");
+		var prefab = Resources.Load<GameObject>(mapPath) ?? Resources.Load<GameObject>("background/towermaps/Tower1");
 		if (prefab == null)
 		{
 			EnterMenuForLevelType((LevelType)levelType, levelNumber, menu);
@@ -905,7 +904,7 @@ public class UIMgr : MonoBehaviour
 			var scene = levelNumber >= 25 ? global::SceneType.Roof : global::SceneType.NightPool;
 			if (!SceneFactory.TryCreateBoard(scene, out var highBoard, out _))
 			{
-				GameObject fallback = Object.Instantiate(Resources.Load<GameObject>("Background/backgroundIZPool"));
+				GameObject fallback = Object.Instantiate(Resources.Load<GameObject>("background/backgroundIZPool"));
 				fallback.transform.position = new Vector3(-10f, 5f, 0f);
 				fallback.name = "Background";
 				GameAPP.board = fallback;
@@ -916,7 +915,7 @@ public class UIMgr : MonoBehaviour
 		}
 		else if (levelNumber > 12)
 		{
-			GameObject obj = Object.Instantiate(Resources.Load<GameObject>("Background/backgroundIZPool"));
+			GameObject obj = Object.Instantiate(Resources.Load<GameObject>("background/backgroundIZPool"));
 			obj.transform.position = new Vector3(-10f, 5f, 0f);
 			obj.name = "Background";
 			GameAPP.board = obj;
@@ -932,7 +931,7 @@ public class UIMgr : MonoBehaviour
 		}
 		else
 		{
-			GameObject obj3 = Object.Instantiate(Resources.Load<GameObject>("Background/backgroundIZE"));
+			GameObject obj3 = Object.Instantiate(Resources.Load<GameObject>("background/backgroundIZE"));
 			obj3.transform.position = new Vector3(-10f, 5f, 0f);
 			obj3.name = "Background";
 			GameAPP.board = obj3;
@@ -956,7 +955,7 @@ public class UIMgr : MonoBehaviour
 	public static void EVEAuto(int road)
 	{
 		GameAPP.OnModeChanging();
-		GameObject obj = Object.Instantiate(Resources.Load<GameObject>("Background/backgroundIZE"));
+		GameObject obj = Object.Instantiate(Resources.Load<GameObject>("background/backgroundIZE"));
 		obj.transform.position = new Vector3(-10f, 5f, 0f);
 		obj.name = "Background";
 		GameAPP.board = obj;
@@ -965,7 +964,7 @@ public class UIMgr : MonoBehaviour
 		obj.GetComponent<Board>().isEveStarted = true;
 		obj.GetComponent<Board>().isEveStart = true;
 		GameAPP.theGameStatus = 0;
-		GameObject gameObject = Resources.Load<GameObject>("UI/InGameMenu/IZE/InGameUIIZE");
+		GameObject gameObject = Resources.Load<GameObject>("ui/ingamemenu/ize/InGameUIIZE");
 		GameObject obj2 = Object.Instantiate(gameObject, GameAPP.canvas.transform);
 		obj2.name = gameObject.name;
 		obj2.transform.GetChild(4).GetChild(0).GetComponent<EveBtn>()

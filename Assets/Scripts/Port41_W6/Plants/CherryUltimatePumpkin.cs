@@ -22,15 +22,9 @@ public class CherryUltimatePumpkin : UltimatePumpkin
         base.Start();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     public override GameObject GetFly()
     {
-        GameObject res = Resources.Load<GameObject>("Bullets/Prefabs/CherryFly");
+        GameObject res = Resources.Load<GameObject>("plants/pumpkin/cherryultimatepumpkin/CherryFly");
         return res != null ? res : base.GetFly();
     }
 }

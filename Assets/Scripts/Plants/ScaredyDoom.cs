@@ -4,7 +4,7 @@ public class ScaredyDoom : ScaredyShroom
 {
 	private bool dying;
 
-	public override GameObject AnimShoot() => Shoot1()?.gameObject;
+	protected override GameObject FireShot() => Shoot1()?.gameObject;
 
 	private bool EveBalanced => board != null && board.isEveStarted && Lawnf.EveBalaced();
 
@@ -27,11 +27,9 @@ public class ScaredyDoom : ScaredyShroom
 		if (dying) return;
 		dying = true;
 		base.Die(reason);
-		if (reason != (int)DieReason.ByFreeze && reason != (int)DieReason.Hid && reason != (int)DieReason.Wheel)
-			DieEvent((DieReason)reason);
 	}
 
-	protected virtual void DieEvent(DieReason reason = DieReason.Default)
+	public override void DieEvent(DieReason reason = DieReason.Default)
 	{
 		if (EveBalanced)
 			board.boardAction.SetDoom(thePlantColumn, thePlantRow, setPit: false, fromType: thePlantType);

@@ -22,9 +22,7 @@ public class InGameText : MonoBehaviour
 			EnsureOverlayCanvas(Instance);
 			return Instance;
 		}
-		GameObject loaded = Resources.Load<GameObject>("ui/ingamemenu/Tutor")
-			?? Resources.Load<GameObject>("UI/InGameMenu/Tutor")
-			?? Resources.Load<GameObject>("Tutor");
+		GameObject loaded = Resources.Load<GameObject>("ui/ingamemenu/Tutor");
 		if (loaded != null)
 		{
 			Transform parent = GameAPP.canvasUp != null ? GameAPP.canvasUp.transform : (GameAPP.canvas != null ? GameAPP.canvas.transform : null);

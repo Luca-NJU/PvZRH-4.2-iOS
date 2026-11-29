@@ -51,7 +51,7 @@ public class IZZombieLibrary : MonoBehaviour
             pages.Add(page.transform);
         }
 
-        var catalog = Resources.Load<GameObject>("ui/ingamemenu/IZE/InGameUIIZE");
+        var catalog = Resources.Load<GameObject>("ui/ingamemenu/ize/InGameUIIZE");
         var cards = catalog != null
             ? catalog.GetComponentsInChildren<IZECard>(true).GroupBy(card => card.theZombieType)
                 .ToDictionary(group => group.Key, group => group.First())

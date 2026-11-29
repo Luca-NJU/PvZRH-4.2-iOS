@@ -30,20 +30,6 @@ public class WaterAloes : Thrower
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         if (board == null || Board.Instance != board) return null;
@@ -71,27 +57,17 @@ public class WaterAloes : Thrower
         return shot;
     }
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         iceShots += 14;
         Recover(100);
         theFreezeCountDown = 0f;
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

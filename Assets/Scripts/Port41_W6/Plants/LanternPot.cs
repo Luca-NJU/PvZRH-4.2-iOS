@@ -25,11 +25,6 @@ public class LanternPot : Pot
         EvolutionFogSystem.RegisterLightPlant(this, 1);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -42,35 +37,15 @@ public class LanternPot : Pot
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         DoPortExplosion(2.0f);
     }
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
-    public virtual void OnMove()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         if (board != null) board.EnsureGridSystem();
     }

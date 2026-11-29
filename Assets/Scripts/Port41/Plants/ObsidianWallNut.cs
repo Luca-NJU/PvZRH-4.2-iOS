@@ -5,8 +5,6 @@ public class ObsidianWallNut : WallNut
     private const int DamageLimit = 1000;
     private const float RegenerationInterval = 15f;
 
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {
@@ -14,14 +12,7 @@ public class ObsidianWallNut : WallNut
         attributeCountdown = RegenerationInterval;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus == 0 && thePlantHealth > 0 && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    private void AttributeEvent()
+    public override void AttributeEvent()
     {
         attributeCountdown = RegenerationInterval;
         Recover(1500);

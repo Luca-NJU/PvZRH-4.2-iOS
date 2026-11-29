@@ -3,20 +3,19 @@ using UnityEngine;
 
 public class MagnetPumpkin : Pumpkin
 {
-    private float _zapTimer = 6f;
-
     protected override void Start()
     {
         base.Start();
-        _zapTimer = 6f;
+        attributeCountdown = 6f;
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || !this.IsPlantActive() || GameAPP.theGameStatus != 0)
         {
             return;
         }
+        attributeCountdown = 6f;
         int links = 1;
         if (board.plantArray != null)
         {
@@ -45,21 +44,6 @@ public class MagnetPumpkin : Pumpkin
             {
                 z.TakeDamage(0, dmg);
             }
-        }
-    }
-
-    protected override void PlantUpdate()
-    {
-        base.PlantUpdate();
-        if (GameAPP.theGameStatus != 0)
-        {
-            return;
-        }
-        _zapTimer -= Time.deltaTime;
-        if (_zapTimer <= 0f)
-        {
-            _zapTimer = 6f;
-            AttributeEvent();
         }
     }
 }

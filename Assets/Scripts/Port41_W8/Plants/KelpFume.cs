@@ -1,114 +1,53 @@
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class KelpFume : FumeShroom
 {
+    private SortingGroup[] segments;
+
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        segments = GetComponentsInChildren<SortingGroup>(true);
+        foreach (var segment in segments)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (segment.TryGetComponent<Renderer>(out var renderer)) segment.sortingOrder = renderer.sortingOrder;
+            segment.sortAtRoot = true;
         }
     }
 
-    protected override void Start()
+    public override void OnCreate(int column, int row) => SetSegmentsLayer(row);
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) =>
+        SetSegmentsLayer(newRow);
+
+    private void SetSegmentsLayer(int row)
     {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        foreach (var segment in segments)
+            segment.sortingLayerName = $"plant{board.VisualRow(row)}";
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    protected override Bullet Shoot1()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        int phase = this.GetAttributeCount();
+        if (phase == 0) GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        AttackZombie();
+        this.SetAttributeCount((phase + 1) % 3);
+        return null;
     }
 
-    protected override void Update()
+    protected override void DamageFumeTarget(Zombie target)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        target.SetKelped(10f, false);
+        base.DamageFumeTarget(target);
+        switch (this.GetAttributeCount())
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            case 0: target.SetKelped(10f, false); break;
+            case 1: target.TakeSourcedDamage(DamageType.NormalAll, 5 * target.theAttackDamage, (MixData.PlantType)thePlantType); break;
+            case 2: target.SetCold(.2f); target.AddfreezeLevel(3); break;
         }
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 30);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot() => SpawnKelpShot();
-
-    private GameObject SpawnKelpShot()
-    {
-        if (board == null || board != Board.Instance || GameAPP.theGameStatus != 0
-            || !isActiveAndEnabled || !this.IsPlantActive())
-            return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        if (go != null) GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    protected virtual void Attack(Zombie zombie)
-    {
-        if (zombie == null || zombie.theStatus == 1) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, attackDamage);
-        int cnt = this.GetAttributeCount();
-        dmg = Mathf.RoundToInt(dmg * (1.0f + cnt * 0.2f));
-        zombie.SetKelped(10.0f, false);
-        zombie.TakeDamage(0, dmg);
-    }
-
-    public virtual void Attack()
-    {
-        Attack(FindNearestZombieInRange(6.0f));
-    }
-
-    public virtual void OnCreate(int theColumn, int theRow)
-    {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        PotEffects.CabbagePotEffect(this);
-        PotEffects.CornPotEffect(this);
-    }
-    public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
-    {
-        if (board != null)
-        {
-            PotEffects.CabbagePotEffect(this);
-            PotEffects.MelonPotEffect(this);
-        }
-        Recover(20);
-    }
-    public virtual void Shoot1() => SpawnKelpShot();
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
+    protected override bool SearchUniqueZombie(Zombie target) =>
+        target != null && !target.isMindControlled && !target.IsAwaitingVisibleEntrance && Lawnf.ThrowLandStatus(target);
 }

@@ -2,38 +2,14 @@ using UnityEngine;
 
 public class IceTorch : TorchWood
 {
-    public Transform shoot;
-    public Transform shoot2;
-
-    private void OnTriggerEnter2D(Collider2D collision)
+    private void OnTriggerEnter2D(Collider2D hit)
     {
-        if (board == null || board != Board.Instance || !AdvancedTorchWood.TryGetBullet(collision, this, out var bullet)) return;
-        int incomingType = AdvancedTorchWood.TorchBulletType(bullet);
-        if (bullet.isHot || incomingType == 25 || incomingType == 26 || incomingType == 27 || incomingType == 50 || incomingType == 175)
-        {
-            AdvancedTorchWood.ConvertBullet(bullet, this, 0, 20 - bullet.theBulletDamage);
-        }
-        else if (incomingType == 0)
-        {
-            AdvancedTorchWood.ConvertBullet(bullet, this, 15, 20 - bullet.theBulletDamage);
-        }
-        else if (incomingType == 15)
-        {
-            int damage = Mathf.Max(40, bullet.theBulletDamage * 2);
-            AdvancedTorchWood.ConvertBullet(bullet, this, 97, damage - bullet.theBulletDamage);
-        }
-    }
-
-    protected virtual void TurnAtoB()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        if (board == null || !JalaTorch.TryGetBullet(hit, this, out var shot)
+            || Lawnf.Get1x1Plants(thePlantColumn, thePlantRow).Exists(p => p.thePlantType == 1288)) return;
+        int incoming = JalaTorch.TorchBulletType(shot);
+        int output = incoming switch { 0 => 15, 15 => 97, 25 or 26 or 27 => 0, 134 => 135, 136 => 138, _ => -1 };
+        if (output < 0) return;
+        int bonus = incoming switch { 15 or 136 => shot.Damage, 25 or 26 or 27 => 20 - shot.Damage, _ => 0 };
+        JalaTorch.ConvertBullet(shot, this, output, bonus);
     }
 }

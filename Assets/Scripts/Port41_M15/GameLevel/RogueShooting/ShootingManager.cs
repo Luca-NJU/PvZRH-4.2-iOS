@@ -1195,7 +1195,7 @@ namespace GameLevel.RogueShooting
                 case 3:
                     menu.RegisterOption("超质变：神秘大炮", "获得一个神秘大炮", () =>
                     {
-                        var cannon = Resources.Load<GameObject>("Items/BoardGame/NutShooting/Cannon");
+                        var cannon = Resources.Load<GameObject>("items/boardgame/nutshooting/Cannon");
                         if (cannon != null) Instantiate(cannon, board.transform);
                     }, (PlantType)3, frameType: Quality.iridescent);
                     break;

@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class CherryTorch : SquashTorch
 {
-    public Transform shoot;
-    public Transform shoot2;
     public GameObject cherryFlyPrefab;
     private bool dying;
 
@@ -46,7 +44,7 @@ public class CherryTorch : SquashTorch
         base.Die(reason);
     }
 
-    protected virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
         GameAPP.PlaySound(57, 0.5f, 1f);

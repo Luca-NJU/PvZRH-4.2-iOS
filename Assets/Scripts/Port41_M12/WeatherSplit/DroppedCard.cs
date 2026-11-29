@@ -6,7 +6,7 @@ public class DroppedCard : CardUI
 {
     private const float WorldScale = 0.0075f;
     private TextMeshProUGUI text;
-    private int usedTimes;
+    internal int usedTimes;
     private int maxUsedTimes;
     private float flashTime;
     private Vector2 velocity;

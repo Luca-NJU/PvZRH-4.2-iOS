@@ -210,7 +210,7 @@ public class BigGardenPlant : MonoBehaviour
     {
         satisfied = cultivateLevel >= 6;
         GetSpriteRenderers(gameObject);
-        var bubblePrefab = Resources.Load<GameObject>("Garden/GeneralBubble") ?? Resources.Load<GameObject>("garden/GeneralBubble");
+        var bubblePrefab = Resources.Load<GameObject>("garden/GeneralBubble");
         if (bubblePrefab != null)
         {
             bubble = UnityEngine.Object.Instantiate(bubblePrefab, transform);

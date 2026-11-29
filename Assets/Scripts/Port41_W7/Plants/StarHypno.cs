@@ -7,7 +7,7 @@ public class StarHypno : Plant
     private const float StepInterval = 0.1f;
     private bool consumed;
 
-    public virtual bool OnEat(Zombie zombie)
+    public override bool OnEat(Zombie zombie)
     {
         if (consumed || zombie == null || zombie.theStatus == (int)ZombieStatus.Dying) return false;
         consumed = true;

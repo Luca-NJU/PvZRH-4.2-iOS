@@ -24,7 +24,7 @@ public class TumbleWater : TumbleSnow
 
     public virtual void InfluenceByBigsnow() => FreezeWater();
 
-    public virtual void InfluenceByIceShroom() => FreezeWater();
+    public override void InfluenceByIceShroom() => FreezeWater();
 
     private void FreezeWater()
     {

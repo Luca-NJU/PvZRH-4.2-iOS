@@ -2,30 +2,33 @@ using UnityEngine;
 
 public class HypnoChomper : Chomper
 {
-    public Transform shoot;
-    public Transform shoot2;
+
+    protected override void Start()
+    {
+        base.Start();
+        zombieLayer = LayerMask.GetMask("Zombie", "MindControlledZombie");
+    }
 
     protected override bool CanBiteTarget(Zombie target)
     {
-        if (target == null || !target.isMindControlled) return base.CanBiteTarget(target);
-
-        return !target.beforeDying && !target.IsAwaitingVisibleEntrance &&
-            !target.HasBuff(EffectType.ZombieCurse) &&
-            target.theStatus != (int)ZombieStatus.Dying &&
-            target.theStatus != (int)ZombieStatus.Snokle_inWater &&
-            target.theStatus != (int)ZombieStatus.Bungi_wating &&
-            Squash.IsThrowLandStatus(target);
+        if (target == null || target.beforeDying || target.IsAwaitingVisibleEntrance) return false;
+        return target.theStatus is not (1 or 7 or 10 or 12 or 16 or 20 or 21 or 22 or 23 or 24 or 44);
     }
 
     public override void BiteEvent()
     {
-        if (zombie != null && zombie.TryGetComponent<Zombie>(out var target) &&
-            target.isMindControlled && CanBiteTarget(target) && !TypeMgr.IsGargantuar(target.theZombieType))
+        if (zombie != null && zombie.TryGetComponent(out Zombie target))
         {
-            ChompTarget(target);
-            return;
+            if (TypeMgr.IsGargantuar(target.theZombieType))
+                target.TakeSourcedDamage(DamageType.Shieldless, this.ScaleMaLiangDamage(40),
+                    (MixData.PlantType)thePlantType);
+            else if ((uint)(target.theStatus - 1) > 2u && !target.beforeDying)
+            {
+                ChompTarget(target);
+                return;
+            }
         }
-        base.BiteEvent();
+        ChompBack();
     }
 
     protected override void ChompTarget(Zombie target)

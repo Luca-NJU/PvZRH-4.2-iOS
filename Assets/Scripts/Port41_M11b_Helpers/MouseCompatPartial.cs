@@ -241,14 +241,34 @@ public partial class Mouse : MonoBehaviour
         return SetPlantFromCard(theMouseColumn, theMouseRow, (PlantType)thePlantTypeOnMouse);
     }
 
-    public Plant TryEatSeashroom(int theColumn, int theRow)
+    private static UltimateSeaShroom FindUltimateSeaCardTarget(int column, int row, int seed)
     {
-        foreach (var p in Lawnf.Get1x1Plants(theColumn, theRow))
-        {
-            if (p != null && p.TryGetComponent<SeaFume>(out var sf)) { sf.Eat(); return sf; }
-            if (p != null && TypeMgr.IsPuff(p.thePlantType)) return p;
-        }
+        if (seed is not (8 or 10 or 11)) return null;
+        foreach (var occupant in Lawnf.Get1x1Plants(column, row))
+            if (occupant is UltimateSeaShroom sea && sea.thePlantHealth > 0) return sea;
         return null;
+    }
+
+    private static Plant FindFedSeaShroom(int column, int row)
+    {
+        foreach (Plant plant in Lawnf.Get1x1Plants(column, row))
+            if (plant != null && plant.thePlantHealth > 0 && plant is SeaFume or SeaScaedyshroom or IceSeaShroom or DoomSeaShroom or SeaHypno)
+                return plant;
+        return null;
+    }
+
+    public Plant TryEatSeashroom(int column, int row)
+    {
+        Plant plant = FindFedSeaShroom(column, row);
+        switch (plant)
+        {
+            case SeaFume fume: fume.Eat(); break;
+            case SeaScaedyshroom scaredy: scaredy.EatSeashroom(); break;
+            case IceSeaShroom ice: ice.Eat(); break;
+            case DoomSeaShroom doom: doom.Eat(); break;
+            case SeaHypno hypno: hypno.Eat(); break;
+        }
+        return plant;
     }
 
     private Plant TryHamburgerPlant(PlantType thePlantType)

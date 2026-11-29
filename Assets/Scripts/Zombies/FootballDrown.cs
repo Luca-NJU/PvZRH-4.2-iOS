@@ -63,7 +63,7 @@ public class FootballDrown : TallNutFootballZ
 
 	protected virtual void LaunchDrownWeapon(Vector2 shadowPosition, Plant target)
 	{
-		var prefab = Resources.Load<GameObject>("Zombies/Zombie_drown/weapon");
+		var prefab = Resources.Load<GameObject>("zombies/zombie_drown/weapon");
 		if (prefab == null) return;
 		var position = shadowPosition + new Vector2(-2f, 3.1f);
 		var projectile = Instantiate(prefab, position, Quaternion.Euler(0f, 0f, -17f), board.transform)

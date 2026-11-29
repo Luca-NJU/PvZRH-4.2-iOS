@@ -23,54 +23,8 @@ public class NuclearDoomCherry : Plant
         Invoke(nameof(AnimExplode), 0.75f);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        if (board == null || board.zombieArray == null) return null;
-        Zombie best = null;
-        float bestDist = float.MaxValue;
-        foreach (GameObject zGo in board.zombieArray)
-        {
-            if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z)) continue;
-            if (z.theStatus == 1 || z.isMindControlled) continue;
-            if (!anyRow && z.theZombieRow != thePlantRow) continue;
-            float dx = z.transform.position.x - transform.position.x;
-            if (dx >= -1.2f && dx <= rangeX)
-            {
-                float d = Mathf.Abs(dx);
-                if (d < bestDist) { bestDist = d; best = z; }
-            }
-        }
-        return best;
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 3600);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 3, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
     public virtual void AnimExplode() { DoPortExplosion(2.5f); }
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (GameAPP.theGameStatus != 0) return;
         Board b = board != null ? board : Board.Instance;

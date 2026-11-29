@@ -30,7 +30,7 @@ public class CactusFume : FumeShroom
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.theGameStatus != 0) return null;
 
@@ -72,19 +72,16 @@ public class CactusFume : FumeShroom
 
     public virtual void Attack() => AttackZombie();
 
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return false;
 
         airOnly = !airOnly;
         if (anim != null && anim.runtimeAnimatorController != null)
             anim.SetTrigger(airOnly ? "rise" : "unrise");
+        return true;
     }
 
-    private void OnMouseDown()
-    {
-        if (!TouchSkillRouter.ModalOpen) OnClicked();
-    }
 
     public new virtual void Shoot1() => AnimShoot();
 

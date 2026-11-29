@@ -18,14 +18,6 @@ public class FrozenPear : Plant
         ReplaceSprite();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive()
-            && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
     protected override void FixedUpdate()
     {
         base.FixedUpdate();
@@ -40,7 +32,7 @@ public class FrozenPear : Plant
             beingBitten = true;
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         attributeCountdown = beingBitten ? 3f : 1.5f;
         if (beingBitten)

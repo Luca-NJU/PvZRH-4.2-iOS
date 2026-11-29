@@ -1,105 +1,74 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class SuperMachineNut : WallNut
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
+    private Zombie landSubmarine;
 
     protected override void Start()
     {
         base.Start();
+        if (thePlantHealth <= thePlantMaxHealth)
+            thePlantHealth = thePlantMaxHealth * (board != null && board.isTravel ? 80 : 8);
+        LimHealth();
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public override void TakeDamage(int damage) => base.TakeDamage(Mathf.Min(damage, thePlantMaxHealth));
+
+    public override void Crashed() => TravelRoguePlant.HasCrushProtection(this);
+
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (landSubmarine != null) landSubmarine.Die(2);
+        base.DieEventMustExecute(reason);
     }
 
-    protected override void Update()
+    private void LimHealth()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        int rounds = Mathf.Max(1, (board?.theCurrentSurvivalRound ?? 1) / 21);
+        int limit = rounds * 640000 * (board != null && board.isTravel ? 10 : 1);
+        thePlantHealth = Mathf.Min(thePlantHealth, limit);
     }
 
-    protected void ProducePortResource()
+    public bool Summon()
     {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
+        if (board == null || board.createZombie == null || !this.IsPlantActive()) return false;
+        bool water = board.GetBoxType(thePlantColumn, thePlantRow) == BoxType.Water;
+        Vector3 position = shadow.transform.position;
+        var actor = board.createZombie.SetZombieWithMindControl(thePlantColumn, thePlantRow,
+            water ? 200 : 211, position.x + (water ? 1f : 0f), true);
+        if (actor == null || !actor.TryGetComponent(out Zombie summoned)) return false;
+        if (landSubmarine != null) landSubmarine.Die(2);
+        landSubmarine = summoned;
+        summoned.isStopped = true;
+        summoned.theHealth = summoned.theMaxHealth = Mathf.Max(1, thePlantHealth / 100);
+        thePlantHealth += thePlantMaxHealth;
+        LimHealth();
+        CreateParticle.SetParticle(11, position + Vector3.up * .5f, thePlantRow);
+        return true;
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    public override bool UseItem(BucketType type, Bucket bucket)
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void DieEventMustExecute()
-    {
-        EventManager.RemoveOwner(this);
-        EvolutionFogSystem.UnregisterLightPlant(this);
-        if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
-    }
-    public virtual void Instead()
-    {
-        if (thePlantHealth > 0) Recover(Mathf.Max(50, thePlantMaxHealth / 4));
-    }
-    public virtual void LimHealth()
-    {
-        if (thePlantMaxHealth > 0 && thePlantHealth > thePlantMaxHealth)
-        {
-            thePlantHealth = thePlantMaxHealth;
-        }
-    }
-    public virtual void Summon()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    public virtual bool UseItem(BucketType type, Bucket bucket)
-    {
-        int heal = Lawnf.Multiply(thePlantMaxHealth, 0.6f);
-        Recover(Mathf.Max(100, heal));
+        if (!this.IsPlantActive()) return false;
+        int amount = Mathf.RoundToInt(thePlantMaxHealth * .6f);
+        shieldHealth += amount;
+        thePlantHealth += amount;
+        LimHealth();
         if (bucket != null) Destroy(bucket.gameObject);
         return true;
     }
-}
 
+    internal static bool RedirectDamage(Plant target, int damage)
+    {
+        if (target is SuperMachineNut || target.board?.plantArray == null) return false;
+        foreach (var unit in target.board.plantArray)
+        {
+            if (unit == null || !unit.TryGetComponent<SuperMachineNut>(out var protector) || !protector.IsPlantActive()
+                || Mathf.Abs(protector.thePlantColumn - target.thePlantColumn) > 1
+                || Mathf.Abs(protector.thePlantRow - target.thePlantRow) > 1) continue;
+            protector.TakeDamage(damage);
+            return true;
+        }
+        return false;
+    }
+}

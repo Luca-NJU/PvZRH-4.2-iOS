@@ -307,6 +307,18 @@ public static class Port41ContentBootstrap
         }
     }
 
+    internal static void InitializeBlindBoxStats(Zombie zombie)
+    {
+        var stats = ZombieDataManager.GetZombieData((ZombieType)zombie.theZombieType);
+        if (stats == null) return;
+        zombie.theAttackDamage = stats.theAttackDamage;
+        zombie.theHealth = zombie.theMaxHealth = stats.theMaxHealth;
+        zombie.theFirstArmorHealth = zombie.theFirstArmorMaxHealth = stats.theFirstArmorMaxHealth;
+        zombie.theSecondArmorHealth = zombie.theSecondArmorMaxHealth = stats.theSecondArmorMaxHealth;
+        // The deferred manifest patch must not restore full health after RandomEvent.
+        s_patchedZombieInstanceIds.Add(zombie.gameObject.GetInstanceID());
+    }
+
     public static void PatchLiveBoardZombies()
     {
         if (Board.Instance == null || Board.Instance.zombieArray == null || s_zombieMap == null)

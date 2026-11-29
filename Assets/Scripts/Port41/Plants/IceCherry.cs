@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class IceCherry : Plant
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int _energy;
 
     private void OnTriggerEnter2D(Collider2D collision)
@@ -46,7 +44,7 @@ public class IceCherry : Plant
         base.Die(reason);
     }
 
-    protected virtual void DieEvent(DieReason reason = DieReason.Default)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null || reason == DieReason.ByShovel) return;
         Vector3 pos = shadow != null ? shadow.transform.position : transform.position;

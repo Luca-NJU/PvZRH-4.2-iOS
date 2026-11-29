@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class HypnoTorch : TorchWood
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int _peaCounter;
 
     private void OnTriggerEnter2D(Collider2D collision)

@@ -41,24 +41,7 @@ public class MoneyHypnoShroom : Plant
         }
     }
 
-    protected void ProducePortResource()
-    {
-        Port41ContentBootstrap.AddMoneySafe(25);
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual bool OnEat(Zombie zombie)
+    public override bool OnEat(Zombie zombie)
     {
         if (zombie == null || zombie.theStatus == 1) return false;
         zombie.SetMindControl();
@@ -80,15 +63,5 @@ public class MoneyHypnoShroom : Plant
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
             if (z != null && Lawnf.InLandStatus(z)) z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
         return true;
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

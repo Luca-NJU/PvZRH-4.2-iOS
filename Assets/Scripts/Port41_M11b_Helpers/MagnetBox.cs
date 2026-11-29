@@ -11,7 +11,7 @@ public class MagnetBox : Plant
 
     protected override void Awake() { base.Awake(); }
     protected override void Start() { base.Start(); }
-    protected virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         attributeCountdown = 1f;
         value = Mathf.Max(value, outPutCount);

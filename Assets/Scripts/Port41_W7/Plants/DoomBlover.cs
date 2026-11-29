@@ -34,37 +34,7 @@ public class DoomBlover : Blover
     {
         base.Update();
         if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
-        if (this is IceBlover)
-        {
-            timer += Time.deltaTime;
-            if (timer >= 0.5f)
-            {
-                timer = 0f;
-                KeepEffect();
-            }
-            return;
-        }
         if (blowing) KeepEffect();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 180);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 24, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
     }
 
     public override void AnimBlow()
@@ -108,15 +78,5 @@ public class DoomBlover : Blover
         if (++attackCount < 10) return;
         blowing = false;
         Die();
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

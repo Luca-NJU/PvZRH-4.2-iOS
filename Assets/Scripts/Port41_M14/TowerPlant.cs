@@ -175,7 +175,7 @@ public class TowerPlant : Plant
     {
         upgradeType = towerUpgradeType;
         string path = towerUpgradeType == TowerUpgradeType.Upgraded ? "Image/LevelUpIcon" : "Items/UpgradeArrow";
-        var prefab = Resources.Load<GameObject>(path) ?? Resources.Load<GameObject>("Image/LevelUpIcon");
+        var prefab = Resources.Load<GameObject>(path) ?? Resources.Load<GameObject>("image/LevelUpIcon");
         if (levelIcon != null)
         {
             if (Application.isPlaying) UnityEngine.Object.Destroy(levelIcon);

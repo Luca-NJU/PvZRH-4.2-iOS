@@ -129,7 +129,7 @@ public class DrownZombie : Zombie
         Transform sprite = arm.transform.GetChild(0);
         if (sprite.TryGetComponent<SpriteRenderer>(out var renderer))
         {
-            var damagedArm = Resources.Load<Sprite>("Zombies/Zombie_drown/losearm");
+            var damagedArm = Resources.Load<Sprite>("zombies/zombie_drown/losearm");
             if (damagedArm != null) renderer.sprite = damagedArm;
         }
         sprite.localScale = Vector3.one * 1.5f;

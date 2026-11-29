@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class SunSquash : Squash
 {
-    public Transform shoot;
-    public Transform shoot2;
     private bool _retired;
 
     public override void Die(int reason = 0)
@@ -26,7 +24,7 @@ public class SunSquash : Squash
         base.Die(reason);
     }
 
-    protected virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
         GameAPP.PlaySound(57, 0.5f, 1f);

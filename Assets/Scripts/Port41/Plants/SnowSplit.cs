@@ -5,18 +5,18 @@ public class SnowSplit : SplitPea
 {
     private const BulletType ExtremeSnowPea = (BulletType)97;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public override GameObject AnimShoot2() => Shoot2()?.gameObject;
 
-    protected virtual BulletType GetBulletType()
+    protected override int GetBulletType()
     {
         foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {
             if (p != null && p.thePlantType == (int)MixData.PlantType.IceBean)
-                return ExtremeSnowPea;
+                return (int)(ExtremeSnowPea);
         }
-        return BulletType.SnowPea;
+        return (int)(BulletType.SnowPea);
     }
 
     protected override Bullet Shoot1()

@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class SunCaltrop : Caltrop
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void AnimAttack()
     {

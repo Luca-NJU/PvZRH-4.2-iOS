@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class DoubleSnowPeaShooter : Shooter
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {
@@ -15,7 +13,7 @@ public class DoubleSnowPeaShooter : Shooter
         }
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Vector3 pos = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));
         GameObject obj = Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y, thePlantRow, (int)GetBulletType(), 0, attackDamage);
@@ -25,13 +23,13 @@ public class DoubleSnowPeaShooter : Shooter
         return obj;
     }
 
-    protected virtual BulletType GetBulletType()
+    protected override int GetBulletType()
     {
         foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {
             if (p != null && p.thePlantType == (int)MixData.PlantType.IceBean)
-                return (BulletType)97;
+                return (int)((BulletType)97);
         }
-        return BulletType.SnowPea;
+        return (int)(BulletType.SnowPea);
     }
 }

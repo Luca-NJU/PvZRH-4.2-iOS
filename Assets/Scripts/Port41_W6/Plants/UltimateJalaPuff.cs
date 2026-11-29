@@ -4,129 +4,108 @@ using UnityEngine.Rendering;
 
 public class UltimateJalaPuff : UltimateJalapeno
 {
+    public GameObject shieldPrefab;
     private SortingGroup shield;
     private int shieldRow;
-
-    public GameObject shieldPrefab;
+    private Plant protectedPlant;
 
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        this.SetAttributeCount(0);
+        attributeCountdown = 0.5f;
     }
 
     protected override void Start()
     {
-        base.Start();
         if (shieldPrefab != null && board != null)
         {
-            var go = Instantiate(shieldPrefab, transform.position + new Vector3(0.2f, 0f, 0f), Quaternion.identity, board.transform);
-            shield = go.GetComponent<SortingGroup>();
-            if (shield != null) shield.sortingLayerName = string.Format("plant{0}", Mathf.Clamp(thePlantRow, 0, 5));
+            shield = Instantiate(shieldPrefab, board.transform).GetComponent<SortingGroup>();
+            UdpateSheildPosition();
         }
-        shieldRow = thePlantRow;
+        base.Start();
     }
 
-    protected override void Update()
+    public override void AttributeEvent()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        attributeCountdown = 0.5f;
+        if (shield == null) return;
+        int damage = attackDamage / 6;
+        var enemies = new HashSet<Zombie>();
+        foreach (var hit in Physics2D.OverlapCircleAll(shield.transform.position, shield.transform.localScale.x, zombieLayer))
+        {
+            if (!BulletHitFilter.TryResolveZombie(hit, out var zombie) || zombie.theZombieRow != shieldRow
+                || zombie.isMindControlled || !Lawnf.InPcLandStatus(zombie.theStatus) || !enemies.Add(zombie)) continue;
+            zombie.TakeSourcedDamage(DamageType.MaxDamage, damage, (MixData.PlantType)thePlantType);
+            if (protectedPlant != null) protectedPlant.Recover(damage / 10);
+        }
+        if (enemies.Count > 0) GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
     }
 
-    public virtual void AttributeEvent()
+    protected override void OnFixedUpdate() => UdpateSheildPosition();
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => UdpateSheildPosition();
+
+    public void UdpateSheildPosition()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
+        if (shield == null) return;
+        Plant owner = protectedPlant != null ? protectedPlant : this;
+        shieldRow = owner.thePlantRow;
+        shield.sortingLayerName = "particle" + board.VisualRow(shieldRow);
+        shield.transform.position = owner.shadow.transform.position + Vector3.up * (owner == this ? 0.2f : 0.4f);
+        shield.transform.localScale = Vector3.one * (owner == this ? 0.7f : 1f);
+    }
+
+    public override bool OnClicked(Mouse mouse)
+    {
+        if (mouse == null) return false;
+        CreateCannonTarget(mouse);
+        return true;
+    }
+
+    public override void SetTargetByMouse(Mouse mouse)
+    {
+        foreach (Plant plant in Lawnf.Get1x1Plants(mouse.theMouseColumn, mouse.theMouseRow))
         {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
+            if (plant.isLily || plant.isFly || plant.isPot || plant.isPumpkin || plant.thePlantType == thePlantType
+                || plant.jalaPuffProtector != null) continue;
+            DontSet();
+            protectedPlant = plant;
+            plant.jalaPuffProtector = this;
+            UdpateSheildPosition();
+            break;
         }
     }
-    public override void DieEventMustExecute()
+
+    public void DontSet()
     {
-        CreateParticle.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 5));
-    }
-    public virtual void DontSet()
-    {
+        if (protectedPlant != null) protectedPlant.jalaPuffProtector = null;
+        protectedPlant = null;
         UdpateSheildPosition();
     }
-    protected override void LimCount()
+
+    public override void RecoverAll(Plant dyingPlant)
     {
-        if (GameAPP.theGameStatus != 0) return;
-        if (Lawnf.GetPlantCount(thePlantType, board) > 10)
-        {
-            Lawnf.SetDroppedCard(transform.position + new Vector3(0f, 0.5f, 0f), thePlantType);
-            if (InGameText.Instance != null)
-                InGameText.Instance.ShowText("已达场上数量上限", 3.0f, -400f);
-            Die(0);
-        }
+        if (dyingPlant == null) return;
+        Rescue(dyingPlant, dyingPlant.thePlantMaxHealth);
+        this.AddAttributeCount(-1);
+        InitText();
+        BurnRow(dyingPlant);
     }
-    public virtual void OnClicked()
+
+    public override void OnDeath() => BurnRow(this);
+
+    private void BurnRow(Plant plant)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        if (board == null) return;
+        board.boardAction.CreateFireLine(plant.thePlantRow, attackDamage, fix: true, fromType: thePlantType);
+        board.boardAction.CreateFreeze(plant.shadow.transform.position, 4f);
     }
-    public override void OnDeath()
+
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        if (board != null) new BoardAction(board).CreateFireLine(2, 1800);
-    }
-    public virtual void OnFixedUpdate()
-    {
-        UdpateSheildPosition();
-    }
-    public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
-    {
-        if (board != null)
-        {
-            PotEffects.CabbagePotEffect(this);
-            PotEffects.MelonPotEffect(this);
-        }
-        Recover(20);
-    }
-    public override void RecoverAll()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void SetTargetByMouse()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void UdpateSheildPosition()
-    {
-        if (GameAPP.theGameStatus != 0 || shield == null) return;
-        shieldRow = thePlantRow;
-        shield.sortingLayerName = string.Format("plant{0}", Mathf.Clamp(shieldRow, 0, 5));
-        shield.transform.position = transform.position + new Vector3(0.2f, 0f, 0f);
-        shield.transform.localScale = new Vector3(0.7f, 0.7f, 1f);
+        base.DieEventMustExecute(reason);
+        DontSet();
+        if (shield != null) Destroy(shield.gameObject);
     }
 }

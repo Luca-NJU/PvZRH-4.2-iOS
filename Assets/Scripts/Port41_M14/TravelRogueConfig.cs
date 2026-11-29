@@ -204,7 +204,7 @@ public class TravelRogueConfig : ScriptableObject
             {
                 instance = Resources.Load<TravelRogueConfig>("data/TravelRogueConfig");
                 if (instance == null)
-                    instance = Resources.Load<TravelRogueConfig>("Data/TravelRogueConfig");
+                    instance = Resources.Load<TravelRogueConfig>("data/TravelRogueConfig");
             }
             if (instance == null)
             {

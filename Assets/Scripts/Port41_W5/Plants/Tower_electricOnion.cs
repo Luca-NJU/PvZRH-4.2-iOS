@@ -6,7 +6,6 @@ public class Tower_electricOnion : TowerPlant
 {
     public float attackTimer;
     public float attackInterval;
-    [SerializeField] private Transform shoot;
     public GameObject prism;
 
     private Tower_electricOnion transportTarget;
@@ -28,14 +27,7 @@ public class Tower_electricOnion : TowerPlant
             SearchZombieUpdate();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && thePlantHealth > 0 && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (this.GetPlantStatus() == PlantStatus.Default)
             SearchZombieUpdate();

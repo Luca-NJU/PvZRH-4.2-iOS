@@ -1,92 +1,32 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class TorchSeaShroom : TorchWood
 {
-    protected override void Awake()
+    private int count;
+
+    private void OnTriggerEnter2D(Collider2D hit)
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (!JalaTorch.TryGetBullet(hit, this, out var shot)) return;
+        int type = JalaTorch.TorchBulletType(shot);
+        int output = type switch { 0 => 25, 10 => 50, 15 => 0, 29 => 30, _ => -1 };
+        if (output < 0 || !JalaTorch.ConvertBullet(shot, this, output, type == 15 ? 0 : 20) || ++count <= 50) return;
+        count = 0;
+        Summon();
+    }
+
+    public void Summon()
+    {
+        int c = thePlantColumn + 1;
+        if (board == null || c >= board.columnNum) return;
+        var shoot = Lawnf.Get1x1Plants(c, thePlantRow).Find(plant => plant.thePlantType == 1431);
+        if (shoot == null)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterWarmthPlant(this, 1);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void Summon()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected virtual void OnTriggerEnter2D(Collider2D collision)
-    {
-        if (board == null || board != Board.Instance
-            || !AdvancedTorchWood.TryGetBullet(collision, this, out var bullet))
+            board.createPlant.SetPlant(c, thePlantRow, 1431, isFreeSet: true);
             return;
-
-        const int redPea = (int)CreateBullet.BulletType.FirePea_red;
-        int damage = Mathf.RoundToInt(bullet.theBulletDamage * 1.5f);
-        bool ignited = (bullet.GetType() == typeof(Pea) || bullet is PotatoPea)
-            && CreateBullet.Instance != null && GameAPP.bulletPrefab[redPea] != null
-            && board.RedFirePea(bullet, this);
-        bullet.torchWood = gameObject;
-        board.boardAction.FirePeas(bullet, this, damage, redPea, sound: !ignited);
+        }
+        shoot.ModifyDamage((PlantDamageAdder)54, 1f, true, 11f);
+        Vector3 anchor = shoot.shadow.transform.position;
+        shoot.transform.localScale = Vector3.one * (.25f * (1f + .04f * shoot.GetExtraState().damageAdders[54]));
+        shoot.transform.position += anchor - shoot.shadow.transform.position;
     }
 }

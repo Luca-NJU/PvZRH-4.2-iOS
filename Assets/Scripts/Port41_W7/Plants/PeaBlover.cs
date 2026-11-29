@@ -3,7 +3,6 @@ using UnityEngine;
 
 public class PeaBlover : Shooter
 {
-    [SerializeField] private Transform shoot = null;
 
     protected override void Awake()
     {
@@ -25,19 +24,6 @@ public class PeaBlover : Shooter
         UpdateInterval();
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         if (board == null || GameAPP.theGameStatus != 0 || CreateBullet.Instance == null)
@@ -57,7 +43,7 @@ public class PeaBlover : Shooter
         return shot;
     }
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     public new virtual void Shoot1() => FirePortBullet();
 
@@ -77,15 +63,5 @@ public class PeaBlover : Shooter
         }
         thePlantAttackInterval = interval;
         if (anim != null) anim.SetFloat("shootSpeed", 1f / Mathf.Max(0.2f, interval));
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

@@ -26,12 +26,6 @@ public class ShieldLichen : Lichen
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;

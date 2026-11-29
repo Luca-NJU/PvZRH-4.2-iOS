@@ -1,10 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class ThreeMine : Shooter
+public class ThreeMine : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
     private bool _armed;
     private bool _exploded;
     private bool IsRaised => _armed && this.GetPlantStatus() == PlantStatus.Potato_raised;
@@ -13,13 +11,6 @@ public class ThreeMine : Shooter
     {
         base.Awake();
         attributeCountdown = Random.Range(14f, 16f);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (attributeCountdown <= 0f)
-            AttributeEvent();
     }
 
     protected override GameObject SearchZombie()
@@ -43,7 +34,7 @@ public class ThreeMine : Shooter
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (!IsRaised || _exploded || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
             return null;
@@ -77,7 +68,7 @@ public class ThreeMine : Shooter
         Explode();
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (_armed || _exploded || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
             return;

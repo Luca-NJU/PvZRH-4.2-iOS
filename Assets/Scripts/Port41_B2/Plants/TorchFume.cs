@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class TorchFume : TorchWood
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int storedDamage;
     private bool firing;
 

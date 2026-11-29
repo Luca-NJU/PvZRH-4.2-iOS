@@ -14,9 +14,7 @@ public class SuperChomper : Chomper
 
     protected override bool UsesDigestion => false;
 
-    private bool IsClassicSuperChomper => GetType() == typeof(SuperChomper);
-
-    protected virtual bool UsesHealthTargetSelection => IsClassicSuperChomper;
+    protected virtual float OverhealDecay => 0.05f;
 
     protected override void Start()
     {
@@ -33,7 +31,7 @@ public class SuperChomper : Chomper
     protected override void Update()
     {
         base.Update();
-        if (!IsClassicSuperChomper || GameAPP.theGameStatus != 0)
+        if (GameAPP.theGameStatus != 0)
             return;
 
         healthDecayTimer -= Time.deltaTime;
@@ -42,40 +40,21 @@ public class SuperChomper : Chomper
         healthDecayTimer = 1f;
         if (thePlantHealth > thePlantMaxHealth)
         {
-            thePlantHealth = Mathf.Max(thePlantMaxHealth, thePlantHealth - (int)(thePlantMaxHealth * 0.05f));
+            thePlantHealth = Mathf.Max(thePlantMaxHealth, thePlantHealth - (int)(thePlantMaxHealth * OverhealDecay));
             ReplaceSprite();
         }
     }
 
-    protected override void SetAttackRange()
-    {
-        if (UsesHealthTargetSelection)
-        {
-            base.SetAttackRange();
-            return;
-        }
-
-        Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
-        pos = new Vector2(origin.x + 0.5f, origin.y + 0.5f);
-        range = new Vector2(1f, 1.5f);
-    }
-
     public override void ChomperSearchZombie(Collider2D collision = null)
     {
-        if (board == null || anim == null || zombie != null) return;
-        if (!UsesHealthTargetSelection)
-        {
-            base.ChomperSearchZombie(collision);
-            return;
-        }
-
+        if (!ReadyToBite) return;
         SetAttackRange();
         colliders = Physics2D.OverlapBoxAll(pos, range, 0f, zombieLayer != 0 ? zombieLayer : ~0);
         float leastHealth = float.PositiveInfinity;
         Zombie selected = null;
         foreach (Collider2D hit in colliders)
         {
-            if (hit == null || !hit.TryGetComponent<Zombie>(out var target)
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target)
                 || target.theZombieRow != thePlantRow || target.theStatus == (int)ZombieStatus.Legion_fall
                 || !CanBiteTarget(target))
                 continue;
@@ -86,10 +65,8 @@ public class SuperChomper : Chomper
             selected = target;
         }
 
-        if (selected != null)
-            BeginBite(selected);
-        else
-            base.ChomperSearchZombie(collision);
+        if (selected == null) selected = FindAttackingZombie();
+        if (selected != null) BeginBite(selected);
     }
 
     public override void BiteEvent()
@@ -112,7 +89,7 @@ public class SuperChomper : Chomper
         GameObject shot = CreateBullet.Instance.SetBullet(position.x, position.y, thePlantRow, shootType, 1);
         if (shot != null && shot.TryGetComponent<Bullet>(out var bullet))
         {
-            bullet.Damage = IsClassicSuperChomper ? (int)(attackDamage * 0.4f) : 70;
+            bullet.Damage = (int)(attackDamage * 0.4f);
             bullet.fromType = (MixData.PlantType)thePlantType;
         }
         GameAPP.PlaySound(Random.Range(3, 5));
@@ -120,17 +97,10 @@ public class SuperChomper : Chomper
 
     public override void Recover(int health)
     {
-        if (!IsClassicSuperChomper)
-        {
-            base.Recover(health);
-            ReplaceSprite();
-            return;
-        }
-
         RecoverWithCap(health, System.Math.Min(int.MaxValue, (long)thePlantMaxHealth * 4));
     }
 
-    protected void RecoverWithCap(int health, long cap)
+    protected void RecoverWithCap(int health, long cap, bool particle = true)
     {
         if (TravelRogueManager.IsLevel && TravelRogueEquipmentRuntime.Instance != null && health > 0)
             health = Mathf.Max(0, Mathf.RoundToInt(health * TravelRogueEquipmentRuntime.Instance.HealingMultiplier(this)));
@@ -138,7 +108,7 @@ public class SuperChomper : Chomper
         thePlantHealth = (int)System.Math.Min(cap, (long)thePlantHealth + health);
         if (TravelRogueManager.IsLevel && health > 0)
             EventManager.TriggerEvent(GameEvent.OnPlantRecover, this);
-        if (board != null && shadow != null)
+        if (particle && board != null && shadow != null)
             CreateParticle.SetParticle(ParticleType.Health, shadow.transform.position + Vector3.up * 0.7f,
                 board.VisualRow(thePlantRow));
         ReplaceSprite();
@@ -146,8 +116,7 @@ public class SuperChomper : Chomper
 
     public override void TakeDamage(int damage)
     {
-        if (IsClassicSuperChomper)
-            damage = Mathf.Min(damage, thePlantMaxHealth / 3);
+        damage = Mathf.Min(damage, thePlantMaxHealth / 3);
         base.TakeDamage(damage);
         ReplaceSprite();
     }
@@ -167,17 +136,6 @@ public class SuperChomper : Chomper
     protected virtual void Bite(GameObject targetObject)
     {
         Zombie target = targetObject.GetComponent<Zombie>();
-        if (!IsClassicSuperChomper)
-        {
-            bool weak = target.theFirstArmor == null && target.theHealth <= 500f;
-            target.TakeDamage(1, weak ? 500 : 200);
-            Recover(weak ? 200 : 100);
-            shootType = weak ? 6 : Random.Range(4, 6);
-            GameAPP.PlaySound(49);
-            zombie = null;
-            return;
-        }
-
         var source = (MixData.PlantType)thePlantType;
         int damage = attackDamage;
         if (target.theFirstArmor == null && target.theHealth <= damage * 2.5f)

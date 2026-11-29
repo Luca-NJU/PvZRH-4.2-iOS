@@ -1,115 +1,165 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Networking;
-using UnityEngine.Pool;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
-using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Unity.Collections;
-using Unity.Jobs;
-using Unity.VisualScripting;
-using UnityEngine.U2D;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using BLiveConfig = OpenBLive.Runtime.BLiveConfig;
-using WorkView = HoverGardenInterface.WorkView;
-using Indicator = HoverGardenInterface.Indicator;
-using Core;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.Abyss;
-using GameLevel.Tower;
-using GameLevel.OnLine;
-using GameLevel.EventNodes;
-using GameLevel.RogueShooting;
-using GameLevel.RogueShooting.CurseBuffs;
-using AdvBuffData;
-using ZenGarden;
-using AutoChess;
-using RhythmGame;
-using RhythmGameEditor;
-using VarietyFX;
-using PVPScaryPot;
-using HuaLun;
-using UI;
 
 public class UltimateTorch : SquashTorch
 {
-    private readonly List<ValueTuple<float, float>> cherryBoosts = new List<ValueTuple<float, float>>();
-
-    protected virtual Dictionary<BulletType, ValueTuple<int, int, BulletType, int>> TorchDic { get; set; }
-
-    public UltimateTorch()
-    {
-    }
-    protected virtual void AttributeEvent()
-    {
-        if (Board.Instance != null && GameAPP.theGameStatus == 0)
+    // Keys and payloads follow UltimateTorch's PC projectile table.
+    private static readonly Dictionary<int, (int Bonus, int Scale, int Output, int Credit)> Conversions =
+        new Dictionary<int, (int, int, int, int)>
         {
-            var target = Lawnf.GetNearestZombie(transform.position, -1, 0.7f);
-            if (target != null) target.TakeDamage(0, 235);
-        }
-        CreateParticle.SetParticle(1, transform.position, Mathf.Clamp(2, 0, 5));
-        GameAPP.PlaySound(1);
-    }
+            { 0, (30, 0, 27, 1) },
+            { 1, (0, 3, 105, 1) },
+            { 3, (0, 0, 36, 3) },
+            { 7, (30, 0, 27, 1) },
+            { 8, (0, 3, 109, 1) },
+            { 11, (0, 3, 108, 1) },
+            { 15, (0, 0, 0, 1) },
+            { 23, (0, 0, 235, 3) },
+            { 25, (30, 0, 27, 1) },
+            { 26, (40, 0, 27, 1) },
+            { 87, (0, 1, 107, 1) },
+            { 93, (0, 1, 239, 1) },
+            { 126, (0, 0, 236, 3) },
+            { 153, (30, 0, 154, 1) },
+            { 175, (30, 0, 87, 1) },
+            { 194, (0, 0, 237, 3) },
+            { 195, (0, 0, 238, 3) },
+            { 204, (0, 3, 205, 1) },
+            { 231, (0, 3, 27, 1) }
+        };
+
+    private readonly List<(float Amount, float Expires)> cherryBoosts = new List<(float, float)>();
+    private readonly HashSet<Zombie> pulseTargets = new HashSet<Zombie>();
+    private bool dying;
+
     protected override void Awake()
     {
         base.Awake();
+        this.SetAttributeCount(60);
+        attributeCountdown = 3f;
     }
-    protected virtual void DieEvent(DieReason reason = 0)
+
+    protected override void Update()
     {
-        if (Board.Instance != null) new BoardAction(Board.Instance).CreateFireLine(2, 1800);
+        base.Update();
+        if (dying || GameAPP.theGameStatus != 0) return;
+        cherryBoosts.RemoveAll(boost => boost.Expires <= Time.time);
     }
-    private float GetCherryBoost()
+
+    public override void AttributeEvent()
     {
-        float sum = 1f;
-        if (cherryBoosts != null)
-            foreach (var b in cherryBoosts) sum += b.Item1;
-        return sum;
+        attributeCountdown = 3f;
+        AttackNearby();
     }
+
     protected override void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision == null || !collision.TryGetComponent<Bullet>(out var b)) return;
-        if (b.isZombieBullet || b.torchWood == gameObject || b.theBulletRow != thePlantRow) return;
-        b.torchWood = gameObject;
-        int dmg = Mathf.RoundToInt(Mathf.Max(20, b.theBulletDamage) * 2f * GetCherryBoost());
-        if (board != null) board.boardAction.FirePeas(b, this, dmg, (int)BulletType.FirePea_red);
-        if (cherryBoosts != null) cherryBoosts.Add((0.1f, Time.time + 5f));
+        if (!AdvancedTorchWood.TryGetBullet(collision, this, out Bullet bullet)) return;
+        int type = AdvancedTorchWood.TorchBulletType(bullet);
+        if (!Conversions.TryGetValue(type, out var conversion)) return;
+
+        int credit = conversion.Credit;
+        bool boostedCherry = type == 3 && Lawnf.TravelAdvanced(AdvBuff.火力全开);
+        if (boostedCherry) credit = 6;
+
+        if (!AdvancedTorchWood.ConvertBullet(bullet, this, conversion.Output,
+                conversion.Bonus + conversion.Scale * bullet.theBulletDamage))
+            return;
+
+        if (boostedCherry)
+            cherryBoosts.Add((0.001f * Lawnf.GetPlantCount(MixData.PlantType.SuperCherryGatling, board), Time.time + 5f));
+
+        fireTimes += credit;
+        int threshold = this.GetAttributeCount();
+        if (Lawnf.TravelUltimate(UltiBuff.事半功倍)) threshold /= 2;
+        if (fireTimes <= threshold) return;
+
+        fireTimes = 0;
+        SummonSquash();
     }
-    protected virtual void OnUpdate()
+
+    protected override void SummonSquash()
     {
-        if (cherryBoosts != null)
+        SummonPlant();
+    }
+
+    protected override bool SummonPlant(int dmg = 300)
+    {
+        if (board == null || CreatePlant.Instance == null) return false;
+
+        int columnCount = board.SceneLayout?.Columns ?? board.boxType.GetLength(0);
+        for (int column = thePlantColumn + 1; column < columnCount; column++)
         {
-            float now = Time.time;
-            for (int i = cherryBoosts.Count - 1; i >= 0; i--)
-                if (now >= cherryBoosts[i].Item2) cherryBoosts.RemoveAt(i);
+            switch (board.GetBoxType(column, thePlantRow))
+            {
+                case BoxType.Water:
+                    CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.LilyPad);
+                    break;
+                case BoxType.Roof:
+                    CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.Pot);
+                    break;
+            }
+            GameObject spawned = CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.JalaSquash,
+                allowSpecialSeed: true);
+            if (spawned == null) continue;
+
+            if (spawned.TryGetComponent(out Plant squash)) squash.SetResolvedAttackDamage(attackDamage);
+            ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud,
+                spawned.transform.position + Vector3.up * 0.5f, thePlantRow);
+            fireTimes = 0;
+            return true;
         }
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        var nz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
-        if (nz != null && thePlantHealth < thePlantMaxHealth) Recover(1);
+
+        if (Lawnf.TravelUltimate(UltiBuff.窝红温了) || this.GetAttributeCount() <= 10)
+        {
+            if (Lawnf.TravelAdvanced(AdvBuff.火力全开))
+            {
+                float multiplier = 1f;
+                foreach (var boost in cherryBoosts)
+                    if (boost.Expires > Time.time) multiplier += boost.Amount;
+                board.boardAction.CreateFireLine(thePlantRow, (int)(1800f * multiplier), shake: false,
+                    fromType: thePlantType);
+                foreach (Plant plant in Lawnf.GetAllPlants(board))
+                    if (plant.thePlantRow == thePlantRow)
+                        BombCherry.HandlePlants(plant, realCherry: false);
+            }
+            else
+            {
+                board.boardAction.CreateFireLine(thePlantRow, 1800, shake: false, fromType: thePlantType);
+            }
+        }
+
+        return false;
     }
-    protected virtual bool SummonPlant(int dmg = 300)
+
+    private void AttackNearby()
     {
-        if (board == null) return false;
-        board.boardAction.CreateFireLine(thePlantRow, Mathf.Max(300, dmg));
-        CreateParticle.SetParticle((int)ParticleType.Fire, transform.position, thePlantRow);
-        return true;
+        if (board == null || shadow == null) return;
+
+        pulseTargets.Clear();
+        Vector2 center = shadow.transform.position + Vector3.up * 0.7f;
+        foreach (Collider2D hit in Physics2D.OverlapCircleAll(center, 2f, zombieLayer))
+        {
+            if (!hit.TryGetComponent(out Zombie zombie) || zombie.board != board ||
+                Mathf.Abs(zombie.theZombieRow - thePlantRow) > 1 || !Lawnf.InLandStatus(zombie) ||
+                !Squash.IsThrowLandStatus(zombie) || zombie.theStatus == (int)ZombieStatus.Snokle_inWater ||
+                !pulseTargets.Add(zombie)) continue;
+
+            zombie.TakeSourcedDamage(DamageType.NormalAll, attackDamage / 6, (MixData.PlantType)thePlantType);
+            zombie.Warm();
+            if (pulseTargets.Count <= 3)
+            {
+                ParticleManager.Instance?.SetParticle(63, hit.bounds.center, zombie.theZombieRow);
+                GameAPP.PlaySound(61, 0.5f, 1f);
+            }
+        }
+    }
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
+    {
+        if (dying) return;
+        dying = true;
+        board?.boardAction.CreateFireLine(thePlantRow, attackDamage, shake: false, fromType: thePlantType);
+        base.DieEvent(reason);
     }
 }

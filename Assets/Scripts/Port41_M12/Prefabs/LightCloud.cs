@@ -117,8 +117,7 @@ public class LightCloud : MonoBehaviour
     public static LightCloud SetCloud(Board board, int threadCount, float during, float interval)
     {
         if (board == null) return null;
-        GameObject prefab = Resources.Load<GameObject>("Items/Thunder/LightCloud")
-            ?? Resources.Load<GameObject>("items/thunder/LightCloud");
+        GameObject prefab = Resources.Load<GameObject>("items/thunder/LightCloud");
         LightCloud cloud;
         if (prefab != null)
         {

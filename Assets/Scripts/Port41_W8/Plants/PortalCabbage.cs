@@ -19,32 +19,6 @@ public class PortalCabbage : Cabbage
         }
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        OnCreate();
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        OnUpdate();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         if (board == null) return null;
@@ -72,7 +46,7 @@ public class PortalCabbage : Cabbage
         base.PlantShootUpdate();
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.theGameStatus != 0)
             return null;
@@ -86,14 +60,14 @@ public class PortalCabbage : Cabbage
         return FirePortBullet();
     }
 
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null)
             thePlantAttackInterval = CabbagePotIntervals.IsOnCabbagePot(this) ? 0.67f : 1f;
     }
 
-    public virtual void OnMove() => OnCreate();
-    public virtual void OnUpdate()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => OnCreate(newColumn, newRow);
+    protected override void OnUpdate()
     {
         if (attackClip == null || anim == null || board == null || GameAPP.theGameStatus != 0)
             return;
@@ -118,16 +92,6 @@ public class PortalCabbage : Cabbage
     }
 
     public virtual void Shoot1() => AnimShoot();
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
 }
 
 internal static class CabbagePotIntervals

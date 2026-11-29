@@ -4,71 +4,57 @@ public class UltimateCattail : CattailPlant, IChargeByFire
 {
     public Transform laserFrom;
     private const int UltimateCattailSpike = 180;
-    private float _laserTimer = 6f;
-
     protected override void Awake()
     {
         base.Awake();
-        if (laserFrom == null)
-            laserFrom = Port41BulletHelper.FindChildRecursive(transform, "ShootFire");
+        if (laserFrom == null) laserFrom = Port41BulletHelper.FindChildRecursive(transform, "ShootFire");
     }
 
-    protected override void Update()
+    public void ChargeByFire() => ChargeByFire(1);
+
+    public void ChargeByFire(int value)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0) return;
-        _laserTimer -= Time.deltaTime;
-        if (_laserTimer <= 0f)
+        if (value > 1) Recover(value);
+        if (this.GetPlantStatus() != PlantStatus.Default) return;
+        int charge = this.GetAttributeCount() + value;
+        if (charge > 240)
         {
-            _laserTimer = 8f;
-            ChargeByFire();
+            charge = 0;
+            anim.SetTrigger("shoot2");
+            this.SetPlantStatus(PlantStatus.UltimateCattail_preShoot);
         }
-    }
-
-    public void ChargeByFire()
-    {
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, laserFrom, new Vector3(0.5f, 0.7f, 0f));
-        Port41BulletHelper.SpawnBullet(origin.x, origin.y, thePlantRow, 107, 6, 300);
+        this.SetAttributeCount(charge);
+        UpdateText();
     }
 
     public void AnimLaserUp()
     {
-        ChargeByFire();
+        this.SetPlantStatus(PlantStatus.Raised);
+        this.SetAttributeCountdown(Time.deltaTime);
+        GameAPP.PlaySound(144);
     }
 
-    public virtual void AnimLaserOver()
+    public void AnimLaserOver() => this.SetPlantStatus(PlantStatus.Default);
+
+    public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        if (board == null || laserFrom == null || this.GetPlantStatus() != PlantStatus.Raised) return;
+        this.SetAttributeCountdown(Lawnf.TravelUltimate(42) ? .075f : .15f);
+        var seen = new System.Collections.Generic.HashSet<Zombie>();
+        foreach (var ray in Physics2D.RaycastAll(laserFrom.position, laserFrom.right, Mathf.Infinity, zombieLayer))
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            if (!BulletHitFilter.TryResolveZombie(ray.collider, out var target) || target.isMindControlled
+                || target.theStatus is 12 or 13 or 21 or 23 or 24 or 44 || !seen.Add(target)) continue;
+            target.SetJalaed();
+            board.boardAction.CreateCherryExplode(ray.collider.bounds.center, target.theZombieRow, (CherryBombType)5,
+                attackDamage * 6, thePlantType);
         }
     }
 
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-
-    public void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-
-    public void ChargeByFire(int value = 1)
-    {
-        Recover(50 * Mathf.Max(1, value));
+        if (slider != null) slider.RegisterText(Color.white, () => $"{this.GetAttributeCount()}/240");
     }
 
     protected override Bullet Shoot1()
@@ -76,6 +62,7 @@ public class UltimateCattail : CattailPlant, IChargeByFire
         if (board == null || GameAPP.theGameStatus != 0 || GameAPP.bulletPrefab[UltimateCattailSpike] == null)
             return null;
 
+        ChargeByFire(1);
         Transform leftMuzzle = Port41BulletHelper.FindChildRecursive(transform, "z_2");
         Transform rightMuzzle = Port41BulletHelper.FindChildRecursive(transform, "z _2");
         int damage = Lawnf.TravelUltimate(43) ? attackDamage * 3 : attackDamage;

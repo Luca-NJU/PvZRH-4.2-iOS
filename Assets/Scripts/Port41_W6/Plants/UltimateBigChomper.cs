@@ -1,68 +1,75 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateBigChomper : BigChomper
 {
-    private bool add;
+    private bool lighting;
+    private Vector2Int lightCell;
 
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
+        if (Lawnf.TravelUltimate(34)) this.SetAttributeFloat(5f);
     }
 
     protected override void Update()
     {
+        this.GetExtraState().attributeSpeed = Mathf.Max(1f, 1f + 0.3f * this.GetLightLevel());
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        float bonus = Mathf.Min(1.0f, Mathf.Max(0, this.GetLightLevel()) * 0.3f);
-        this.GetExtraState().attributeSpeed = 1.0f + bonus;
-    }
-
-    public override void Chomp(Zombie zombie)
-    {
-        base.Chomp(zombie);
-        if (!add && Lawnf.TravelUltimate(10) && CreatePlant.Instance != null)
+        if (lighting && (lightCell.x != thePlantColumn || lightCell.y != thePlantRow))
         {
-            CreatePlant.Instance.AdjustLightLevel(thePlantColumn, thePlantRow, 1, 2);
-            add = true;
+            RemoveLight();
+            AddLight();
         }
     }
 
-    public override void Chomp()
+    protected override void Chomp(Zombie target)
     {
-        Chomp(Lawnf.GetNearestZombie(transform.position, thePlantRow, 2.5f));
+        base.Chomp(target);
+        if (!lighting && Lawnf.TravelUltimate(35)) AddLight();
     }
 
-    public virtual void OnMove()
+    private void AddLight()
     {
-        if (board != null) board.EnsureGridSystem();
+        if (CreatePlant.Instance == null) return;
+        lightCell = new Vector2Int(thePlantColumn, thePlantRow);
+        CreatePlant.Instance.AdjustLightLevel(lightCell.x, lightCell.y, 2, 2);
+        lighting = true;
     }
-    public override void SwallowEvent()
+
+    private void RemoveLight()
     {
-        base.SwallowEvent();
-        float r = Lawnf.TravelAdvanced(0x2EE9) ? 4f : 3f;
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, r))
+        if (lighting && CreatePlant.Instance != null)
+            CreatePlant.Instance.AdjustLightLevel(lightCell.x, lightCell.y, -2, 2);
+        lighting = false;
+    }
+
+    public void SwallowEvent()
+    {
+        if (board == null) return;
+        Vector2 origin = shadow.transform.position;
+        bool extended = Lawnf.TravelAdvanced(12009);
+        float width = this.GetAttributeFloat() + 5f;
+        Collider2D[] hits = extended
+            ? Physics2D.OverlapBoxAll(origin + Vector2.right * (width * 0.5f), new Vector2(width, 15f), 0f, zombieLayer)
+            : Physics2D.OverlapCircleAll(origin + new Vector2(4f, 0.5f), 3f, zombieLayer);
+        foreach (Collider2D hit in hits)
         {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-            {
-                if (!TypeMgr.IsDriverZombie((ZombieType)z.theZombieType) && !TypeMgr.IsBossZombie(z.theZombieType))
-                {
-                    z.TakeDamage(11, 2400);
-                    Recover(150);
-                }
-            }
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target) || !CanBiteTarget(target)
+                || target.theZombieRow == thePlantRow || (!extended && Mathf.Abs(target.theZombieRow - thePlantRow) != 1)
+                || TypeMgr.IsDriverZombie((ZombieType)target.theZombieType)
+                || board.GetBoxType(target.Column, target.theZombieRow) != board.GetBoxType(thePlantColumn, thePlantRow))
+                continue;
+            target.ChangeRow(thePlantRow);
         }
+        RemoveLight();
+        Recover(thePlantMaxHealth);
+    }
+
+    public override void TakeDamage(int damage) => base.TakeDamage(Mathf.Min(damage, 8000));
+
+    public override void Die(int reason = 0)
+    {
+        RemoveLight();
+        base.Die(reason);
     }
 }

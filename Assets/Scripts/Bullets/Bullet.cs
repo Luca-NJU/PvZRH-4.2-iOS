@@ -246,6 +246,10 @@ public partial class Bullet : MonoBehaviour
 			case 6:
 				TrackUpdate();
 				break;
+			case (int)BulletMoveWay.Sin:
+				transform.position += new Vector3(1f, Mathf.Sin(2f * Mathf.PI * theExistTime), 0f)
+					* (StraightSpeed * Time.deltaTime);
+				break;
 			case -1:
 				break;
 			}
@@ -512,8 +516,8 @@ public partial class Bullet : MonoBehaviour
 		if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target))
 			return;
 
-		bool sameLane = isZombieBullet || (theMovingWay != 2 && !FreeAim);
-		bool straightGroundShot = theMovingWay == 0 || theMovingWay == 2 || theMovingWay == 3 || theMovingWay == 5;
+		bool sameLane = isZombieBullet || (theMovingWay != 2 && theMovingWay != (int)BulletMoveWay.Sin && !FreeAim);
+		bool straightGroundShot = theMovingWay is 0 or 2 or 3 or 5 or (int)BulletMoveWay.Sin;
 		bool allowAirborne = this is Bullet_ironPea_air || !straightGroundShot;
 		if (!BulletHitFilter.CanHitZombie(this, target, sameLane, allowAirborne))
 			return;

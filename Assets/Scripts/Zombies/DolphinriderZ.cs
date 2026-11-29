@@ -90,7 +90,7 @@ public class DolphinriderZ : Zombie
 
 		Vector2 feet = shadow.transform.position;
 		int visualRow = board?.VisualRow(theZombieRow) ?? theZombieRow;
-		var splashPrefab = Resources.Load<GameObject>("Particle/Anim/Water/WaterSplashPrefab");
+		var splashPrefab = Resources.Load<GameObject>("particle/anim/water/WaterSplashPrefab");
 		if (splashPrefab != null && board != null)
 		{
 			var splash = Instantiate(splashPrefab, feet - Vector2.up * 0.4f, Quaternion.identity, board.transform);
@@ -172,7 +172,7 @@ public class DolphinriderZ : Zombie
 		}
 		if (theStatus != 9 && shadow != null && theStatus == 0)
 		{
-			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("Zombies/Charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
+			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("zombies/charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
 			Vector3 position = gameObject.transform.Find("Shadow").gameObject.transform.position;
 			Vector3 vector = shadow.transform.position - position;
 			gameObject.transform.position += vector;
@@ -206,7 +206,7 @@ public class DolphinriderZ : Zombie
         if (theStatus == (int)ZombieStatus.Dolphinrider_fast || theStatus == (int)ZombieStatus.Dolphinrider_jump
             || arm == null || !arm.TryGetComponent<SpriteRenderer>(out var sr))
             return;
-        Sprite sp = Resources.Load<Sprite>("Zombies/Zombie_dolphinrider/Zombie_dolphinrider_outerarm_upper2");
+        Sprite sp = Resources.Load<Sprite>("zombies/zombie_dolphinrider/Zombie_dolphinrider_outerarm_upper2");
         if (sp != null) sr.sprite = sp;
     }
 

@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class HypnoEmperor : Plant
 {
-    protected virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         Summon();
         if (Lawnf.TravelAdvanced(10)) Recover(200);
@@ -11,7 +11,7 @@ public class HypnoEmperor : Plant
         FlashOnce();
     }
 
-    protected virtual void DieEvent(DieReason reason = 0)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {

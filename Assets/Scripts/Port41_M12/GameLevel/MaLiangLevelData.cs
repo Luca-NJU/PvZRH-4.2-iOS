@@ -327,15 +327,15 @@ namespace GameLevel
         public static void ModifyZombie(Zombie zombie, float similarity, float strength, float maxValue, float minValue)
         {
             if (zombie == null) return;
-            float attack = SimilarityMultiplier(similarity, maxValue, minValue);
+            zombie.maLiangSpeed = SimilarityMultiplier(similarity, maxValue, minValue);
             float health = StrengthMultiplier(strength, maxValue, minValue);
-            zombie.theAttackDamage = Mathf.Max(1, Mathf.RoundToInt(zombie.theAttackDamage * attack));
-            Lawnf.SetZombieHealth(zombie, Mathf.Max(0.1f, health));
+            zombie.theAttackDamage = (int)(zombie.theAttackDamage * health);
+            Lawnf.SetZombieHealth(zombie, health);
         }
 
         private static float SimilarityMultiplier(float similarity, float maxValue, float minValue) => similarity >= 0.8f
             ? Mathf.Lerp(1f, 1f + maxValue, (similarity - 0.8f) / 0.2f)
-            : Mathf.Lerp(1f + minValue, 1f, similarity / 0.8f);
+            : 1f + Mathf.Lerp(minValue, 1f, similarity / 0.8f);
 
         private static float StrengthMultiplier(float strength, float maxValue, float minValue) => strength >= 3.5f
             ? Mathf.Lerp(1f, 1f + maxValue, (strength - 3.5f) / 1.5f)

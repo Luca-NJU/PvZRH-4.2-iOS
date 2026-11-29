@@ -3,6 +3,7 @@ using UnityEngine;
 public partial class Bullet : MonoBehaviour
 {
     public Vector2 targetPosition;
+    public bool UmbrellaRedirected { get; set; }
     protected float flightTimer = 1f;
     protected float flightDuration = 1f;
     protected Vector2 startThrowPos;

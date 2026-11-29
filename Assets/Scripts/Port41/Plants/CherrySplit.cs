@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class CherrySplit : SplitPea
 {
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         return ShootForward(1, 40);
     }

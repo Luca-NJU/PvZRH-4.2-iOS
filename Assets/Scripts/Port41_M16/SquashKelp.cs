@@ -1,97 +1,73 @@
-using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Networking;
-using UnityEngine.Pool;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
-using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Unity.Collections;
-using Unity.Jobs;
-using Unity.VisualScripting;
-using UnityEngine.U2D;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using BLiveConfig = OpenBLive.Runtime.BLiveConfig;
-using WorkView = HoverGardenInterface.WorkView;
-using Indicator = HoverGardenInterface.Indicator;
-using Core;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.Abyss;
-using GameLevel.Tower;
-using GameLevel.OnLine;
-using GameLevel.EventNodes;
-using GameLevel.RogueShooting;
-using GameLevel.RogueShooting.CurseBuffs;
-using AdvBuffData;
-using ZenGarden;
-using AutoChess;
-using RhythmGame;
-using RhythmGameEditor;
-using VarietyFX;
-using PVPScaryPot;
-using HuaLun;
-using UI;
+using UnityEngine.Rendering;
 
 public class SquashKelp : Tanglekelp
 {
-    public SquashKelp()
+    private bool grabRunning;
+
+    protected override void GrabPrepare()
     {
-    }
-    private void AnimSquash()
-    {
-        if (Board.Instance != null && GameAPP.theGameStatus == 0)
+        base.GrabPrepare();
+        if (TargetZombie.TryGetComponent(out SortingGroup zombieGroup) && grab.TryGetComponent(out SortingGroup plantGroup))
+            plantGroup.sortingOrder = zombieGroup.sortingOrder + 1;
+
+        foreach (var parameter in anim.parameters)
         {
-            var target = Lawnf.GetNearestZombie(transform.position, -1, 1.0f);
-            if (target != null) target.TakeDamage(0, 237);
+            if (parameter.name != "down" || parameter.type != AnimatorControllerParameterType.Trigger) continue;
+            anim.SetTrigger(parameter.nameHash);
+            break;
         }
     }
-    protected virtual void GrabPrepare()
+
+    protected override void Grab()
     {
-        if (anim != null)
-        {
-            foreach (var p in anim.parameters)
-            {
-                if (p.name == "down") { anim.SetTrigger("down"); break; }
-            }
-        }
+        if (grabRunning || TargetZombie == null) return;
+        grabRunning = true;
         StartCoroutine(Moving());
     }
-                    protected virtual IEnumerator Moving()
+
+    protected void AnimSquash()
     {
-        if (TargetZombie != null && TargetZombie.theStatus != 1)
+        foreach (var contact in Physics2D.OverlapCircleAll(shadow.transform.position, 1f, zombieLayer))
         {
-            Vector3 start = transform.position;
-            Vector3 dest = TargetZombie.transform.position;
-            float t = 0f;
-            while (t < 0.25f)
-            {
-                t += Time.deltaTime;
-                transform.position = Vector3.Lerp(start, dest, Mathf.Clamp01(t / 0.25f));
-                yield return null;
-            }
+            if (contact.TryGetComponent(out Zombie target) && target.board == board
+                && target.theZombieRow == thePlantRow && !target.isMindControlled)
+                target.TakeSourcedDamage(DamageType.MaxDamage, this.ScaleMaLiangDamage(600), (MixData.PlantType)thePlantType);
         }
-        else
+    }
+
+    protected override IEnumerator Moving()
+    {
+        Zombie target = TargetZombie;
+        if (target != null && target.TryGetComponent(out SortingGroup group))
         {
-            yield return new WaitForSeconds(0.25f);
+            group.sortingOrder = -1;
+            group.sortingLayerID = 0;
         }
-        AnimSquash();
+
+        for (float elapsed = 0f; elapsed < 0.5f; elapsed += Time.deltaTime)
+        {
+            grab.transform.position += Vector3.down * Time.deltaTime;
+            yield return null;
+        }
+
+        if (target != null && target.theStatus != (int)ZombieStatus.Dying)
+        {
+            var origin = target.shadow.transform.position;
+            target.Die(2);
+            CreateParticle.SetParticle(32, origin, thePlantRow);
+            AdvantureMission.TryAddCount((AdvantureLevel)28);
+        }
+        ReleaseGrab();
+        grabRunning = false;
+        this.SetPlantStatus(PlantStatus.Default);
+        this.AddAttributeCount(1);
+        if (this.GetAttributeCount() >= 3)
+        {
+            GameAPP.PlaySound(24);
+            SetWaterSplat(shadow.transform.position, Vector2.one * 0.4f);
+            Die();
+        }
     }
 }

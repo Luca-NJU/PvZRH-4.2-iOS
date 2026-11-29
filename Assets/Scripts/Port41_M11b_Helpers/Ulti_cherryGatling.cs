@@ -4,7 +4,7 @@ public class Ulti_cherryGatling : Shooter
 {
     protected virtual int GetBulletType() => 3;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null) return null;
         int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 160);

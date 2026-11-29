@@ -43,7 +43,7 @@ public class Tower_threeMine : TowerPlant
             mineStatus = PlantStatus.Potato_raised;
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (mineStatus != PlantStatus.Potato_waiting) return;
         mineStatus = PlantStatus.Potato_rising;

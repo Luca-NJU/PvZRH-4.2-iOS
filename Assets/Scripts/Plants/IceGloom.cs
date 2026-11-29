@@ -30,7 +30,7 @@ public class IceGloom : GloomShroom
 		}
 	}
 
-	public override GameObject AnimShoot()
+	protected override GameObject FireShot()
 	{
 		Shoot1();
 		return null;

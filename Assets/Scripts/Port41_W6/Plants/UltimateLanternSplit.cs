@@ -25,11 +25,6 @@ public class UltimateLanternSplit : LanternPea
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -42,28 +37,7 @@ public class UltimateLanternSplit : LanternPea
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        Port41BulletHelper.SpawnBullet(pos.x + 0.2f, pos.y + 0.05f, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         ActionOnZombie();
         return gameObject;
@@ -79,7 +53,7 @@ public class UltimateLanternSplit : LanternPea
         if (board == null) return;
         CreateLineObject(laserPrefab);
     }
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EvolutionFogSystem.UnregisterLightPlant(this);
         while (_activeLines.Count > 0)
@@ -88,12 +62,13 @@ public class UltimateLanternSplit : LanternPea
             if (dl != null && dl.line != null) Destroy(dl.line.gameObject);
         }
     }
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
         { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
         var a = anim; if (a != null) a.SetTrigger("shoot");
+        return true;
     }
-    public virtual void OnFixedUpdate(float deltaTime)
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         if (_activeLines.Count > 0)
@@ -110,16 +85,6 @@ public class UltimateLanternSplit : LanternPea
     public virtual void StartShoot()
     {
         { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     protected virtual void ActionOnZombie(Zombie zombie, int damage)

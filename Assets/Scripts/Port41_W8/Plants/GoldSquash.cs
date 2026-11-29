@@ -27,11 +27,6 @@ public class GoldSquash : Squash
         if (thePlantProduceInterval <= 0f) thePlantProduceInterval = 18f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -45,23 +40,6 @@ public class GoldSquash : Squash
         }
     }
 
-    protected void ProducePortResource()
-    {
-        Port41ContentBootstrap.AddMoneySafe(25);
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 2400);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 34, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
     public virtual void AnimFinishSuper()
     {
         summoning = false;
@@ -70,9 +48,6 @@ public class GoldSquash : Squash
     public virtual void AnimShadowReady()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         var t = GetRandomTarget();
         CreateParticle.SetParticle(1, t != null ? t.transform.position : transform.position, thePlantRow);
     }
@@ -113,7 +88,7 @@ public class GoldSquash : Squash
         }
         return candidates.Count > 0 ? candidates.GetRandom() : null;
     }
-    public virtual void OnUpdate()
+    protected override void OnUpdate()
     {
         shadowClones.RemoveAll(c => c == null);
     }
@@ -131,16 +106,6 @@ public class GoldSquash : Squash
         if (thePlantAttackCountDown <= 0f && GetRandomTarget() != null)
         {
             if (anim != null) anim.SetTrigger("jump");
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
         }
     }
 

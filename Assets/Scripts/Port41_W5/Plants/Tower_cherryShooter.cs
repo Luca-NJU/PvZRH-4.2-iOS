@@ -25,11 +25,6 @@ public class Tower_cherryShooter : TowerPlant
         base.Start();
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     public override void Upgrade(TowerUpgradeType towerUpgradeType)
     {
         switch (towerUpgradeType)

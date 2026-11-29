@@ -52,7 +52,7 @@ namespace AdvBuffData
             {
                 // Ordinary lane mowers share one slot per row. The reactor can
                 // coexist with a mower already occupying its authored row.
-                var prefab = Resources.Load<GameObject>("Mower/solarmower/lunarmower/LunarMower");
+                var prefab = Resources.Load<GameObject>("mower/solarmower/lunarmower/LunarMower");
                 if (prefab == null || !prefab.TryGetComponent<LunarMower>(out var reactor))
                     return;
                 mower = UnityEngine.Object.Instantiate(reactor, position, Quaternion.identity, board.transform);

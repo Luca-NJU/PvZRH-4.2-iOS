@@ -102,6 +102,7 @@ public class HoverGardenPlant : MonoBehaviour
         if (!plant.TryGetComponent<HoverGardenPlant>(out var state) || state == null)
             state = plant.gameObject.AddComponent<HoverGardenPlant>();
         state.Plant = plant;
+        plant.hoverGardenPlant = state;
         state.Data = snapshot != null ? snapshot.Copy() : new HoverGardenPlantData();
         int health = plant.thePlantHealth;
         bool wasDamaged = health < plant.thePlantMaxHealth;

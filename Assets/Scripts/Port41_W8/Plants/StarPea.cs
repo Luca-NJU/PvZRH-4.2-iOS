@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class StarPea : Shooter
 {
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null)
             return null;

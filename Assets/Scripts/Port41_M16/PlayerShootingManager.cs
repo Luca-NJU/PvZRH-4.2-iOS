@@ -136,7 +136,7 @@ public class PlayerShootingManager : MonoBehaviour
         if (player == null) player = board.GetComponentInChildren<Player>(true);
         if (player == null)
         {
-            var prefab = Resources.Load<GameObject>("playerprefabs/Player") ?? Resources.Load<GameObject>("PlayerPrefabs/Player");
+            var prefab = Resources.Load<GameObject>("playerprefabs/Player");
             if (prefab != null)
             {
                 var go = Instantiate(prefab, board != null ? board.transform : null);

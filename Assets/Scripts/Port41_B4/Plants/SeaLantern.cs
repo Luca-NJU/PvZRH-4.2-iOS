@@ -3,7 +3,6 @@ using UnityEngine;
 public class SeaLantern : Plantern
 {
     private bool isGrowen;
-    private float growTimer = 30f;
     private GridSystem lightGrid;
     private BoardGrid lightCenter;
     private Vector2Int lightCell;
@@ -12,6 +11,7 @@ public class SeaLantern : Plantern
     protected override void Start()
     {
         base.Start();
+        attributeCountdown = 30f;
         GameAPP.PlaySound(SoundType.Pattern);
         RefreshLight();
     }
@@ -22,12 +22,9 @@ public class SeaLantern : Plantern
         if (thePlantHealth <= 0) return;
 
         RefreshLight();
-        if (isGrowen || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
-        growTimer -= Time.deltaTime;
-        if (growTimer <= 0f) AttributeEvent();
     }
 
-    public void AttributeEvent() { Grow(); }
+    public override void AttributeEvent() { Grow(); }
 
     public void Grow()
     {
@@ -40,13 +37,7 @@ public class SeaLantern : Plantern
         }
     }
 
-    public override void Die(int reason = 0)
-    {
-        DieEventMustExecute();
-        base.Die(reason);
-    }
-
-    protected override void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         ReleaseLight();
         EventManager.RemoveOwner(this);

@@ -24,11 +24,6 @@ public class MoneyUmbrella : CornUmbrella
         if (thePlantProduceInterval <= 0f) thePlantProduceInterval = 18f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -45,23 +40,6 @@ public class MoneyUmbrella : CornUmbrella
             _portProduceTimer = 0f;
             { if (board != null && CreateCoin.Instance != null) { CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position); GameAPP.PlaySound(57, 0.4f, 1f); } }
         }
-    }
-
-    protected void ProducePortResource()
-    {
-        Port41ContentBootstrap.AddMoneySafe(25);
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
     }
 
     public virtual void AnimSuperShoot()
@@ -84,7 +62,7 @@ public class MoneyUmbrella : CornUmbrella
         Port41ContentBootstrap.AddMoneySafe(25);
         CreateParticle.SetParticle(69, transform.position, Mathf.Clamp(thePlantRow, 0, 5));
     }
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
@@ -95,16 +73,6 @@ public class MoneyUmbrella : CornUmbrella
         GameAPP.PlaySound(66, 0.5f, 1f);
         AnimSuperShoot();
         return true;
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     public override void Block(Bullet bullet)

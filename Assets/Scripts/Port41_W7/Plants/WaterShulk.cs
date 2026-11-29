@@ -24,19 +24,13 @@ public class WaterShulk : Shulkflower
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         AttackEffect(Lawnf.GetZombiesByRow(thePlantRow));
         return gameObject;
     }
 
-    public virtual void AttackEffect(List<Zombie> zombies)
+    protected override void AttackEffect(List<Zombie> zombies)
     {
         if (zombies == null) return;
         int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 90);
@@ -54,12 +48,12 @@ public class WaterShulk : Shulkflower
         var tz = Lawnf.GetNearestZombie(transform.position, -1, 3f);
         if (tz != null) tz.TakeDamage(0, 80);
     }
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         Recover(100);
         AttackEffect(Lawnf.GetZombiesByRow(thePlantRow));
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");

@@ -14,6 +14,11 @@ public class ScaredyShroom : Shooter
             return;
         }
 
+        GetNearZombies();
+    }
+
+    protected virtual void GetNearZombies()
+    {
         Vector2 origin = shadow.transform.position + Vector3.up * 0.5f;
         foreach (Collider2D hit in Physics2D.OverlapBoxAll(origin, new Vector2(2.5f, 2.5f), 0f, zombieLayer))
         {
@@ -34,7 +39,7 @@ public class ScaredyShroom : Shooter
     {
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

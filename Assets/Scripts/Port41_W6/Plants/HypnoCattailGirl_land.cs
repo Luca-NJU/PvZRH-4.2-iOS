@@ -1,65 +1,29 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class HypnoCattailGirl_land : HypnoCattailGirl
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
+    protected override GameObject FireShot() => Launch(shoot)?.gameObject;
 
-    protected override void Start()
-    {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
+    public override void Shoot1() => Launch(shoot);
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
+    public override Bullet Shoot2() => Launch(shoot2 != null ? shoot2 : shoot);
 
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public override void DieEventMustExecute()
-    {
-        Lawnf.SetDroppedCard(transform.position, 0);
-    }
-    public override void Shoot1()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-    }
-    public override Bullet Shoot2()
+    private Bullet Launch(Transform muzzle)
     {
         if (board == null || GameAPP.theGameStatus != 0) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 13, 228, dmg);
-        if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theMovingWay = 228;
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
+        var position = muzzle != null ? muzzle.position : transform.position;
+        var obj = CreateBullet.Instance.SetBullet(position.x, position.y, thePlantRow, 228, (int)BulletMoveWay.Track);
+        if (obj == null || !obj.TryGetComponent<Bullet>(out var bullet)) return null;
+        bullet.Damage = attackDamage;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return bullet;
+    }
+
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
+    {
+        if (reason == DieReason.ByShovel) Lawnf.SetDroppedCard(shadow.transform.position, 993);
+        base.DieEventMustExecute(reason);
     }
 }

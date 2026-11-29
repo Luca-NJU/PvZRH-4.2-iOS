@@ -23,16 +23,9 @@ public class CornBlover : CabbageBlover
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     protected override int GetBulletType() => Random.Range(0, 4) == 0 ? 55 : 54;
 
-    public override GameObject AnimShoot() => base.AnimShoot();
+    protected override GameObject FireShot() => base.FireShot();
 
     public override void Shoot1() => base.Shoot1();
-
 }

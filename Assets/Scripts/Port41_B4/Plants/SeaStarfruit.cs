@@ -15,17 +15,7 @@ public class SeaStarfruit : StarFruit
         attributeCountdown = 60f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && board == Board.Instance && GameAPP.theGameStatus == 0
-            && thePlantHealth > 0 && attributeCountdown <= 0f)
-        {
-            AttributeEvent();
-        }
-    }
-
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         Grow();
     }

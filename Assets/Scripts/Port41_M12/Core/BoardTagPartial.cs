@@ -302,6 +302,7 @@ public partial class Board
         int next = theSun + Mathf.RoundToInt(amount);
         int limit = allowOverMax ? 9999999 : maxSun;
         theSun = Mathf.Clamp(next, 0, Mathf.Max(0, limit));
+        if (amount > 0f) OnGetSun();
     }
 
     public void GetMoney(float count, bool allowOverMax = true)

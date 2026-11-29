@@ -7,7 +7,6 @@ public class PeaMelon : Melonpult
     public int BounceCount;
     public float PeaHorizontalSpeed;
     public Transform PeaHead;
-    public float flightTime = 1.1f;
 
     protected override void Awake()
     {
@@ -33,37 +32,14 @@ public class PeaMelon : Melonpult
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
+    protected override int GetBulletType() => 264;
+
+    protected override Bullet Shoot1()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        if (board == null || !this.IsPlantActive()) return null;
+        MelonShoot();
+        return null;
     }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Zombie tz = FindNearestZombieInRange(14f, false) ?? FindNearestZombieInRange(16f, true);
-        GameObject targetGo = tz != null ? tz.gameObject : null;
-        GameObject go = Port41BulletHelper.SpawnLobbedBullet(pos.x, pos.y, thePlantRow, targetGo, 34, dmg, 1.8f, 0.75f);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    protected override int GetBulletType() => 34;
-
-    public override GameObject AnimShoot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 34, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
     public virtual void AnimBounceOver()
     {
@@ -90,9 +66,9 @@ public class PeaMelon : Melonpult
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
     }
 
-    public virtual PlantType GetBasePlantType() => (PlantType)thePlantType;
+    public virtual PlantType GetBasePlantType() => PlantType.Melonpult;
 
-    public virtual int GetHeadBulletType() => 34;
+    public virtual int GetHeadBulletType() => 265;
 
     public virtual void OnHeadImpact()
     {
@@ -106,7 +82,7 @@ public class PeaMelon : Melonpult
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         Vector3 pos = PeaHead != null ? PeaHead.position : (transform.position + new Vector3(0.35f, 0.45f, 0f));
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
+        int dmg = attackDamage;
         Zombie tz = FindNearestZombieInRange(14f, false) ?? FindNearestZombieInRange(16f, true);
         Port41BulletHelper.SpawnLobbedBullet(pos.x, pos.y, thePlantRow, tz != null ? tz.gameObject : null, GetHeadBulletType(), dmg, 1.9f, 0.75f);
     }
@@ -123,15 +99,4 @@ public class PeaMelon : Melonpult
         }
     }
 
-    public virtual void Shoot1() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 34, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
 }

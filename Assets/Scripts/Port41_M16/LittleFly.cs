@@ -119,7 +119,7 @@ public class LittleFly : MonoBehaviour
         float bestDist = float.MaxValue;
         foreach (var z in Lawnf.GetAllZombies(Board.Instance))
         {
-            if (z == null || z.theStatus == 1 || z.isMindControlled) continue;
+            if (z == null || z.isMindControlled || z.theStatus != (int)ZombieStatus.Flying) continue;
             float d = (z.transform.position - transform.position).sqrMagnitude;
             if (d < bestDist) { bestDist = d; best = z; }
         }
@@ -151,7 +151,7 @@ public class LittleFly : MonoBehaviour
     protected virtual void Update()
     {
         if (GameAPP.theGameStatus != 0) return;
-        if (target == null || target.theStatus == 1 || target.isMindControlled)
+        if (target == null || target.theStatus != (int)ZombieStatus.Flying || target.isMindControlled)
             target = GetZombie();
         if (target != null)
         {

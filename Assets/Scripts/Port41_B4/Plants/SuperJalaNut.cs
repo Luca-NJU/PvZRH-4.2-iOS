@@ -2,44 +2,75 @@ using UnityEngine;
 
 public class SuperJalaNut : WallNut
 {
+    private BigSunNut summonedNut;
+
     protected override void Awake()
     {
         base.Awake();
         isNut = true;
+        attributeCountdown = 3f;
     }
 
     protected override void ReplaceSprite()
     {
-        if (transform.childCount < 3) return;
-        base.ReplaceSprite();
+        if (transform.childCount >= 3) base.ReplaceSprite();
     }
 
     public override void TakeDamage(int damage)
     {
-        int capped = Mathf.Min(damage, 50);
-        if (board != null && board.theSun >= 25 && thePlantHealth < thePlantMaxHealth)
+        if (board == null || board.theSun <= 15)
         {
-            board.theSun -= 25;
-            Recover(300);
+            base.TakeDamage(damage);
+            return;
         }
-        base.TakeDamage(capped);
+        Recover(50);
+        board.UseSun(15);
     }
 
-    public void AttributeEvent()
+    public override void Recover(int health)
     {
-        if (board != null) board.CreateFireLine(thePlantRow);
+        if (Lawnf.TravelAdvanced(4)) health *= 2;
+        int increased = (int)System.Math.Min(1000000000L, (long)thePlantHealth + health);
+        base.Recover(health);
+        thePlantHealth = Mathf.Max(thePlantHealth, increased);
+    }
+
+    public override void AttributeEvent()
+    {
+        attributeCountdown = 3f;
+        if (thePlantHealth <= thePlantMaxHealth) return;
+        thePlantHealth = Mathf.Max(thePlantMaxHealth, (int)(thePlantHealth * .9f));
+        UpdateText();
+    }
+
+    public override bool OnClicked(Mouse mouse)
+    {
+        SummonAndRecover();
+        return true;
     }
 
     protected virtual void SummonAndRecover()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        int cost = Lawnf.TravelAdvanced(5) ? 200 : 500;
+        if (board == null || thePlantHealth <= cost) return;
+        thePlantHealth -= cost;
+        UpdateText();
+        SpawnJalaNut(false);
+    }
+
+    protected BigSunNut SpawnJalaNut(bool ultimate)
+    {
+        if (summonedNut != null && summonedNut.thePlantHealth > 0 && summonedNut.GetPlantStatus() == PlantStatus.Default)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            summonedNut.Larger();
+            return summonedNut;
         }
+        var unit = board.createPlant.SetPlant(thePlantColumn + 1, thePlantRow, 251, isFreeSet: true);
+        if (unit == null || !unit.TryGetComponent(out summonedNut)) return null;
+        summonedNut.ulti = ultimate;
+        summonedNut.jala = true;
+        ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, summonedNut.shadow.transform.position + Vector3.up * .5f,
+            board.VisualRow(thePlantRow));
+        return summonedNut;
     }
 }

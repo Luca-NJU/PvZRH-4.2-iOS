@@ -1,10 +1,45 @@
 using System.Linq;
+using System.Collections.Generic;
 using PlantType = MixData.PlantType;
 using System.Collections;
 using UnityEngine;
 
 public class Bucket : MonoBehaviour
 {
+    internal static readonly Dictionary<(int plant, BucketType bucket), int> Recipes =
+        new Dictionary<(int, BucketType), int>
+    {
+        { (1032, BucketType.Helmet), 1306 },
+        { (0, BucketType.Bucket), 1020 },
+        { (0, BucketType.PortalHeart), 1208 },
+        { (1018, BucketType.Bucket), 1152 },
+        { (13, BucketType.Bucket), 1253 },
+        { (3, BucketType.Bucket), 1029 },
+        { (3, BucketType.Machine), 1129 },
+        { (3, BucketType.SuperMachine), 1151 },
+        { (3, BucketType.PortalHeart), 1215 },
+        { (1027, BucketType.Helmet), 1028 },
+        { (1092, BucketType.Bucket), 1097 },
+        { (1092, BucketType.Jackbox), 1098 },
+        { (1092, BucketType.Pickaxe), 1099 },
+        { (1093, BucketType.Bucket), 1096 },
+        { (1093, BucketType.Jackbox), 1094 },
+        { (1093, BucketType.Pickaxe), 1095 },
+        { (1209, BucketType.Bucket), 1211 },
+        { (1209, BucketType.PortalHeart), 1210 },
+        { (1489, BucketType.Bucket), 1490 },
+        { (1489, BucketType.PortalHeart), 1491 },
+        { (1158, BucketType.Bucket), 1159 },
+        { (1159, BucketType.Helmet), 1160 },
+        { (1213, BucketType.PortalHeart), 1214 },
+        { (1213, BucketType.Bucket), 1239 },
+        { (1213, BucketType.Jackbox), 1242 },
+        { (1314, BucketType.Bucket), 1315 },
+        { (1314, BucketType.PortalHeart), 1316 },
+        { (986, BucketType.Helmet), 985 },
+        { (985, BucketType.PortalHeart), 986 },
+    };
+
     public bool ultimag;
     public bool disappear;
     public BucketType theBucketType;
@@ -172,40 +207,11 @@ public class Bucket : MonoBehaviour
 
 	public virtual void Use()
 	{
-		Vector2 vector = new Vector2(m.theMouseColumn, m.theMouseRow);
-		GameObject[] plantArray = GameAPP.board.GetComponent<Board>().plantArray;
-		foreach (GameObject gameObject in plantArray)
-		{
-			if (gameObject == null || !gameObject.TryGetComponent<Plant>(out var component)
-				|| component.thePlantHealth <= 0
-				|| component.thePlantColumn != vector.x || component.thePlantRow != vector.y)
-				continue;
-
-			switch (component.thePlantType)
-			{
-			case 3:
-				component.Die();
-				GameAPP.board.GetComponent<CreatePlant>().SetPlant(component.thePlantColumn, component.thePlantRow, 1029);
-				break;
-			case 0:
-				component.Die();
-				GameAPP.board.GetComponent<CreatePlant>().SetPlant(component.thePlantColumn, component.thePlantRow, 1020);
-				break;
-			case 1020:
-			case 1028:
-			case 1029:
-				component.Recover(1000);
-				break;
-			case 906:
-				component.Recover(100);
-				break;
-			default:
-				continue;
-			}
-			Object.Destroy(base.gameObject);
-			return;
-		}
-		GetComponent<Collider2D>().enabled = true;
+		if (m == null) m = GetComponentInParent<Board>()?.GetComponent<Mouse>() ?? Mouse.Instance;
+		if (m == null) return;
+		foreach (var plant in Lawnf.Get1x1Plants(m.theMouseColumn, m.theMouseRow))
+			if (plant != null && plant.thePlantHealth > 0 && plant.UseItem(theBucketType, this)) return;
+		if (TryGetComponent<Collider2D>(out var hit)) hit.enabled = true;
 	}
 
     private bool TryGetStoredPlant(out PlantType plantType)

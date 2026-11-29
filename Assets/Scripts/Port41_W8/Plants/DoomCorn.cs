@@ -18,11 +18,11 @@ public class DoomCorn : Cornpult
     protected override int GetBulletType2() => 226;
     protected override int GetButterDamage() => attackDamage + 20;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.theGameStatus != 0 || GameAPP.bulletPrefab[GetBulletType()] == null)
             return null;
-        return base.AnimShoot();
+        return base.FireShot();
     }
 
     public override GameObject AnimShoot2()
@@ -46,7 +46,7 @@ public class DoomCorn : Cornpult
             var origin = bullet.transform.position;
             CopyShoot(thePlantColumn - 1, origin - Vector3.right * 0.2f, velocity, acceleration);
             CopyShoot(thePlantColumn + 1, origin + Vector3.right * 0.2f, velocity, acceleration);
-            UpdateText();
+            InitText();
         }
         return bullet;
     }
@@ -76,29 +76,18 @@ public class DoomCorn : Cornpult
         if (board == null || thePlantHealth <= 0 || !(obj is Zombie zombie) || zombie == null
             || zombie.board != board || zombie.theZombieRow != thePlantRow || !zombie.HasBuff(EffectType.Ember)) return;
         this.AddAttributeCount(1);
-        UpdateText();
+        InitText();
     }
 
-    public override void Die(int reason = 0)
-    {
-        DieEventMustExecute();
-        base.Die(reason);
-    }
-
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveListener(GameEvent.ZombieDeath, OnZombieDeath);
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
     }
 
-    public override void UpdateText()
-    {
-        base.UpdateText();
-        OnAfterInitText();
-    }
 }

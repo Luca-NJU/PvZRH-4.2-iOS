@@ -77,20 +77,7 @@ public class MagnetSquashNut : WallNut
         }
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        OnAfterInitText();
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        if (GameAPP.theGameStatus == 0 && anim != null && anim.speed > 0f && thePlantSpeed > 0f)
-            OnFixedUpdate();
-    }
-
-    protected virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || !this.IsPlantActive() || jumping || this.GetPlantStatus() != PlantStatus.Default) return;
         SearchBullet();
@@ -378,7 +365,7 @@ public class MagnetSquashNut : WallNut
             sprite.sortingLayerName = layer;
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{StoredBulletCount}/{MaxBulletCount}");

@@ -11,6 +11,8 @@ public class BombCherry : MonoBehaviour
 	internal float maLiangDamageMultiplier = 1f;
 	internal int? projectileDamage;
 	internal bool physicalCherry;
+	internal System.Action<Zombie> zombieAction;
+	internal bool detonateOnStart = true;
 	internal float projectileRadius = 1.5f;
 	internal int projectileMaxRow = 1;
 	internal MixData.PlantType projectileSource = (MixData.PlantType)(-1);
@@ -25,7 +27,7 @@ public class BombCherry : MonoBehaviour
 
 	private const int plantSmallExplodeDamage = 300;
 
-	private void Start() => Detonate();
+	private void Start() { if (detonateOnStart) Detonate(); }
 
 	internal void Detonate()
 	{
@@ -109,8 +111,10 @@ public class BombCherry : MonoBehaviour
 			int damageFromProjectile = projectileDamage.Value;
 			if (zombie.theZombieType == (int)ZombieType.CherryNutZombie)
 				damageFromProjectile /= 2;
+			if (bombType == (int)CherryBombType.IceCharry) zombie.SetFreeze(4f);
 			if (damageFromProjectile > 0)
 				zombie.TakeSourcedDamage(DamageType.Explode, damageFromProjectile, projectileSource);
+			zombieAction?.Invoke(zombie);
 			return;
 		}
 		if (zombie.theZombieType == 107)

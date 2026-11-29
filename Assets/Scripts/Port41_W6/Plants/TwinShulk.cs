@@ -22,13 +22,7 @@ public class TwinShulk : Shulkflower
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot() => FireTwinLeaf();
+    protected override GameObject FireShot() => FireTwinLeaf();
 
     public new virtual void Shoot1() => FireTwinLeaf();
 
@@ -53,9 +47,6 @@ public class TwinShulk : Shulkflower
     protected override GameObject SearchZombie()
     {
         if (this == null) return default;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         Zombie z = Lawnf.GetNearestZombie(transform.position, thePlantRow, 14f);
         return (z != null && Lawnf.InLandStatus(z)) ? z.gameObject : null;
     }

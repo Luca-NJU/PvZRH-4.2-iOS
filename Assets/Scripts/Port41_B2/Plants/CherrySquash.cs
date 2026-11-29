@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class CherrySquash : Squash
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {

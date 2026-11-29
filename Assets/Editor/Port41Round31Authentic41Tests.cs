@@ -114,7 +114,7 @@ public static class Port41Round31Authentic41Tests
                     {
                         int id = schedule[slot, wave];
                         if (id == -1) continue;
-                        bool isFlag = id == flag && type == LevelType.Advanture && wave == 10;
+                        bool isFlag = id == flag && wave % 10 == 0;
                         Require((roster.Contains(id) || isFlag) && GameAPP.zombiePrefab[id] != null,
                             $"R92 {label} wave {wave} schedules a ready zombie from its roster (id {id}).");
                         Require(id != 215 || wave >= 12,
@@ -124,8 +124,8 @@ public static class Port41Round31Authentic41Tests
                         count++;
                     }
                     Require(count > 0, $"R92 {label} wave {wave} is populated.");
-                    if (type == LevelType.Advanture && wave == 10 && GameAPP.zombiePrefab[flag] != null)
-                        Require(hasFlag, $"R92 {label} schedules its ready Flag Zombie on wave 10.");
+                    if (wave % 10 == 0 && GameAPP.zombiePrefab[flag] != null)
+                        Require(hasFlag, $"R92 {label} schedules its ready Flag Zombie on wave {wave}.");
                 }
                 Require(scheduledRoster.SetEquals(roster), $"R92 {label} schedules every zombie in its roster.");
             }

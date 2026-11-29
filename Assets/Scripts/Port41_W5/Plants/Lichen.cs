@@ -29,17 +29,7 @@ public class Lichen : Plant
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (attributeCountdown > 0f || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
-
-        // Sword and Shield have their own AttributeEvent and animation routines.
-        if (this is SwordLichen || this is ShieldLichen) return;
-        AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
 

@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class SquashTorch : Plant
+public class SquashTorch : TorchWood
 {
     protected int fireTimes;
 

@@ -1,12 +1,11 @@
 using UnityEngine;
 
-public class HypnoMelon : Cabbage
+public class HypnoMelon : Thrower
 {
-    public float flightTime;
 
     protected override int GetBulletType() => 158;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null)
             return null;

@@ -13,14 +13,7 @@ public class CornCaltrop : Plant
         attributeCountdown = ButterInterval;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive() && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
         attributeCountdown = ButterInterval;

@@ -246,7 +246,7 @@ public partial class InitBoard : MonoBehaviour
 			return;
 		}
 		GameAPP.PlaySound(31);
-		Object.Instantiate(Resources.Load<GameObject>("Board/RSP/StartPlantPrefab")).transform.SetParent(base.transform);
+		Object.Instantiate(Resources.Load<GameObject>("board/rsp/StartPlantPrefab")).transform.SetParent(base.transform);
 	}
 
 	private void StartMowerIntro()
@@ -510,7 +510,7 @@ public partial class InitBoard : MonoBehaviour
 	public IZECard CreateCard(ZombieType theSeedType, bool shadow = true)
 	{
 		IZECard card = null;
-		var prefab = Resources.Load<GameObject>("Items/ZombieCard");
+		var prefab = Resources.Load<GameObject>("items/ZombieCard");
 		GameObject go = prefab != null ? UnityEngine.Object.Instantiate(prefab) : new GameObject($"ZombieCard_{(int)theSeedType}");
 		if (InGameUI_IZ.Instance != null)
 			go.transform.SetParent(InGameUI_IZ.Instance.transform, false);

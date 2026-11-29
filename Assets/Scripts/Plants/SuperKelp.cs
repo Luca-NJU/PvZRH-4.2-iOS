@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class SuperKelp : Tanglekelp
+public class SuperKelp : SquashKelp
 {
     protected override void Update()
     {

@@ -56,7 +56,7 @@ public class DoomSniper : Shooter
             && zombie.TryGetComponent<Collider2D>(out var collider) && collider.isActiveAndEnabled;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         return Shoot1()?.gameObject;
     }

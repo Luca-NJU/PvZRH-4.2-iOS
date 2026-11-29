@@ -24,5 +24,5 @@ public class LanternGatling : LanternPea
 
     protected override int TargetCount => 4;
 
-    public override GameObject AnimShoot() => base.AnimShoot();
+    protected override GameObject FireShot() => base.FireShot();
 }

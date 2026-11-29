@@ -26,13 +26,6 @@ public class UltimateGatlingBlover : Shooter
         Die();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (shotPending && attributeCountdown <= 0f && this.IsPlantActive())
-            AttributeEvent();
-    }
-
     protected override void PlantShootUpdate()
     {
         if (coordination > 0f)
@@ -49,9 +42,9 @@ public class UltimateGatlingBlover : Shooter
         EventManager.TriggerEvent(GameEvent.OnPlantShoot, this);
     }
 
-    public override GameObject AnimShoot() => null;
+    protected override GameObject FireShot() => null;
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
 
@@ -111,11 +104,10 @@ public class UltimateGatlingBlover : Shooter
         deathStarted = true;
         if (reason == (int)DieReason.ByShovel && board != null)
             Lawnf.SetDroppedCard(GetShotOrigin(), MixData.PlantType.SuperCherryGatling);
-        DieEventMustExecute();
         base.Die(reason);
     }
 
-    protected virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);

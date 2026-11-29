@@ -1,24 +1,23 @@
-using Cysharp.Threading.Tasks;
-using System.Threading;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class PineFurnace : Plant
 {
-    public static readonly Dictionary<MixData.PlantType, MixData.PlantType> mixDic = new Dictionary<MixData.PlantType, MixData.PlantType>();
-    protected float _portAuraTimer;
+    public static readonly Dictionary<PlantType, PlantType> mixDic = new Dictionary<PlantType, PlantType>
+    {
+        { (PlantType)36, (PlantType)1223 }, { (PlantType)33, (PlantType)1224 },
+        { (PlantType)37, (PlantType)1225 }, { (PlantType)38, (PlantType)1226 },
+        { (PlantType)1227, (PlantType)1234 }, { (PlantType)39, (PlantType)1265 },
+        { (PlantType)40, (PlantType)1480 }, { (PlantType)41, (PlantType)1481 },
+        { (PlantType)42, (PlantType)1482 }, { (PlantType)43, (PlantType)1483 }
+    };
 
     protected override void Awake()
     {
         base.Awake();
-        isFly = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        SetAttributeCountdown(3f);
     }
 
     protected override void Start()
@@ -28,78 +27,45 @@ public class PineFurnace : Plant
         EvolutionSnowSystem.RegisterWarmthPlant(this, 1);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    protected void MeltNearbyIce(int radius, bool reward)
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (_portAuraTimer > 0f) _portAuraTimer -= Time.deltaTime;
-        if (_portAuraTimer <= 0f)
+        foreach (var node in board.griditemArray)
         {
-            _portAuraTimer = 0.5f;
-            EvolutionSnowSystem.RegisterWarmthPlant(this, 1);
+            if (node == null || !node.TryGetComponent<FreezedPlant>(out var ice) ||
+                Mathf.Abs(ice.theItemRow - thePlantRow) > radius || Mathf.Abs(ice.theItemColumn - thePlantColumn) > radius) continue;
+            ice.TakeDamage((int)(ice.maxHealth * .25f + 1f), null);
+            if (reward) CreateItem.Instance?.SetCoin(ice.theItemColumn, ice.theItemRow, 0, 0);
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 3f;
-        if (CreateItem.Instance != null)
-            CreateItem.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
-        {
-            if (p == null || p == this) continue;
-            p.TakeDamage(0);
-            if (mixDic.TryGetValue((MixData.PlantType)p.thePlantType, out var targetType) && CreatePlant.Instance != null)
-            {
-                var upgraded = CreatePlant.Instance.SetPlant(p.thePlantColumn, p.thePlantRow, (int)targetType, null, Vector2.zero, false, 0f);
-                if (upgraded != null && upgraded.TryGetComponent<Plant>(out var up)) MixAward(up);
-            }
-        }
-    }
-    public virtual async void MixAward(Plant plant)
-    {
-        if (plant == null) return;
-        var token = this.GetCancellationTokenOnDestroy();
-        if (CreateItem.Instance != null)
-            CreateItem.Instance.SetCoin(plant.thePlantColumn, plant.thePlantRow, 13, 0, plant.transform.position);
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        await UniTask.Delay(600, cancellationToken: token);
-        if (plant != null && plant.thePlantHealth > 0) plant.Recover(100);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
+    public override void AttributeEvent()
     {
         if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
+        SetAttributeCountdown(3f);
+        MeltNearbyIce(AdvantureData.GetResult(61, 1) ? 1 : 0, true);
+        foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
         {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            if (plant == null || plant == this || !mixDic.TryGetValue((PlantType)plant.thePlantType, out var fusion)) continue;
+            var ingredient = (PlantType)plant.thePlantType;
+            plant.Die((int)DieReason.ByMix);
+            Die((int)DieReason.ByMix);
+            var unit = board.createPlant.SetPlant(thePlantColumn, thePlantRow, (int)fusion, isFreeSet: true);
+            if (unit == null || !unit.TryGetComponent<Plant>(out var result) || result is SuperFurnace) return;
+            result.SetAttributeCount((int)(PlantDataManager.GetPlantData((int)ingredient).cardPrice * .34f));
+            if (result is AdvancedFurnuce advanced) advanced.type = ingredient;
+            result.StartCoroutine(MixAward(result));
+            return;
+        }
+    }
+
+    private static IEnumerator MixAward(Plant plant)
+    {
+        var interval = new WaitForSeconds(1f);
+        while (plant != null && plant.thePlantHealth > 0)
+        {
+            CreateItem.Instance?.SetCoin(plant.thePlantColumn, plant.thePlantRow, (int)ItemType.LittleSun, 0);
+            GameAPP.PlaySound(Random.Range(3, 5), .5f);
+            yield return interval;
         }
     }
 }

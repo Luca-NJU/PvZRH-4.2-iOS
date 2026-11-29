@@ -5,16 +5,16 @@ public class SnowPeaShooter : PeaShooter
 {
     private const int IceBeanProjectile = 97;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
-    protected virtual BulletType GetBulletType()
+    protected override int GetBulletType()
     {
         foreach (Plant plant in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {
             if (plant != null && plant.thePlantType == (int)MixData.PlantType.IceBean)
-                return (BulletType)IceBeanProjectile;
+                return (int)((BulletType)IceBeanProjectile);
         }
-        return BulletType.SnowPea;
+        return (int)(BulletType.SnowPea);
     }
 
     protected override Bullet Shoot1()

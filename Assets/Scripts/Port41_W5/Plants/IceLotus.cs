@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class IceLotus : Plant
@@ -6,85 +5,48 @@ public class IceLotus : Plant
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        this.SetAttributeCountdown(10f);
+        if (AdvantureData.GetResult(64, 1)) this.AddAttributeSpeed(0.5f);
+    }
+
+    public override void AttributeEvent()
+    {
+        this.SetAttributeCountdown(10f);
+        Charge();
+    }
+
+    public void Charge()
+    {
+        int count = this.GetAttributeCount() + 1;
+        if (count >= 5)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            count -= 5;
+            anim.SetTrigger("recover");
         }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 1, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
+        this.SetAttributeCount(count);
+        UpdateText();
     }
 
     public virtual void AnimRecover()
     {
-        if (board == null || GameAPP.theGameStatus != 0 || !isActiveAndEnabled || !this.IsPlantActive()) return;
-        foreach (var zombie in Lawnf.GetAllZombies(board))
+        AdvantureMission.TryAddCount((AdvantureLevel)64);
+        var plants = AdvantureData.GetResult(64, 2)
+            ? Lawnf.GetRangePlants(thePlantColumn, thePlantRow, 2, 2)
+            : Lawnf.Get3x3Plants(thePlantColumn, thePlantRow);
+        foreach (var target in plants)
         {
-            if (!Lawnf.InLandStatus(zombie) || zombie.theZombieRow != thePlantRow || zombie.theHealth <= 0
-                || Mathf.Abs(zombie.transform.position.x - transform.position.x) > 4f)
-                continue;
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-            break;
+            if (target == null) continue;
+            Heal(target);
         }
-    }
-    public virtual void AttributeEvent()
-    {
-        var a = anim; if (a != null) a.Play("recover");
-    }
-    public virtual void Charge()
-    {
-        var a = anim; if (a != null) a.SetTrigger("recover");
-    }
-    public virtual void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
+        ParticleManager.Instance?.SetParticle(85, shadow.transform.position + Vector3.up * 0.5f, thePlantRow);
+        GameAPP.PlaySound(94);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    protected virtual void Heal(Plant target) => target.Recover(50);
+
+    protected override void OnAfterInitText()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        var slider = GetComponentInChildren<HealthSlider>(true);
+        if (slider != null) slider.RegisterText(Color.white, () => $"{this.GetAttributeCount()}/5");
     }
 }

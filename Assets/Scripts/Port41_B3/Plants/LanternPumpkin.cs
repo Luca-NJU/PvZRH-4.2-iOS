@@ -3,7 +3,6 @@ using UnityEngine;
 public class LanternPumpkin : Pumpkin
 {
     private const float HealInterval = 15f;
-    private float healTimer = HealInterval;
     private GridSystem lightGrid;
     private BoardGrid lightCenter;
     private Vector2Int lightCell;
@@ -11,12 +10,13 @@ public class LanternPumpkin : Pumpkin
     protected override void Start()
     {
         base.Start();
+        attributeCountdown = HealInterval;
         RefreshBoardLight();
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
-        healTimer = HealInterval;
+        attributeCountdown = HealInterval;
         int light = this.GetLightLevel();
         if (light > 1) Recover(150 * (light - 1));
     }
@@ -26,10 +26,6 @@ public class LanternPumpkin : Pumpkin
         base.PlantUpdate();
         if (thePlantHealth <= 0) return;
         RefreshBoardLight();
-        if (GameAPP.theGameStatus != 0) return;
-
-        healTimer -= Time.deltaTime * this.GetAttributeSpeed();
-        if (healTimer <= 0f) AttributeEvent();
     }
 
     public override void Die(int reason = 0)

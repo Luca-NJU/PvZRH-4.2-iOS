@@ -95,9 +95,9 @@ public class NutChomper : Chomper
 
 		originBack = back.sprite;
 		originHead = head.sprite;
-		backCrack1 = Resources.Load<Sprite>("Plants/_Mixer/NutChomper/cracked1_back");
-		backCrack2 = Resources.Load<Sprite>("Plants/_Mixer/NutChomper/cracked2_back");
-		headCrack1 = Resources.Load<Sprite>("Plants/_Mixer/NutChomper/cracked1_head");
-		headCrack2 = Resources.Load<Sprite>("Plants/_Mixer/NutChomper/cracked2_head");
+		backCrack1 = Resources.Load<Sprite>("plants/_mixer/nutchomper/cracked1_back");
+		backCrack2 = Resources.Load<Sprite>("plants/_mixer/nutchomper/cracked2_back");
+		headCrack1 = Resources.Load<Sprite>("plants/_mixer/nutchomper/cracked1_head");
+		headCrack2 = Resources.Load<Sprite>("plants/_mixer/nutchomper/cracked2_head");
 	}
 }

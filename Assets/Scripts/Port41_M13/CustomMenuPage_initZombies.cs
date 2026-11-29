@@ -154,7 +154,7 @@ public class CustomMenuPage_initZombies : CustomMenu_page
     }
 
     private static GameObject LoadCardPrefab() =>
-        Resources.Load<GameObject>("ui/cards/prefab/TheCard") ?? Resources.Load<GameObject>("ui/prefabs/TheCard");
+        Resources.Load<GameObject>("ui/cards/prefab/TheCard");
 
     public override void LoadOriginalSettings()
     {

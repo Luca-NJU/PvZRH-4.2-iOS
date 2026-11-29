@@ -5,97 +5,75 @@ public class PuffChomper : Plant
 {
     public bool startJump;
 
-    protected override void Awake()
+    protected override void FixedUpdate()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        base.FixedUpdate();
+        if (startJump || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+        foreach (var hit in HitsAhead(1.5f))
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (!IsTarget(hit, out _)) continue;
+            startJump = true;
+            RemoveFromList();
+            anim.Play("jump");
+            return;
         }
     }
 
-    protected override void Start()
+    private Collider2D[] HitsAhead(float distance)
     {
-        base.Start();
+        Vector2 center = (Vector2)shadow.transform.position + new Vector2(distance * 0.5f, 0.5f);
+        return Physics2D.OverlapBoxAll(center, new Vector2(distance, 2f), 0f, zombieLayer);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
+    private bool IsTarget(Collider2D hit, out Zombie target) =>
+        BulletHitFilter.TryResolveZombie(hit, out target) && target.theZombieRow == thePlantRow
+        && !target.isMindControlled && !target.IsAwaitingVisibleEntrance && Lawnf.InPcLandStatus(target.theStatus);
 
     protected override void Update()
     {
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        if (board == null || GameAPP.theGameStatus != 0 || this.GetPlantStatus() != PlantStatus.Raised) return;
+        transform.position += Vector3.right * Time.deltaTime;
+        Vector3 foot = shadow.transform.position;
+        var layout = board.SceneLayout;
+        float y = layout != null ? layout.HeightAtX(thePlantRow, foot.x) : Mouse.Instance.GetLandY(foot.x, thePlantRow);
+        transform.position += Vector3.up * (y - foot.y);
+        thePlantColumn = layout?.NearestColumn(foot.x) ?? Lawnf.GetColumnFromX(foot.x);
+        if (layout != null && foot.x > layout.WorldX(layout.Columns) + layout.ColumnWidth * 0.5f)
+            Die();
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
+    public void JumpStart() => this.SetPlantStatus(PlantStatus.Raised);
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    public void JumpEnd()
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 200);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void JumpEnd()
-    {
+        this.SetPlantStatus(PlantStatus.Default);
         if (board == null) return;
-        GameAPP.PlaySound(75, 0.5f, 1f);
-        foreach (var col in Lawnf.GetBoxCollidersFromOrigin(transform.position, new Vector2(1.8f, 1.5f)))
+        if (board.GetBoxType(thePlantColumn, thePlantRow) == BoxType.Water)
         {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
-                z.TakeDamage(11, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            ParticleManager.Instance?.SetParticle(32, shadow.transform.position, thePlantRow);
+            GameAPP.PlaySound(75);
+            Die();
+            return;
         }
-    }
-    public virtual void JumpStart()
-    {
-        if (anim != null) anim.SetTrigger("jump");
-    }
-    public virtual void OnFixedUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var col in Lawnf.GetBoxCollidersFromOrigin(transform.position, new Vector2(1.6f, 1.2f)))
+        GameAPP.PlaySound(49);
+        var hitTargets = new HashSet<Zombie>();
+        foreach (var hit in HitsAhead(1f))
         {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120));
-                break;
-            }
-        }
-    }
-    public virtual void OnUpdate()
-    {
-        if (GameAPP.theGameStatus != 0) return;
-        if (thePlantAttackCountDown <= 0f)
-        {
-            thePlantAttackCountDown = 1.5f;
-            JumpEnd();
+            if (!IsTarget(hit, out var target) || !hitTargets.Add(target)) continue;
+            long current = (long)target.theHealth + target.theFirstArmorHealth;
+            long maximum = (long)target.theMaxHealth + target.theFirstArmorMaxHealth;
+            if ((current < maximum / 3 || target is ImpZombie) && !TypeMgr.IsGargantuar(target.theZombieType))
+                target.Die(2);
+            else
+                target.TakeSourcedDamage(DamageType.MaxDamage, attackDamage, (MixData.PlantType)thePlantType);
         }
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    public override void TakeDamage(int damage)
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        if (!startJump) base.TakeDamage(damage);
     }
+
+    public override void Crashed() => TravelRoguePlant.HasCrushProtection(this);
 }

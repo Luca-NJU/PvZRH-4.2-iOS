@@ -76,7 +76,7 @@ public class Weapon_sword : PlayerWeapon
 
     private Weapon_sword_item GetSword()
     {
-        GameObject prefab = swordPrefab != null ? swordPrefab : Resources.Load<GameObject>("RogueShooting/Sword");
+        GameObject prefab = swordPrefab != null ? swordPrefab : Resources.Load<GameObject>("_other/playerweapon/sword/Sword_item");
         GameObject go = prefab != null ? Instantiate(prefab, transform.position, Quaternion.identity, transform) : new GameObject("SwordItem");
         if (prefab == null) go.transform.SetParent(transform, false);
         if (!go.TryGetComponent<Weapon_sword_item>(out var item))

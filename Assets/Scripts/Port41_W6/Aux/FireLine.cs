@@ -8,6 +8,8 @@ public class FireLine : MonoBehaviour
     private Animator[] segments;
     private Coroutine fading;
     private float elapsed;
+    private int nextFade;
+    private Board owner;
 
     public int theFireRow;
     public bool auto = true;
@@ -49,14 +51,16 @@ public class FireLine : MonoBehaviour
 
         gameObject.SetActive(true);
         elapsed = 0f;
-        segments = new Animator[transform.childCount];
+        nextFade = 0;
+        owner = GetComponentInParent<Board>();
+        if (segments == null) segments = new Animator[transform.childCount];
         for (int i = 0; i < segments.Length; i++)
         {
             Transform child = transform.GetChild(i);
-            if (Mouse.Instance != null)
+            if (owner != null && owner.boardTag.isRoof && Mouse.Instance != null)
             {
                 Vector3 position = child.position;
-                position.y = Mouse.Instance.GetLandY(position.x, theFireRow);
+                position.y = Mouse.Instance.GetLandY(position.x, theFireRow) + .5f;
                 child.position = position;
             }
             child.gameObject.SetActive(true);
@@ -65,6 +69,8 @@ public class FireLine : MonoBehaviour
                 segments[i] = segment;
                 segment.SetBool("fade", false);
                 segment.Play("idle", 0, 0f);
+                // The final fade key has a null sprite; resample idle when a pooled line reopens.
+                segment.Update(0f);
             }
         }
     }
@@ -73,6 +79,22 @@ public class FireLine : MonoBehaviour
     {
         if (!auto || fading != null || GameAPP.theGameStatus != 0) return;
         elapsed += Time.fixedDeltaTime;
-        if (elapsed >= FadeClipLength) Fade();
+        if (elapsed > .4f && segments != null)
+        {
+            int due = (int)((elapsed - .4f) * FadeTravelSpeed);
+            while (nextFade < segments.Length && nextFade <= due)
+            {
+                var segment = segments[nextFade++];
+                if (segment != null) segment.SetBool("fade", true);
+            }
+        }
+        if (elapsed > 4f) Die();
+    }
+
+    private void OnDestroy()
+    {
+        if (owner != null && theFireRow >= 0 && theFireRow < owner.fireLineArray.Length &&
+            owner.fireLineArray[theFireRow] == gameObject)
+            owner.fireLineArray[theFireRow] = null;
     }
 }

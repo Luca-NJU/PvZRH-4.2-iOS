@@ -1,50 +1,17 @@
-using System.Collections.Generic;
-using UnityEngine;
-
 public class SniperPot : PeaPot
 {
-    protected override void Awake()
+    protected override void OnPlantShoot(object source)
     {
-        base.Awake();
-        isPot = true;
-        isShort = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        if (source is not SniperPea sniper || !ContainsShooter(sniper)) return;
+        this.AddAttributeCount(1);
+        if (this.GetAttributeCount() != 6) return;
+        this.SetAttributeCount(0);
+        sniper.PublicShoot1();
     }
 
-    protected override void Start()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        base.Start();
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override void DieEventMustExecute()
-    {
-        EventManager.RemoveOwner(this);
-        EvolutionFogSystem.UnregisterLightPlant(this);
-        if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
-    }
-    public override void OnPlantShoot()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        base.DieEventMustExecute(reason);
+        if ((int)reason == 7) Lawnf.SetDroppedCard(shadow.transform.position, (MixData.PlantType)1473);
     }
 }

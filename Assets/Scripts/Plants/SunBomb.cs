@@ -26,7 +26,7 @@ public class SunBomb : Plant
 		GameAPP.PlaySound(39);
 	}
 
-	protected virtual bool OnCrash()
+	public override bool OnCrash()
 	{
 		if (board == null) return false;
 		Bomb();

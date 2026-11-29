@@ -1,32 +1,16 @@
-using UnityEngine;
-
 public class MelonUmbrella : CornUmbrella
 {
     public int storgedDamage;
 
-    public override void Block()
+    public override void Block(Bullet incoming)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        if (incoming != null) storgedDamage = incoming.Damage;
+        ReturnMelon(incoming);
     }
 
-    protected override void BlockZombies()
+    protected override void BlockEffect(Zombie target)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        target.TakeSourcedDamage(DamageType.MaxDamage, storgedDamage + attackDamage, (MixData.PlantType)thePlantType);
+        target.KnockBack(UmbrellaPot != null ? 3f : 2f);
     }
 }

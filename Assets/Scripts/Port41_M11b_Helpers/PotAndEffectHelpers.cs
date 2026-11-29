@@ -136,6 +136,9 @@ public class EffectManager : MonoBehaviour
         float dur = duration > 0f ? duration : 4f;
         switch (et)
         {
+            case EffectType.Portal:
+                zombie.SetPortaled(dur);
+                break;
             case EffectType.Cold:
                 zombie.SetCold(dur);
                 break;

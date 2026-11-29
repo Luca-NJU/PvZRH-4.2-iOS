@@ -37,7 +37,15 @@ public class Coin : MonoBehaviour
 		EnsureAboveSeedBank();
 		startPosition = base.transform.position;
 		velocity = new Vector2(Random.Range(-1.5f, 1.5f), verticalSpeed);
-		if (theCoinType == (int)ItemType.BigSun)
+		if (theCoinType == (int)ItemType.BlueSun)
+		{
+			sunPrice = Lawnf.TravelAdvanced(1002) ? 50 : 35;
+		}
+		else if (theCoinType == (int)ItemType.SmallBlueSun)
+		{
+			sunPrice = Lawnf.TravelAdvanced(1002) ? 25 : 20;
+		}
+		else if (theCoinType == (int)ItemType.BigSun)
 		{
 			sunPrice = 50;
 		}

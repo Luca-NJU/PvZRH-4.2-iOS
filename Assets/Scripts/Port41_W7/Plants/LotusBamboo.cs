@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class LotusBamboo : Bamboo
@@ -6,49 +5,29 @@ public class LotusBamboo : Bamboo
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        attributeCountdown = 1.5f;
     }
 
-    protected override void Start()
+    private int NearCount()
     {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
+        int count = 0;
+        if (HasBamboo(thePlantColumn - 1, thePlantRow)) count++;
+        if (HasBamboo(thePlantColumn + 1, thePlantRow)) count++;
+        if (HasBamboo(thePlantColumn, thePlantRow - 1)) count++;
+        if (HasBamboo(thePlantColumn, thePlantRow + 1)) count++;
+        return count;
     }
 
-    protected override void Update()
+    private static bool HasBamboo(int c, int r) => Lawnf.Get1x1Plants(c, r).Exists(p => p is Bamboo);
+
+    public override void AttributeEvent()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        Recover(40 * (1 + NearCount()));
+        attributeCountdown = 1.5f;
     }
 
-    public virtual void AttributeEvent()
-    {
-        Recover(Mathf.Max(20, thePlantMaxHealth / 20));
-    }
-    public virtual void Charge()
-    {
-        Recover(50);
-    }
-    protected virtual void CrashWithZombie(Zombie zombie, float x)
-    {
-        int near = Lawnf.Get3x3Plants(thePlantColumn, thePlantRow).Count;
-        float mult = 1.0f + near * 0.3f;
-        if (zombie != null && zombie.theStatus != 1)
-        {
-            zombie.TakeDamage(0, Mathf.RoundToInt(Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 100) * mult));
-        }
-        base.CrashWithZombie();
-    }
+    public void Charge() => Recover(50);
 
-    public override void CrashWithZombie()
-    {
-        CrashWithZombie(FindNearestZombieInRange(3.0f), transform.position.x);
-    }
-
+    protected override void CrashWithZombie(Zombie zombie, float multiplier)
+        => base.CrashWithZombie(zombie, multiplier + .3f * NearCount());
 }

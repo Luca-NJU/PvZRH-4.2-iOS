@@ -45,7 +45,7 @@ public class CoinSun : MonoBehaviour
     public int sunPrice;
     public int realCost;
     public bool save;
-    public int followValue;
+    public int followValue = -1;
     public Action<int> action;
     public Transform target;
     private bool isLand;
@@ -100,9 +100,9 @@ public class CoinSun : MonoBehaviour
         if ((transform.position - dst).sqrMagnitude <= 0.15f)
         {
             int amt = Mathf.Max(5, realCost > 0 ? realCost : sunPrice);
-            if (dropOwner == null && Board.Instance != null) Board.Instance.GetSun(amt);
+            if (dropOwner == null && action == null && Board.Instance != null) Board.Instance.GetSun(amt);
             Die();
-            action?.Invoke(amt);
+            action?.Invoke(theMoveType == 2 && followValue >= 0 ? followValue : amt);
         }
     }
     private void PositionUpdate()
@@ -114,7 +114,7 @@ public class CoinSun : MonoBehaviour
             return;
         }
         float dt = Time.deltaTime;
-        if (pickupProxy != null && pickupProxy.theMoveType == 1)
+        if (theMoveType == 2 || pickupProxy != null && pickupProxy.theMoveType == 1)
         {
             MoveToPosition();
             return;

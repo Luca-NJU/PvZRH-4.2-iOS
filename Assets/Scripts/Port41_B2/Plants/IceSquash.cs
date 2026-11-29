@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class IceSquash : Squash
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void AttackZombie()
     {

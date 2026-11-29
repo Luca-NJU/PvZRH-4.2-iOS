@@ -24,13 +24,7 @@ public class WaterSpruce : SpruceShooter
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         bool iceShot = this.GetAttributeCount() > 0;
         GameObject shot = FireSpruceBolt(iceShot ? 135 : 134);
@@ -48,12 +42,12 @@ public class WaterSpruce : SpruceShooter
         var tz = Lawnf.GetNearestZombie(transform.position, -1, 3f);
         if (tz != null) tz.TakeDamage(0, 80);
     }
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         this.AddAttributeCount(14);
         UpdateText();
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");

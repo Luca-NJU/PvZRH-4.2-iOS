@@ -6,111 +6,64 @@ public class Shulkflower : Shooter
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        attributeCountdown = .5f;
+    }
+
+    protected override bool Shootable() => false;
+
+    public override void AttributeEvent()
+    {
+        SearchUpdate();
+        attributeCountdown = .5f;
+        bool improved = AdvantureData.GetResult(63, 1);
+        int maximum = thePlantMaxHealth * (improved ? 2 : 1);
+        if (shieldHealth < maximum)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            GetShield(improved ? 10f : 5f);
+            shieldHealth = Mathf.Min(maximum, shieldHealth);
         }
     }
 
-    protected override void Start()
+    public override void TakeDamage(int damage)
     {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        int previous = shieldHealth;
+        base.TakeDamage(damage);
+        if (previous > shieldHealth) AdvantureMission.TryAddCount((AdvantureLevel)63, previous - shieldHealth);
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    protected override void OnFixedUpdate()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (this.GetPlantStatus() == PlantStatus.Shulkflower_shooting) AttackUpdate();
     }
 
-    protected override void Update()
+    private List<Zombie> Targets(Vector2 offset, float width)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        var targets = new List<Zombie>();
+        Vector2 center = (Vector2)shadow.transform.position + offset;
+        foreach (var hit in Physics2D.OverlapBoxAll(center, new Vector2(width, 2f), 0f, zombieLayer))
+            if (BulletHitFilter.TryResolveZombie(hit, out var target) && target.theZombieRow == thePlantRow
+                && !target.isMindControlled && SearchUniqueZombie(target) && !targets.Contains(target))
+                targets.Add(target);
+        return targets;
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 8);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void AttackEffect()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void AttackUpdate()
-    {
-        if (board != null && GameAPP.theGameStatus == 0)
-        {
-            var target = Lawnf.GetNearestZombie(transform.position, thePlantRow, 0.6f);
-            if (target != null) target.TakeDamage(0, 14);
-        }
-    }
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
     public virtual void SearchUpdate()
     {
-        var a = anim; if (a != null) a.SetTrigger("shooting");
+        bool attacking = Targets(new Vector2(1f, .5f), 2f).Count > 0;
+        anim?.SetBool("shooting", attacking);
+        this.SetPlantStatus(attacking ? PlantStatus.Shulkflower_shooting : PlantStatus.Default);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    public virtual void AttackUpdate()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        var targets = Targets(new Vector2(.6f, .5f), 1.1f);
+        if (targets.Count > 0) AttackEffect(targets);
     }
 
-    protected virtual void OnDrawGizmosSelected()
+    protected virtual void AttackEffect(List<Zombie> targets)
     {
-        Gizmos.DrawWireSphere(transform.position, 0.6f);
+        int damage = AdvantureData.GetResult(63, 2) ? attackDamage : Mathf.Max(1, attackDamage / targets.Count);
+        foreach (var target in targets)
+            target.TakeSourcedDamage(DamageType.Normal, damage, (MixData.PlantType)thePlantType);
     }
 }

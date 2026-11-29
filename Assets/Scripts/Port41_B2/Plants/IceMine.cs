@@ -1,144 +1,105 @@
-using System;
+using System.Collections;
 using System.Collections.Generic;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
 
-public class IceMine : Plant
+public class IceMine : PotatoMine
 {
-    public Transform shoot;
-    public Transform shoot2;
-    private bool _armed;
-    private bool _exploded;
-    private bool _freezeInProgress;
 
     protected override void Awake()
     {
         base.Awake();
-        attributeCountdown = UnityEngine.Random.Range(14f, 16f);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    private void OnTriggerStay2D(Collider2D collision)
-    {
-        if (!_armed || _exploded || board == null || GameAPP.theGameStatus != 0
-            || !this.IsPlantActive() || !BulletHitFilter.TryResolveZombie(collision, out var zombie)
-            || zombie.theZombieRow != thePlantRow || !IsEnemy(zombie)
-            || !BulletHitFilter.CanHitGroundZombie(zombie)
-            || (zombie is PolevaulterZombie jumper && jumper.polevaulterStatus != 2))
-            return;
-
-        _exploded = true;
-        IceBurst(1800);
-        Die();
-    }
-
-    private bool IsEnemy(Zombie zombie)
-    {
-        return zombie.board == board && zombie.theHealth > 0 && SearchUniqueZombie(zombie);
-    }
-
-    private void IceBurst(int dmg)
-    {
-        if (board == null) return;
-        Vector2 pos = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-        var damaged = new HashSet<Zombie>();
-        foreach (var contact in Physics2D.OverlapCircleAll(pos, 2.6f, zombieLayer))
-        {
-            if (!BulletHitFilter.TryResolveZombie(contact, out var zombie)
-                || !IsEnemy(zombie) || !damaged.Add(zombie))
-                continue;
-
-            zombie.TakeSourcedDamage(DamageType.Explode, dmg, (MixData.PlantType)thePlantType);
-            if (zombie != null && zombie.theHealth > 0)
-                zombie.SetFreeze(4f);
-        }
-        if (GameAPP.particlePrefab[28] != null)
-        {
-            Instantiate(GameAPP.particlePrefab[28], pos + new Vector2(0f, 0.5f), Quaternion.identity, board.transform);
-        }
-        GameAPP.PlaySound(67);
+        this.SetPlantStatus(PlantStatus.Potato_waiting);
     }
 
     protected override void Start()
     {
         base.Start();
-        if (anim != null) anim.Play("idle");
+        anim.Play("Unearthed");
     }
 
-    public void AttributeEvent()
-    {
-        if (_armed || _exploded || board == null || GameAPP.theGameStatus != 0
-            || !this.IsPlantActive())
-            return;
+    protected override void UpdateMine() { }
 
-        GameAPP.PlaySound(48, 0.5f, 1f);
-        _armed = true;
-        if (anim != null) anim.SetTrigger("rise");
-        OnFlash();
-        Freeze();
+    public override void AttributeEvent()
+    {
+        if (board == null || this.GetPlantStatus() != PlantStatus.Potato_waiting) return;
+        this.SetPlantStatus(PlantStatus.Potato_rising);
+        isAshy = true;
+        GameAPP.PlaySound(48);
+        anim.SetTrigger("rise");
+        StartCoroutine(Rise());
     }
 
-    public async void OnFlash()
+    private IEnumerator Rise()
     {
-        if (!TryGetComponent<SpriteRenderer>(out var renderer))
-            return;
-
-        var token = this.GetCancellationTokenOnDestroy();
-        Color original = renderer.color;
-        renderer.color = new Color(0.75f, 0.92f, 1f, 1f);
-        bool cancelled = await UniTask.Delay(TimeSpan.FromSeconds(0.25f), cancellationToken: token)
-            .SuppressCancellationThrow();
-        if (!cancelled && renderer != null)
-            renderer.color = original;
+        yield return new WaitForSeconds(0.5f);
+        isAready = true;
+        this.SetPlantStatus(PlantStatus.Default);
+        StartCoroutine(Freeze());
     }
 
-    public async void Freeze()
+    protected override void OnTriggerStay2D(Collider2D collision)
     {
-        if (_freezeInProgress || _exploded || board == null)
-            return;
+        if (exploded || this.GetPlantStatus() != PlantStatus.Default || !isAready || board == null
+            || !BulletHitFilter.TryResolveZombie(collision, out var target) || target.theZombieRow != thePlantRow
+            || !PotatoSearchZombie(target)) return;
+        Explode();
+    }
 
-        _freezeInProgress = true;
-        try
+    public override void Crashed()
+    {
+        if (TravelRoguePlant.HasCrushProtection(this) || this.TryProtectByCaltropPumpkin(currentCrashAttacker)) return;
+        if (!OnCrash()) base.Crashed();
+    }
+
+    public override bool OnCrash()
+    {
+        if (!isAready) return false;
+        Explode();
+        return true;
+    }
+
+    protected override void Explode()
+    {
+        if (exploded || board == null) return;
+        exploded = true;
+        StartCoroutine(Freeze());
+        Vector2 origin = shadow.transform.position;
+        Die();
+        AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, attackDamage, thePlantType);
+        ParticleManager.Instance?.SetParticle(149, origin);
+        GameAPP.PlaySound(47);
+        ScreenShake.TriggerShake(0.15f);
+    }
+
+    private IEnumerator Freeze()
+    {
+        var seen = new HashSet<Zombie>();
+        var queue = new Queue<Zombie>();
+        FreezeNeighbors(thePlantColumn, thePlantRow, shadow.transform.position + Vector3.up * 0.5f, seen, queue);
+        while (queue.Count > 0)
         {
-            var token = this.GetCancellationTokenOnDestroy();
-            Vector2 center = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-            ParticleManager.Instance?.SetParticle(85, center, Mathf.Clamp(thePlantRow, 0, 11));
-            var frozen = new HashSet<Zombie>();
-            var seenThisPulse = new HashSet<Zombie>();
-            for (int pulse = 0; pulse < 3 && !_exploded && board != null; pulse++)
+            yield return new WaitForSeconds(0.15f);
+            int count = queue.Count;
+            while (count-- > 0)
             {
-                seenThisPulse.Clear();
-                foreach (var contact in Physics2D.OverlapCircleAll(center, 2.8f, zombieLayer))
-                {
-                    if (!BulletHitFilter.TryResolveZombie(contact, out var zombie)
-                        || !IsEnemy(zombie) || !seenThisPulse.Add(zombie))
-                        continue;
-
-                    if (frozen.Add(zombie))
-                    {
-                        zombie.SetFreeze(4f);
-                        zombie.TakeSourcedDamage(DamageType.Explode, 300, (MixData.PlantType)thePlantType);
-                    }
-                    else
-                    {
-                        zombie.SetCold(5f);
-                    }
-                }
-
-                if (pulse < 2 && await UniTask.Delay(TimeSpan.FromSeconds(1f), cancellationToken: token)
-                    .SuppressCancellationThrow())
-                    break;
+                Zombie frozen = queue.Dequeue();
+                if (frozen == null) continue;
+                FreezeNeighbors(frozen.Column, frozen.theZombieRow, frozen.Position + Vector2.up * 0.5f, seen, queue);
             }
         }
-        finally
+    }
+
+    private void FreezeNeighbors(int column, int row, Vector2 origin, HashSet<Zombie> seen, Queue<Zombie> queue)
+    {
+        ParticleManager.Instance?.SetParticle(85, origin, row);
+        foreach (var hit in Physics2D.OverlapCircleAll(origin, 2f, zombieLayer))
         {
-            _freezeInProgress = false;
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target) || !Lawnf.InPcLandStatus(target.theStatus)
+                || target.isMindControlled || Mathf.Abs(target.Column - column) > 1 || Mathf.Abs(target.theZombieRow - row) > 1
+                || !seen.Add(target)) continue;
+            target.SetFreeze(4f);
+            target.TakeSourcedDamage(DamageType.IceAll, attackDamage / 3, (MixData.PlantType)thePlantType);
+            queue.Enqueue(target);
         }
     }
 }

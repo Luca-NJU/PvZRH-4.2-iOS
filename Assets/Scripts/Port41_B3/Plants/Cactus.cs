@@ -13,7 +13,7 @@ public class Cactus : Shooter
         _shoot2 = transform.Find("Shoot2");
     }
 
-    protected virtual int GetBulletType()
+    protected override int GetBulletType()
     {
         return 37;
     }
@@ -80,7 +80,7 @@ public class Cactus : Shooter
         }
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         return Shoot1();
     }

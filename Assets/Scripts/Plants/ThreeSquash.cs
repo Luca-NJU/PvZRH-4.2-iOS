@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class ThreeSquash : ThreePeater
 {
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Bullet shot = Shoot1();
         return shot != null ? shot.gameObject : null;

@@ -98,7 +98,7 @@ public class PlayerSaveMenu : BaseMenu
             Destroy(renameDialog.gameObject);
         }
 
-        var prefab = Resources.Load<GameObject>("UI/prefabs/ReNameMenu");
+        var prefab = Resources.Load<GameObject>("ui/prefabs/ReNameMenu");
         if (prefab == null || !prefab.TryGetComponent<ReNameMenu>(out _)) return;
         renameDialog = Instantiate(prefab, transform.parent, false).GetComponent<ReNameMenu>();
         renameDialog.transform.SetAsLastSibling();

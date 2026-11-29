@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class DoomNut : WallNut
 {
-    public Transform shoot;
-    public Transform shoot2;
     private float _healScanTimer;
 
     protected override void Update()

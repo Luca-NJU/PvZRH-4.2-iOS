@@ -35,7 +35,7 @@ public class GloomShroom : Shooter
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return null;

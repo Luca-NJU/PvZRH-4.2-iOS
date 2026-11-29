@@ -3,107 +3,64 @@ using UnityEngine;
 
 public class ChomperPumpkin : Pumpkin
 {
-    private readonly List<GameObject> hideStomach = new List<GameObject>();
-
-    public List<GameObject> stomach;
+    public List<GameObject> stomach = new List<GameObject>();
     public float supplyTimer;
+
+    private readonly List<GameObject> emptyStomachs = new List<GameObject>();
 
     protected override void Awake()
     {
         base.Awake();
-        isPumpkin = true;
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        this.SetAttributeCountdown(1f);
+        supplyTimer = 40f;
+        foreach (var bag in stomach)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (bag == null) continue;
+            bag.SetActive(false);
+            emptyStomachs.Add(bag);
         }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        stomach.Clear();
     }
 
     protected override void Update()
     {
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (stomach == null) stomach = new List<GameObject>();
-        if (hideStomach.Count > 0)
+        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+        if (emptyStomachs.Count > 0 && (supplyTimer -= Time.deltaTime) <= 0f)
         {
-            supplyTimer -= Time.deltaTime;
-            if (supplyTimer <= 0f)
-            {
-                supplyTimer = 40.0f;
-                GameObject go = hideStomach[0];
-                hideStomach.RemoveAt(0);
-                if (go != null)
-                {
-                    go.SetActive(true);
-                    stomach.Add(go);
-                }
-            }
+            supplyTimer = 40f;
+            GameObject bag = emptyStomachs[0];
+            emptyStomachs.RemoveAt(0);
+            stomach.Add(bag);
+            bag.SetActive(true);
+        }
+        if (attributeCountdown <= 0f)
+        {
+            this.SetAttributeCountdown(1f);
+            if (FindDigestingChomper() != null) anim.SetTrigger("chomp");
         }
     }
 
-    protected void ProducePortResource()
+    private Chomper FindDigestingChomper()
     {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
+        if (stomach.Count == 0 || board == null) return null;
+        foreach (Plant plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+            if (plant is Chomper chomper && chomper.attributeCountdown > 0.5f)
+                return chomper;
+        return null;
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    public void AnimChomp()
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 34, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AnimChomp()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        Chomper chomper = FindDigestingChomper();
+        if (chomper != null)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            GameObject bag = stomach[0];
+            stomach.RemoveAt(0);
+            bag.SetActive(false);
+            emptyStomachs.Add(bag);
+            chomper.SetAttributeCountdown(0.5f);
         }
-    }
-    public virtual void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        GameAPP.PlaySound(49);
     }
 }

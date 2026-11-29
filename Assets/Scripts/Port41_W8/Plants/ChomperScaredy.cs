@@ -5,99 +5,49 @@ public class ChomperScaredy : ScaredyShroom
 {
     public GameObject stomach;
 
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        if (this.GetPlantStatus() == PlantStatus.Raised && attributeCountdown <= 0f)
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            this.SetPlantStatus(PlantStatus.Default);
+            if (stomach != null) stomach.SetActive(false);
+            anim.SetBool("NearZombie", false);
         }
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    public void AnimScared()
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void AnimScared()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        if (board == null || this.GetPlantStatus() != PlantStatus.Default) return;
+        Vector2 center = shadow.transform.position + Vector3.up * 0.5f;
+        var swallowed = new HashSet<Zombie>();
+        foreach (var hit in Physics2D.OverlapCircleAll(center, 1.5f, zombieLayer))
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target) || !Lawnf.InPcLandStatus(target.theStatus)
+                || target.IsAwaitingVisibleEntrance || TypeMgr.IsGargantuar(target.theZombieType)
+                || !swallowed.Add(target))
+                continue;
+            ParticleManager.Instance?.SetParticle(156, hit.bounds.center, target.theZombieRow);
+            target.Die(2);
+            if (swallowed.Count == 3) break;
         }
-    }
-    public virtual void AttributeEvent()
-    {
-        var a = anim; if (a != null) a.Play("NearZombie");
-    }
-    public virtual void Shoot1()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 9, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
+        GameAPP.PlaySound(49);
+        attributeCountdown = 40f;
+        this.SetPlantStatus(PlantStatus.Raised);
+        if (stomach != null) stomach.SetActive(true);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    protected override Bullet Shoot1()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        if (this.GetPlantStatus() == PlantStatus.Default) return base.Shoot1();
+        if (board == null || CreateBullet.Instance == null) return null;
+        Vector3 position = (transform.Find("Shoot") ?? transform).position;
+        var shot = CreateBullet.Instance.SetBullet(position.x + 0.1f, position.y, thePlantRow,
+            (int)CreateBullet.BulletType.ZombieBlock1, 1);
+        if (shot == null || !shot.TryGetComponent(out Bullet bullet)) return null;
+        bullet.Damage = attackDamage;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        GameAPP.PlaySound(57);
+        return bullet;
     }
 }

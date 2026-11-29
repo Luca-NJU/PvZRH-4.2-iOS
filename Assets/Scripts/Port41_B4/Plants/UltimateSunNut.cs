@@ -2,44 +2,50 @@ using UnityEngine;
 
 public class UltimateSunNut : SuperSunNut
 {
-    protected override void Awake()
+    public void GetEnergy(int amount)
     {
-        base.Awake();
-        isNut = true;
-    }
-
-    protected override void ReplaceSprite()
-    {
-        if (transform.childCount < 3) return;
-        base.ReplaceSprite();
-    }
-
-    public virtual void GetEnergy(int amount)
-    {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-    }
-
-    public void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-
-    protected virtual void SummonAndRecover()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        this.AddAttributeCount(amount);
+        if (this.GetAttributeCount() >= 100)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
+            this.AddAttributeCount(-100);
+            var nut = CreateRollingNut();
+            if (nut != null)
+                for (int i = 0; i < 5; i++) nut.Larger();
         }
+        InitText();
+    }
+
+    protected override void OnAfterInitText()
+    {
+        GetComponentInChildren<HealthSlider>(true)?.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
+    }
+
+    public override void SummonAndRecover()
+    {
+        int cost = Lawnf.TravelAdvanced(4) ? 200 : 500;
+        if (board == null || board.theSun < cost) return;
+        GetEnergy(10);
+        board.UseSun(cost);
+        Recover(thePlantMaxHealth);
+        if (summonedNut != null && summonedNut.GetPlantStatus() == PlantStatus.Default)
+            summonedNut.Larger();
+        else
+            summonedNut = CreateRollingNut();
+        for (int side = 1; side <= 2; side++)
+        {
+            var roller = LoonManager.GetLoon(board, thePlantColumn + 1, thePlantRow, (MixData.PlantType)1006);
+            if (roller == null) continue;
+            roller.direction = (LoonNut.LoonDirection)side;
+            roller.damage = thePlantHealth;
+        }
+    }
+
+    private BigSunNut CreateRollingNut()
+    {
+        var go = board.createPlant.SetPlant(thePlantColumn + 1, thePlantRow, 251, isFreeSet: true);
+        if (go == null || !go.TryGetComponent<BigSunNut>(out var nut)) return null;
+        nut.ulti = true;
+        ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, nut.shadow.transform.position + Vector3.up * .5f, thePlantRow);
+        return nut;
     }
 }

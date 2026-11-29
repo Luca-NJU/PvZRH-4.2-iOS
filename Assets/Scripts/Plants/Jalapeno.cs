@@ -1,6 +1,6 @@
 public class Jalapeno : Plant
 {
-	private bool detonated;
+	protected bool detonated;
 
 	protected override void Start()
 	{
@@ -9,14 +9,13 @@ public class Jalapeno : Plant
 		GameAPP.PlaySound(39);
 	}
 
-	public void AnimExplode()
+	public virtual void AnimExplode()
 	{
 		if (detonated || board == null) return;
 		detonated = true;
 
 		int damage = attackDamage > 0 ? attackDamage : this.CalculateAttackDamage(1800);
 		board.boardAction.CreateFireLine(thePlantRow, damage, fromType: thePlantType);
-		board.ApplyGridHeat(thePlantRow, damage);
 		Die();
 	}
 

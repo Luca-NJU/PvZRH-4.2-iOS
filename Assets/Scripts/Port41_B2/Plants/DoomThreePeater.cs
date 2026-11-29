@@ -2,11 +2,9 @@ using UnityEngine;
 
 public class DoomThreePeater : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int _volleyCount;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

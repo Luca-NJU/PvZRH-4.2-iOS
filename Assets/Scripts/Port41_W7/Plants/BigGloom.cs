@@ -3,7 +3,6 @@ using UnityEngine;
 
 public class BigGloom : Shooter
 {
-    public Transform shoot;
 
     private Vector3 ShootPosition => shoot != null ? shoot.position : transform.position;
 
@@ -19,7 +18,7 @@ public class BigGloom : Shooter
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public new virtual Bullet Shoot1()
     {

@@ -3,6 +3,7 @@ using UnityEngine;
 
 public class DoomPlantern : IcePlantern
 {
+    private float _portAuraTimer;
     protected override void Awake()
     {
         base.Awake();
@@ -26,7 +27,6 @@ public class DoomPlantern : IcePlantern
     {
         base.Update();
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
-        if (attributeCountdown <= 0f) AttributeEvent();
         if (_portAuraTimer > 0f) _portAuraTimer -= Time.deltaTime;
         if (_portAuraTimer <= 0f)
         {

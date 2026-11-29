@@ -5,8 +5,6 @@ public class PotatoFume : FumeShroom
 {
     private const float RechargeTime = 15f;
 
-    public Transform shoot;
-    public Transform shoot2;
 
     private float flashTimer;
 

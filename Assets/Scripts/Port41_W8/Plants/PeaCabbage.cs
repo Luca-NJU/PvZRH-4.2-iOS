@@ -21,15 +21,9 @@ public class PeaCabbage : PeaMelon
         base.Start();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
+    protected override int GetBulletType() => 266;
 
-    protected override int GetBulletType() => 27;
-
-    public override GameObject AnimShoot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 27, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
+    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 27, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
     public override void AnimBounceOver()
     {
@@ -83,11 +77,11 @@ public class PeaCabbage : PeaMelon
     }
     public override PlantType GetBasePlantType() => PlantType.Cabbagepult;
     public override int GetHeadBulletType() => GetBulletType();
-    public virtual void OnCreate()
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (board != null) board.EnsureGridSystem();
     }
-    public virtual void OnMove()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         if (board != null) board.EnsureGridSystem();
     }

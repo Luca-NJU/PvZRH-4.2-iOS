@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class DoomGatling : Shooter
 {
-    public Transform shoot;
-    public Transform shoot2;
     private int doomTimes;
 
     protected override void Awake()
@@ -12,7 +10,7 @@ public class DoomGatling : Shooter
         if (shoot == null) shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         var bullet = Shoot1();
         return bullet != null ? bullet.gameObject : null;

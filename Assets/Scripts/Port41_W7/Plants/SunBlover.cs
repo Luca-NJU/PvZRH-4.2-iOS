@@ -3,7 +3,6 @@ using UnityEngine;
 
 public class SunBlover : Blover
 {
-    public Transform shoot;
 
     private bool blowing;
 

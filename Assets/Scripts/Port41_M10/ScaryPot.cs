@@ -108,7 +108,7 @@ public class ScaryPot : GridItem
         }
 
         hitScheduled = true;
-        var hammer = Resources.Load<GameObject>("_Other/GameHammer/Hammer");
+        var hammer = Resources.Load<GameObject>("_other/gamehammer/Hammer");
         if (hammer != null)
             Instantiate(hammer, transform.position + new Vector3(0.2f, 0.3f, 0f), Quaternion.identity, transform);
         GameAPP.PlaySound(SoundType.Swing);

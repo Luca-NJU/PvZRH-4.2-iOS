@@ -11,12 +11,10 @@ public class SeaChomper : Chomper
         UpdateScale();
     }
 
-    protected override void SetAttackRange()
+    protected override float ChompRange
     {
-        base.SetAttackRange();
-        float bonus = (this.GetAttributeCount() - 1) * 0.5f;
-        pos.x += bonus * 0.5f;
-        range.x += bonus;
+        get => base.ChompRange + (this.GetAttributeCount() - 1) * 0.5f;
+        set => base.ChompRange = value;
     }
 
     public virtual void UpdateScale()
@@ -51,22 +49,10 @@ public class SeaChomper : Chomper
             }
             else if (target.theStatus is not (1 or 2 or 3) && !target.isMindControlled && !target.beforeDying)
             {
-                float multiplier = this.GetMaLiangDamageMultiplier();
-                if (multiplier >= 1f)
-                    target.Die(2);
-                else
-                    target.TakeSourcedDamage(DamageType.Explode, Mathf.RoundToInt(target.theMaxHealth * multiplier),
-                        (MixData.PlantType)thePlantType);
-
-                this.SetAttributeCountdown(Mathf.Max(5f, (4 - count) * 10f));
-                canToChew = true;
-                zombie = null;
-                GameAPP.PlaySound(49);
+                ChompTarget(target);
                 return;
             }
         }
-        zombie = null;
-        anim?.SetTrigger("back");
-        GameAPP.PlaySound(49);
+        ChompBack();
     }
 }

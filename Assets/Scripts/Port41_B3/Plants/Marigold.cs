@@ -1,72 +1,52 @@
+using System.Collections;
 using UnityEngine;
 
 public class Marigold : Plant
 {
-    protected override void Start()
+    private bool InNursery => hoverGardenPlant != null && hoverGardenPlant.Data != null
+        && hoverGardenPlant.Data.kind == HoverGardenKind.Nursery;
+
+    protected override void OnUpdate()
     {
-        base.Start();
-        if (thePlantProduceInterval <= 0f)
-        {
-            thePlantProduceInterval = thePlantType == 1140 ? 20f : 25f;
-        }
-        thePlantProduceCountDown = Random.Range(4f, 8f);
+        if (InNursery) return;
+        thePlantProduceCountDown -= Time.deltaTime;
+        if (thePlantProduceCountDown > 0f) return;
+        thePlantProduceCountDown = thePlantProduceInterval + Random.Range(-2f, 2f);
+        StartCoroutine(SunBright());
+        Invoke(nameof(Produce), .5f);
+        if (thePlantType == 1140) Invoke(nameof(Produce), .5f);
     }
 
-    protected override void Update()
+    private IEnumerator SunBright()
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || (board != null && board.isIZ))
+        var step = new WaitForFixedUpdate();
+        for (float brightness = 1f; brightness < 4f; brightness += .1f)
         {
-            return;
+            SetBrightness(gameObject, brightness);
+            yield return step;
         }
-        thePlantProduceCountDown -= Time.deltaTime;
-        if (thePlantProduceCountDown <= 0f)
+        for (float brightness = 4f; brightness > 1f; brightness -= .1f)
         {
-            thePlantProduceCountDown = thePlantProduceInterval;
-            Produce();
+            SetBrightness(gameObject, brightness);
+            yield return step;
         }
+        SetBrightness(gameObject, 1f);
     }
 
     public void Produce()
     {
-        int drops = thePlantType == 1140 ? 2 : 1;
-        GameAPP.PlaySound(Random.Range(3, 5), 0.3f);
-        for (int i = 0; i < drops; i++)
-        {
-            float roll = Random.value;
-            int moneyGain = roll < 0.05f ? 1000 : (roll < 0.25f ? 300 : 100);
-            Port41ContentBootstrap.AddMoneySafe(moneyGain);
-            if (CreateCoin.Instance != null)
-            {
-                int coinType = roll < 0.25f ? 0 : 2;
-                if (GameAPP.coinPrefab[coinType] == null)
-                {
-                    coinType = GameAPP.coinPrefab[2] != null ? 2 : 0;
-                }
-                if (GameAPP.coinPrefab[coinType] != null)
-                {
-                    CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, coinType, 0);
-                }
-            }
-        }
+        if (InNursery) return;
+        GameAPP.PlaySound(Random.Range(3, 5));
+        int roll = Random.Range(0, 100);
+        var type = roll < 20 ? ItemType.GoldCoin : roll < 95 ? ItemType.SilverCoin : ItemType.DiamondCoin;
+        GameAPP.PlaySound(type == ItemType.DiamondCoin ? 117 : 97);
+        CreateItem.Instance?.SetCoin(thePlantColumn, thePlantRow, (int)type, 0);
     }
 
-    protected virtual void MarigoldUpdate()
+    public override void OnCreate(int theColumn, int theRow)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected virtual void OnCreate(int theColumn, int theRow)
-    {
-        PotEffects.CabbagePotEffect(this);
-        PotEffects.CornPotEffect(this);
+        if (HoverGardenManager.IsLevel) return;
+        if (Money.Instance != null) Money.Instance.EnableMoneyBank();
+        else InGameUI.Instance?.MoneyBank?.SetActive(true);
     }
 }

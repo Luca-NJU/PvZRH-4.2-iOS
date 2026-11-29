@@ -74,7 +74,7 @@ public class CherryBlover : Plant
         blast?.Detonate();
     }
 
-    public virtual void OnMove()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         targetZombie = null;
     }

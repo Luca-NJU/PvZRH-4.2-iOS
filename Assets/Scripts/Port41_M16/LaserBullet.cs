@@ -24,6 +24,12 @@ public class LaserBullet : MonoBehaviour
     private float lifeTimer = 0.2f;
     private float maxLife = 0.2f;
 
+    internal static void DrawPlantBeam(Board board, int row, Vector2 origin, float length, float duration)
+    {
+        var beam = CreateLaserGameObject(board, row, origin, Vector2.right, length, duration);
+        SetLaserColorGradient(beam.lineRenderer, HitType.Normal, origin, origin + Vector2.right * length, length);
+    }
+
     public static LaserBullet SetLaser(Vector3 start, Vector3 end, int damage = 100, int row = 0)
     {
         Vector2 from = new Vector2(start.x, start.y);

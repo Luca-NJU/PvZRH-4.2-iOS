@@ -17,8 +17,8 @@ public class PotatoSeed : MonoBehaviour
         Vector2 v = Lawnf.CalculateProjectileWithSpeed(transform.position, dest, 6f);
         Vx = v.x; Vy = v.y;
         yield return new WaitForSeconds(0.55f);
-        if (CreatePlant.Instance != null)
-            CreatePlant.Instance.SetPlant(theColumn, theRow, (int)MixData.PlantType.PotatoMine, null, Vector2.zero, false, 0f);
+        var planted = board?.createPlant.SetPlant(theColumn, theRow, (int)MixData.PlantType.PotatoMine, isFreeSet: true);
+        if (planted != null && planted.TryGetComponent(out PotatoMine mine)) mine.SetAttributeCountdown(0.5f);
         Destroy(gameObject);
     }
 

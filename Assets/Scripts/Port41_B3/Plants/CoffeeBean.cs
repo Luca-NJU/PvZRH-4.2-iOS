@@ -17,7 +17,7 @@ public class CoffeeBean : Plant
         AttributeEvent();
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (retired) return;
         if (anim != null && anim.isActiveAndEnabled && anim.HasState(0, ActiveState))

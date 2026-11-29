@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class PeaScaredy : ScaredyShroom
 {
-    public Transform shoot;
-    public Transform shoot2;
     private float _speedBonus;
 
     protected override void Awake()

@@ -55,25 +55,27 @@ public class FlagZombie : Zombie
     public GameObject flag;
     public GameObject flagHand;
 
-    public FlagZombie()
+    protected override void BodyTakeDamage(int damage)
     {
-    }
-    protected override void BodyTakeDamage(int theDamage)
-    {
-        if (theStatus != 1 && Board.Instance != null)
+        bool hadHead = theStatus != (int)ZombieStatus.Dying;
+        base.BodyTakeDamage(damage);
+        if (flag != null && theHealth < (long)theMaxHealth * 2 / 3)
         {
-            foreach (var p in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(transform.position.x), theZombieRow))
-                if (p != null) { p.TakeDamage(237); break; }
+            if (flag.TryGetComponent<SpriteRenderer>(out var intact)) intact.enabled = false;
+            if (flag.transform.childCount > 0) flag.transform.GetChild(0).gameObject.SetActive(true);
         }
+        if (hadHead && theStatus == (int)ZombieStatus.Dying) LoseHeadEvent();
     }
+
     protected virtual void LoseHeadEvent()
     {
         if (flagHand != null) Destroy(flagHand);
-        if (anim != null) anim.CrossFade("attack2", 0.2f);
+        if (isAttacking && anim != null) anim.CrossFade("attack2", .2f);
     }
+
     protected override void Start()
     {
         base.Start();
-        theOriginSpeed = Mathf.Max(theOriginSpeed, 1.3f);
+        theOriginSpeed *= 1.3f;
     }
 }

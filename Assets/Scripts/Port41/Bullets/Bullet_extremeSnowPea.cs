@@ -3,6 +3,7 @@ using UnityEngine;
 public class Bullet_extremeSnowPea : SnowPea
 {
     private SpriteRenderer _sprite;
+    public int MagicSnowChill { get; set; } = 25;
 
     protected override void HitZombie(GameObject zombie)
     {
@@ -10,7 +11,7 @@ public class Bullet_extremeSnowPea : SnowPea
         {
             z.TakeSourcedDamage(DamageType.Ice, theBulletDamage, fromType);
             z.SetCold(15f);
-            z.AddfreezeLevel(25);
+            z.AddfreezeLevel(MagicSnowChill);
             if (GameAPP.particlePrefab[24] != null && Board.Instance != null)
             {
                 GameObject fx = Object.Instantiate(GameAPP.particlePrefab[24], transform.position, Quaternion.identity, Board.Instance.transform);

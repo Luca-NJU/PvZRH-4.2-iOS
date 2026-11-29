@@ -124,7 +124,8 @@ public partial class InitZombieList : MonoBehaviour
 	// Read at spawn time so a mid-level toggle does not rewrite the original wave table.
 	internal static IEnumerable<int> GetExtendedWaveCandidates(int wave, int maxWave)
 	{
-		if (!EvolutionModeDirector.ExtendedWavesEnabled || wave < 3 || wave > maxWave)
+		if (!EvolutionModeDirector.ExtendedWavesEnabled || wave < 3 || wave > maxWave
+			|| (GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == (int)ChallengeLevel.MaLiang))
 			yield break;
 
 		yield return EarlyEvolutionZombies[(wave - 3) % EarlyEvolutionZombies.Length];
@@ -166,7 +167,7 @@ public partial class InitZombieList : MonoBehaviour
 		{ 20, 750 },
 		{ 6, 750 },
 		{ 16, 750 },
-		{ 105, 750 },
+		{ 105, 4000 },
 		{ 23, 750 },
 		{ 14, 500 },
 		{ 18, 500 },
@@ -175,7 +176,8 @@ public partial class InitZombieList : MonoBehaviour
 		{ 106, 500 },
 		{ 22, 500 },
 		{ 104, 300 },
-		{ 110, 300 },
+		{ 110, 3000 },
+		{ 215, 2000 },
 		{ 15, 300 },
 		{ 109, 300 },
 		{ 10, 300 },
@@ -336,6 +338,13 @@ public partial class InitZombieList : MonoBehaviour
 		if (activeBoard != null) activeBoard.theMaxWave = theMaxWave;
 
 		int slotCount = Lawnf.TravelDebuff(1006) ? 100 : midMap ? 75 : 50;
+		if (isMaLiang)
+		{
+			// PC rejects the next spawn when the current list count *exceeds* this limit.
+			if (activeBoard != null && activeBoard.boardTag.isBigMap) slotCount = 100;
+			if (Lawnf.TravelDebuff(1007)) slotCount /= 2;
+			slotCount++;
+		}
 		InitList(slotCount);
 		bool usesSurvivalPool = isSurvival && theLevelNumber >= 1
 			&& theLevelNumber <= (int)SurvivalLevel.OriginalEndless && !isRogueTravel;
@@ -407,7 +416,7 @@ public partial class InitZombieList : MonoBehaviour
 			overBudgetZombie = 0;
 		}
 
-		bool ordinaryFlagWave = !isMaLiang && (activeBoard == null || activeBoard.sceneType != SceneType.NightSnow);
+		bool ordinaryFlagWave = (activeBoard != null ? activeBoard.sceneType : levelData?.SceneType) != SceneType.NightSnow;
 		for (int wave = 1; wave <= theMaxWave; wave++)
 		{
 			long rawPoints = (isSurvival ? wave + (survivalRound - 1L) * 10 : wave) * multiplier;
@@ -437,7 +446,7 @@ public partial class InitZombieList : MonoBehaviour
 				finalRoster = allowZombieTypeSpawn.GetRegisteredIds();
 				finalRoster.RemoveAll(id => !allowZombieTypeSpawn[id] || !IsZombiePrefabReady(id)
 					|| TypeMgr.IsLeaderZombie((ZombieType)id) || !IsInSpawnWindow(spawnConfig, id, wave));
-				lastSlot -= finalRoster.Count;
+				if (!isMaLiang) lastSlot -= finalRoster.Count;
 			}
 			int replacement = IsInSpawnWindow(spawnConfig, overBudgetZombie, wave) ? overBudgetZombie : -1;
 			while (zombiePoint > 0 && lastSlot >= 0 && zombieList[lastSlot, wave] == -1)
@@ -591,8 +600,9 @@ public partial class InitZombieList : MonoBehaviour
 				continue;
 
 			var data = ZombieDataManager.GetZombieData((ZombieType)id);
-			int weight = data != null && data.summonWeight > 0 ? data.summonWeight
+			int weight = data != null ? data.summonWeight
 				: zombieWeights.TryGetValue(id, out int legacyWeight) ? legacyWeight : 1000;
+			if (weight <= 0) continue;
 			weighted.Add((id, weight));
 			totalWeight += weight;
 		}
@@ -616,8 +626,8 @@ public partial class InitZombieList : MonoBehaviour
 			{
 				2 or 100 => 2,
 				3 or 8 or 17 or 101 => 3,
-				4 or 5 or 9 or 19 or 23 or 103 or 105 => 4,
-				16 or 22 or 106 or 107 or 108 or 110 or 111 or 200 or 201 or 202 or 203 => 5,
+				4 or 5 or 9 or 19 or 23 or 103 or 105 or 110 => 4,
+				16 or 22 or 106 or 107 or 108 or 111 or 200 or 201 or 202 or 203 or 215 => 5,
 				6 or 14 or 15 or 18 or 20 or 21 => 6,
 				10 or 104 or 109 => 7,
 				_ => 1

@@ -2,12 +2,12 @@ using UnityEngine;
 
 public class Thrower : Shooter
 {
-    public float flightTime = 1.1f;
+    public float flightTime = 1.5f;
 
     protected override void Awake()
     {
         base.Awake();
-        if (flightTime <= 0f) flightTime = 1.1f;
+        if (flightTime <= 0f) flightTime = 1.5f;
     }
 
     protected virtual bool CheckRange(Zombie zombie)
@@ -15,22 +15,7 @@ public class Thrower : Shooter
         return zombie != null && zombie.theStatus != 1 && !zombie.isMindControlled && zombie.theZombieRow == thePlantRow;
     }
 
-    protected virtual bool DetactiveEnermy()
-    {
-        if (board == null || board.zombieArray == null) return false;
-        Zombie candidate = ThrowerSearchZombie();
-        if (candidate != null && candidate.theStatus != 1 && !candidate.isMindControlled)
-        {
-            float dist = Mathf.Abs(candidate.transform.position.x - transform.position.x);
-            return dist <= 14.5f;
-        }
-        foreach (var go in board.zombieArray)
-        {
-            if (go != null && go.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && z.theStatus != 1 && !z.isMindControlled)
-                return true;
-        }
-        return false;
-    }
+    protected virtual bool DetactiveEnermy() => ThrowerSearchZombie() != null;
 
     protected Plant FindUmbrella(Vector2 startPosition)
     {
@@ -46,8 +31,10 @@ public class Thrower : Shooter
         return null;
     }
 
-    protected virtual int GetBulletType() => 0;
+    protected override int GetBulletType() => 0;
     protected virtual int GetBulletType2() => GetBulletType();
+
+    protected override GameObject SearchZombie() => ThrowerSearchZombie()?.gameObject;
 
     protected virtual Zombie ThrowerSearchZombie()
     {
@@ -57,7 +44,7 @@ public class Thrower : Shooter
         for (int i = 0; i < board.zombieArray.Count; i++)
         {
             var go = board.zombieArray[i];
-            if (go == null || !go.TryGetComponent<Zombie>(out var z) || z.theStatus == 1 || z.isMindControlled) continue;
+            if (go == null || !go.TryGetComponent<Zombie>(out var z) || !ThrowSearchZombie(z) || !CheckRange(z)) continue;
             if (z.theZombieRow == thePlantRow && z.transform.position.x >= transform.position.x - 0.5f && z.transform.position.x < bestX)
             {
                 bestX = z.transform.position.x;
@@ -69,45 +56,46 @@ public class Thrower : Shooter
 
     public static bool ThrowSearchZombie(Zombie zombie)
     {
-        return zombie != null && zombie.theStatus != 1 && !zombie.isMindControlled;
+        return zombie != null && !zombie.isMindControlled && !zombie.beforeDying && !zombie.IsAwaitingVisibleEntrance
+            && zombie.TryGetComponent<Collider2D>(out var collider) && collider.enabled && Lawnf.ThrowLandStatus(zombie);
     }
 
-    protected virtual Bullet Shoot1()
+    protected override Bullet Shoot1()
     {
-        Bullet bullet = ShootZombie(ThrowerSearchZombie());
-        if (bullet == null) return null;
-        UniqueEffect(bullet);
-        return bullet;
+        var shot = LaunchLob(ThrowerSearchZombie(), GetBulletType(), attackDamage, thePlantRow);
+        if (shot != null) UniqueEffect(shot);
+        return shot;
     }
 
-    protected virtual Bullet Shoot2()
+    protected override Bullet Shoot2()
     {
-        if (board == null) return null;
-        Zombie target = ThrowerSearchZombie();
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, null, new Vector3(0.2f, 0.45f, 0f));
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        var go = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, target != null ? target.gameObject : null, GetBulletType2(), dmg, 1.5f, Mathf.Max(0.4f, flightTime));
-        if (go == null || !go.TryGetComponent<Bullet>(out var b)) return null;
-        UniqueEffect2(b);
-        return b;
+        var shot = LaunchLob(ThrowerSearchZombie(), GetBulletType2(), attackDamage, thePlantRow);
+        if (shot != null) UniqueEffect2(shot);
+        return shot;
     }
 
-    protected virtual Bullet ShootZombie(Zombie zombie)
+    protected virtual Bullet ShootZombie(Zombie target) =>
+        target == null ? null : LaunchLob(target, GetBulletType(), attackDamage, target.theZombieRow);
+
+    protected Bullet LaunchLob(Zombie target, int projectile, int damage, int row)
     {
         if (board == null) return null;
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, null, new Vector3(0.3f, 0.4f, 0f));
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        GameObject targetGo = zombie != null ? zombie.gameObject : null;
-        var go = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, targetGo, GetBulletType(), dmg, 1.5f, Mathf.Max(0.4f, flightTime));
-        return go != null ? go.GetComponent<Bullet>() : null;
+        var muzzle = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(.35f, .75f));
+        var go = Port41BulletHelper.SpawnLobbedBullet(muzzle.x, muzzle.y, row, target != null ? target.gameObject : null,
+            projectile, damage, 1.6f, flightTime);
+        if (go == null || !go.TryGetComponent<Bullet>(out var shot)) return null;
+        shot.Damage = damage;
+        shot.parentPlant = gameObject;
+        shot.fromType = (MixData.PlantType)thePlantType;
+        return shot;
     }
 
     protected void MelonShoot()
     {
         if (board == null) return;
         Zombie target = ThrowerSearchZombie();
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, null, new Vector3(0.2f, 0.45f, 0f));
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
+        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.2f, 0.45f, 0f));
+        int dmg = attackDamage;
         var go = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, thePlantRow, target != null ? target.gameObject : null, GetBulletType(), dmg, 1.8f, Mathf.Max(0.4f, flightTime));
         if (go != null && go.TryGetComponent<Bullet>(out var bullet))
         {
@@ -119,7 +107,7 @@ public class Thrower : Shooter
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1.0f);
     }
 
-    protected virtual void PlantShootUpdate()
+    protected override void PlantShootUpdate()
     {
         if (GameAPP.theGameStatus != 0) return;
         thePlantAttackCountDown -= Time.deltaTime * Mathf.Max(0.1f, thePlantSpeed);
@@ -137,7 +125,7 @@ public class Thrower : Shooter
     protected virtual void UniqueEffect(Bullet bullet) { }
     protected virtual void UniqueEffect2(Bullet bullet) { }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         var b = Shoot1();
         return b != null ? b.gameObject : null;

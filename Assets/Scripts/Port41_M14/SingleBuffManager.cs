@@ -124,7 +124,7 @@ public class SingleBuffManager : MonoBehaviour
                 break;
             case BuffType.BigStar:
                 msg = "大荒星陨！";
-                var bsPrefab = Resources.Load<GameObject>("Items/BigStar");
+                var bsPrefab = Resources.Load<GameObject>("items/BigStar");
                 if (bsPrefab != null)
                 {
                     UnityEngine.Object.Instantiate(bsPrefab, transform.position, Quaternion.identity, transform);

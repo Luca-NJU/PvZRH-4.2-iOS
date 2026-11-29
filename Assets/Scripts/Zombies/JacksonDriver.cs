@@ -55,8 +55,8 @@ public class JacksonDriver : SuperDriverZombie
 		theHealth -= theDamage;
 		if (theHealth >= (float)theMaxHealth / 3f && theHealth < (float)theMaxHealth * 2f / 3f)
 		{
-			base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/damage1");
-			base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/Zombie_zamboni_2_damage1");
+			base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/damage1");
+			base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/Zombie_zamboni_2_damage1");
 		}
 		if (theHealth < (float)theMaxHealth / 3f)
 		{
@@ -67,8 +67,8 @@ public class JacksonDriver : SuperDriverZombie
 				Object.Instantiate(GameAPP.particlePrefab[11], new Vector3(shadow.transform.position.x - 5f, shadow.transform.position.y + 1f, 0f), Quaternion.identity).transform.SetParent(GameAPP.board.transform);
 			}
 			anim.SetTrigger("shake");
-			base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/damage2");
-			base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/Zombie_zamboni_2_damage2");
+			base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/damage2");
+			base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/Zombie_zamboni_2_damage2");
 			base.transform.GetChild(1).GetChild(1).GetComponent<SpriteRenderer>()
 				.sprite = GameAPP.spritePrefab[37];
 			base.transform.GetChild(1).GetChild(2).GetComponent<SpriteRenderer>()
@@ -97,8 +97,8 @@ public class JacksonDriver : SuperDriverZombie
 		}
 		anim.SetTrigger("shake");
 		anim.SetTrigger("GoDie");
-		base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/damage2");
-		base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("Zombies/InTravel/JacksonDriver/Zombie_zamboni_2_damage2");
+		base.transform.GetChild(0).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/damage2");
+		base.transform.GetChild(1).GetComponent<SpriteRenderer>().sprite = Resources.Load<Sprite>("zombies/intravel/jacksondriver/Zombie_zamboni_2_damage2");
 		base.transform.GetChild(1).GetChild(1).GetComponent<SpriteRenderer>()
 			.sprite = GameAPP.spritePrefab[37];
 		base.transform.GetChild(1).GetChild(2).GetComponent<SpriteRenderer>()

@@ -136,7 +136,7 @@ internal static class Port41M10Resources
         AddMusic(MusicType.Snow_boss, "audio/music/Snow_boss");
         AddMusic(MusicType.Snow_drum, "audio/music/Snow_drum");
         AddMusic(MusicType.UltimateBattle, "audio/music/UltimateBattle");
-        LegacyMusicAliases.RegisterPath((int)MusicType.Loon, "Music/loon");
+        LegacyMusicAliases.RegisterPath((int)MusicType.Loon, "music/loon");
     }
 
     internal static GameObject GetParticle(ParticleType id) =>
@@ -305,32 +305,32 @@ internal static class Port41M10Resources
         GameAPP.particlePrefab.RegisterPath(226, "particle/prefabs/PotaoExplode");
         GameAPP.particlePrefab.RegisterPath(227, "particle/prefabs/WhiteBombCloud");
 
-        GameAPP.gridItemPrefab.RegisterPath(0, "GridItem/crater/CraterDay");
-        GameAPP.gridItemPrefab.RegisterPath(1, "GridItem/crater/CraterNight");
-        GameAPP.gridItemPrefab.RegisterPath(2, "GridItem/crater/CraterNight");
-        GameAPP.gridItemPrefab.RegisterPath(3, "GridItem/Ladder");
-        GameAPP.gridItemPrefab.RegisterPath(4, "GridItem/scarypot/ScaryPot");
-        GameAPP.gridItemPrefab.RegisterPath(5, "GridItem/scarypot/ScaryPot_plant");
-        GameAPP.gridItemPrefab.RegisterPath(6, "GridItem/scarypot/ScaryPot_zombie");
-        GameAPP.gridItemPrefab.RegisterPath(7, "GridItem/grave/Graves_0");
-        GameAPP.gridItemPrefab.RegisterPath(8, "GridItem/freezedplant/IceBlock");
-        GameAPP.gridItemPrefab.RegisterPath(9, "GridItem/scarypot/ScaryPot_hypnoZombie");
-        GameAPP.gridItemPrefab.RegisterPath(10, "GridItem/scarypot/ScaryPot_obsidian");
-        GameAPP.gridItemPrefab.RegisterPath(11, "GridItem/scarypot/ScaryPot_gold");
-        GameAPP.gridItemPrefab.RegisterPath(12, "GridItem/scarypot/ScaryPot_red");
-        GameAPP.gridItemPrefab.RegisterPath(13, "GridItem/grave/Graves_1");
-        GameAPP.gridItemPrefab.RegisterPath(14, "GridItem/grave/Graves_2");
-        GameAPP.gridItemPrefab.RegisterPath(15, "GridItem/grave/Graves_3");
-        GameAPP.gridItemPrefab.RegisterPath(16, "GridItem/grave/Graves_4");
-        GameAPP.gridItemPrefab.RegisterPath(17, "GridItem/grave/Graves_5");
-        GameAPP.gridItemPrefab.RegisterPath(18, "GridItem/grave/Graves_6");
-        GameAPP.gridItemPrefab.RegisterPath(19, "GridItem/grave/Graves_7");
-        GameAPP.gridItemPrefab.RegisterPath(20, "GridItem/grave/Graves_8");
-        GameAPP.gridItemPrefab.RegisterPath(21, "GridItem/grave/Graves_9");
-        GameAPP.gridItemPrefab.RegisterPath(22, "GridItem/grave/Graves_10");
-        GameAPP.gridItemPrefab.RegisterPath(23, "GridItem/grave/Graves_11");
-        GameAPP.gridItemPrefab.RegisterPath(24, "GridItem/Brain");
-        GameAPP.gridItemPrefab.RegisterPath(25, "GridItem/crater/Lava");
-        GameAPP.gridItemPrefab.RegisterPath(26, "GridItem/crater/treasure");
+        GameAPP.gridItemPrefab.RegisterPath(0, "griditem/crater/CraterDay");
+        GameAPP.gridItemPrefab.RegisterPath(1, "griditem/crater/CraterNight");
+        GameAPP.gridItemPrefab.RegisterPath(2, "griditem/crater/CraterNight");
+        GameAPP.gridItemPrefab.RegisterPath(3, "griditem/Ladder");
+        GameAPP.gridItemPrefab.RegisterPath(4, "griditem/scarypot/ScaryPot");
+        GameAPP.gridItemPrefab.RegisterPath(5, "griditem/scarypot/ScaryPot_plant");
+        GameAPP.gridItemPrefab.RegisterPath(6, "griditem/scarypot/ScaryPot_zombie");
+        GameAPP.gridItemPrefab.RegisterPath(7, "griditem/grave/Graves_0");
+        GameAPP.gridItemPrefab.RegisterPath(8, "griditem/freezedplant/IceBlock");
+        GameAPP.gridItemPrefab.RegisterPath(9, "griditem/scarypot/ScaryPot_hypnoZombie");
+        GameAPP.gridItemPrefab.RegisterPath(10, "griditem/scarypot/ScaryPot_obsidian");
+        GameAPP.gridItemPrefab.RegisterPath(11, "griditem/scarypot/ScaryPot_gold");
+        GameAPP.gridItemPrefab.RegisterPath(12, "griditem/scarypot/ScaryPot_red");
+        GameAPP.gridItemPrefab.RegisterPath(13, "griditem/grave/Graves_1");
+        GameAPP.gridItemPrefab.RegisterPath(14, "griditem/grave/Graves_2");
+        GameAPP.gridItemPrefab.RegisterPath(15, "griditem/grave/Graves_3");
+        GameAPP.gridItemPrefab.RegisterPath(16, "griditem/grave/Graves_4");
+        GameAPP.gridItemPrefab.RegisterPath(17, "griditem/grave/Graves_5");
+        GameAPP.gridItemPrefab.RegisterPath(18, "griditem/grave/Graves_6");
+        GameAPP.gridItemPrefab.RegisterPath(19, "griditem/grave/Graves_7");
+        GameAPP.gridItemPrefab.RegisterPath(20, "griditem/grave/Graves_8");
+        GameAPP.gridItemPrefab.RegisterPath(21, "griditem/grave/Graves_9");
+        GameAPP.gridItemPrefab.RegisterPath(22, "griditem/grave/Graves_10");
+        GameAPP.gridItemPrefab.RegisterPath(23, "griditem/grave/Graves_11");
+        GameAPP.gridItemPrefab.RegisterPath(24, "griditem/Brain");
+        GameAPP.gridItemPrefab.RegisterPath(25, "griditem/crater/Lava");
+        GameAPP.gridItemPrefab.RegisterPath(26, "griditem/crater/treasure");
     }
 }

@@ -12,13 +12,7 @@ public class HypnoGarlic : Plant
         attributeCountdown = LaneChangeInterval;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (attributeCountdown <= 0f) AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0) return;
         foreach (var contact in Physics2D.OverlapCircleAll(transform.position, 1f, controlledZombieLayer))

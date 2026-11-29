@@ -3,98 +3,33 @@ using UnityEngine;
 
 public class DeathMine : PotatoMine
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
     protected override void Start()
     {
         base.Start();
         this.SetAttributeCountdown(30f);
-        if (anim != null) anim.Play("idle");
+        anim?.Play("in");
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (!isAready || board == null) return;
+        board.boardAction.SetDoom(thePlantColumn, thePlantRow, false, damage: attackDamage, fromType: thePlantType);
+        board.boardAction.CreateFireLine(thePlantRow, damage: attackDamage, fromType: thePlantType);
+        var plants = Lawnf.Get3x3Plants(thePlantColumn, thePlantRow);
+        plants.RemoveAll(p => p == null || p.isFly || p.isPot || p.isLily || TypeMgr.DoubleBoxPlants(p.thePlantType)
+            || p.thePlantType is 254 or 956 or 983);
+        DeathChomper.KillPlants(plants);
+        SetVo(this, (transform.Find("Shoot") ?? shadow.transform).position);
     }
 
-    protected override void Update()
+    protected override void Explode()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void DieEvent()
-    {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        if (board != null) new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: 900);
-    }
-    public virtual void Killing()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected virtual void Explode()
-    {
-        if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(141, transform.position, thePlantRow);
-        new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: dmg);
-        GameAPP.PlaySound(47, 0.5f, 1f);
-        ScreenShake.TriggerShake(0.08f);
-    }
-
-    protected virtual void SetVo()
-    {
-        SetVo(this, transform.position);
+        if (exploded || board == null) return;
+        exploded = true;
+        Die();
+        ParticleManager.Instance?.SetParticle(141, shadow.transform.position);
+        GameAPP.PlaySound(47);
+        ScreenShake.TriggerShake(0.15f);
     }
 
     internal static void SetVo(Plant plant, Vector2 center)

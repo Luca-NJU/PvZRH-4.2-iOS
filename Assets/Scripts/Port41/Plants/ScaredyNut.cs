@@ -5,8 +5,6 @@ public class ScaredyNut : Plant
     private float timer;
     private float timer2;
 
-    public Transform shoot;
-    public Transform shoot2;
     public GameObject head;
     private float _scaredTime;
     private float _braveCooldown;

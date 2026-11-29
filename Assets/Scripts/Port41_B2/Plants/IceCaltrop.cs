@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class IceCaltrop : Caltrop
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void HitContactTarget(Zombie target)
     {

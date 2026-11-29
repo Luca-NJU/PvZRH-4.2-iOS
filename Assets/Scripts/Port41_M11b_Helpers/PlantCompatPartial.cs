@@ -10,7 +10,7 @@ public partial class Plant : MonoBehaviour
     internal int firstFusionParent = -1;
     internal int secondFusionParent = -1;
     public bool isCaltrop => TypeMgr.IsCaltrop(thePlantType);
-    public void TakeDamage(int damage, int damageType) => TakeDamage(damage);
+    public virtual void TakeDamage(int damage, int damageType) => TakeDamage(damage);
     protected Zombie currentCrashAttacker;
     public void Crashed(Zombie attacker)
     {
@@ -47,7 +47,8 @@ public partial class Plant : MonoBehaviour
 
     public void AddSpeed(float value)
     {
-        thePlantSpeed = Mathf.Clamp(thePlantSpeed + value, 0.1f, 8f);
+        float drawing = this.GetExtraState().maLiangSpeedMultiplier;
+        thePlantSpeed = Mathf.Clamp(thePlantSpeed / drawing + value, .1f, 8f) * drawing;
         if (anim != null) anim.speed = thePlantSpeed;
     }
 
@@ -58,7 +59,7 @@ public partial class Plant : MonoBehaviour
         _speedAdders[index] = next;
         float mult = 1f;
         foreach (var kv in _speedAdders) mult += kv.Value;
-        thePlantSpeed = Mathf.Clamp(mult, 0.1f, 8f);
+        thePlantSpeed = Mathf.Clamp(mult, .1f, 8f) * this.GetExtraState().maLiangSpeedMultiplier;
         if (anim != null) anim.speed = thePlantSpeed;
     }
 
@@ -105,7 +106,12 @@ public partial class Plant : MonoBehaviour
             ModifyDamage(PlantDamageAdder.Connect, 0.25f, false);
     }
 
-    protected void CreateCannonTarget(Mouse mouse) { if (mouse != null && board != null) board.UpdateBox(thePlantColumn, thePlantRow); }
+    protected void CreateCannonTarget(Mouse mouse)
+    {
+        if (mouse != null && board != null) mouse.BeginPlantTarget(this);
+    }
+
+    public virtual void SetTargetByMouse(Mouse mouse) { }
 
     protected virtual void DecreaseHealth(int value)
     {
@@ -132,6 +138,9 @@ public partial class Plant : MonoBehaviour
 
     public virtual void GetShield(float value) => EvoCompatExtensions.GetShield(this, value);
 
+    public virtual void InfluenceByIceShroom() { }
+    public virtual void InfluenceByJalapeno() { }
+
     public void InitText()
     {
         UpdateText();
@@ -140,6 +149,7 @@ public partial class Plant : MonoBehaviour
             var tmp = GetComponentInChildren<TextMeshPro>(true);
             if (tmp != null) tmp.text = $"{thePlantHealth}/{thePlantMaxHealth}";
         }
+        OnAfterInitText();
     }
 
     protected virtual bool Instead(int theDamage)
@@ -190,7 +200,7 @@ public partial class Plant : MonoBehaviour
         _speedAdders[index] = value;
         float mult = 1f;
         foreach (var kv in _speedAdders) mult += kv.Value;
-        thePlantSpeed = Mathf.Clamp(mult, 0.1f, 8f);
+        thePlantSpeed = Mathf.Clamp(mult, .1f, 8f) * this.GetExtraState().maLiangSpeedMultiplier;
         if (anim != null) anim.speed = thePlantSpeed;
     }
 
@@ -214,6 +224,7 @@ public partial class Plant : MonoBehaviour
 
     public void MoveBox(int theColumn, int theRow)
     {
+        int originalColumn = thePlantColumn, originalRow = thePlantRow;
         thePlantColumn = Mathf.Clamp(theColumn, 0, 9);
         thePlantRow = Mathf.Clamp(theRow, 0, 5);
         if (Mouse.Instance != null)
@@ -222,6 +233,8 @@ public partial class Plant : MonoBehaviour
             float y = Mouse.Instance.GetLandY(x, thePlantRow);
             MovePosition(new Vector2(x, y));
         }
+        if (originalColumn != thePlantColumn || originalRow != thePlantRow)
+            OnMove(originalColumn, originalRow, thePlantColumn, thePlantRow);
     }
 
     private void MovePosition(Vector2 position)
@@ -254,7 +267,23 @@ public partial class Plant : MonoBehaviour
     private void SetAttributeCountdownValue(float value) => attributeCountdown = Mathf.Max(0f, value);
     public void SetWheat() => isFromWheat = true;
     protected virtual bool Shootable() => GameAPP.theGameStatus == 0 && thePlantHealth > 0;
-    public virtual bool SuperSkill() { FlashOnce(); return true; }
+    public virtual bool SuperSkill()
+    {
+        if (flashCountDown > 0f || board == null || shadow == null) return false;
+        CreateParticle.SetParticle(69, shadow.transform.position + Vector3.up * .75f, thePlantRow);
+        Recover(thePlantMaxHealth);
+        GameAPP.PlaySound(66);
+        if (anim != null)
+        {
+            foreach (var parameter in anim.parameters)
+                if (parameter.name == "super" && parameter.type == AnimatorControllerParameterType.Trigger)
+                {
+                    anim.SetTrigger(parameter.nameHash);
+                    break;
+                }
+        }
+        return true;
+    }
 
     public void TryBeActive(bool force = false)
     {
@@ -316,8 +345,26 @@ public partial class Plant : MonoBehaviour
 
     public virtual bool UseItem(BucketType type, Bucket bucket)
     {
+        if (board == null) return false;
+        if (!board.boardTag.isShooting)
+        {
+            if (Bucket.Recipes.TryGetValue((thePlantType, type), out int result))
+            {
+                var pos = shadow != null ? shadow.transform.position : transform.position;
+                Die((int)DieReason.ByMix);
+                if (board.createPlant.SetPlant(thePlantColumn, thePlantRow, result, isFreeSet: true) == null)
+                    Lawnf.SetDroppedCard(pos + Vector3.up * .5f, (MixData.PlantType)result);
+            }
+            else
+            {
+                if (thePlantType is not (935 or 940 or 942 or 943 or 945 or 957 or 961 or 976 or 985 or 986 or 991 or
+                    1020 or 1028 or 1029 or (>= 1094 and <= 1099) or 1129 or 1152 or 1159 or 1160 or 1169 or
+                    1208 or 1210 or 1211 or 1215 or 1253 or 1306 or 1315 or 1316 or 1490 or 1491)) return false;
+                bool half = type == BucketType.Bucket && thePlantType is 1029 or 1097 or 935;
+                Recover(half ? thePlantMaxHealth / 2 : type == BucketType.Helmet && thePlantType == 1028 ? thePlantMaxHealth : 500);
+            }
+        }
         if (bucket != null) Destroy(bucket.gameObject);
-        Recover(200);
         return true;
     }
 }

@@ -90,7 +90,7 @@ public class SolarMower : Mower
     private static void SpawnSolarStar(Board lawn, int damage, MixData.PlantType source)
     {
         GameAPP.PlaySound(95);
-        var prefab = Resources.Load<GameObject>("Items/SolarStar");
+        var prefab = Resources.Load<GameObject>("items/SolarStar");
         if (prefab == null || !prefab.TryGetComponent<BigStar>(out var authoredStar))
             return;
 

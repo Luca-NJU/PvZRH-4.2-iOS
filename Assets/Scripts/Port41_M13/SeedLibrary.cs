@@ -182,7 +182,7 @@ public class SeedLibrary : MonoBehaviour
         if (id < 0 || (GameAPP.prePlantPrefab[id] == null && GameAPP.plantPrefab[id] == null)) return null;
         var hud = ResolveHud();
         if (libraryCardPrefab == null)
-            libraryCardPrefab = Resources.Load<GameObject>("UI/Cards/Prefab/LibraryCard");
+            libraryCardPrefab = Resources.Load<GameObject>("ui/cards/prefab/LibraryCard");
 
         if (libraryCardPrefab != null)
         {

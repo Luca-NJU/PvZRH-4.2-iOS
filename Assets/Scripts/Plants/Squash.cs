@@ -44,7 +44,7 @@ public class Squash : Plant
         targetZombie = null;
         foreach (Collider2D hit in hits)
         {
-            if (!hit.TryGetComponent(out Zombie zombie) || !CanTarget(zombie) || zombie.shadow == null ||
+            if (!hit.TryGetComponent(out Zombie zombie) || !CanTarget(zombie) || !CanJumpAt(zombie) || zombie.shadow == null ||
                 !IsThrowLandStatus(zombie))
                 continue;
             float distance = Mathf.Abs(zombie.shadow.transform.position.x - position.x);
@@ -93,6 +93,10 @@ public class Squash : Plant
         }
     }
 
+    protected virtual bool CanJumpAt(Zombie zombie) => true;
+    protected virtual bool PlaysImpactSound => true;
+    protected virtual float JumpOffset => 0f;
+
     private bool CanTarget(Zombie zombie)
     {
         return zombie.board == board && zombie.theZombieRow == thePlantRow &&
@@ -132,7 +136,7 @@ public class Squash : Plant
         if (AdvantureData.GetResult(26, 1))
             damage += (int)(damage * 0.1f * hitTargets.Count);
         foreach (Zombie zombie in hitTargets)
-            zombie.TakeSourcedDamage(DamageType.Squash, damage, (MixData.PlantType)thePlantType);
+            ActionOnZombie(zombie, damage);
 
         if (hitTargets.Count >= 5)
             AdvantureMission.TryAddCount(AdvantureLevel.Pool2);
@@ -152,9 +156,14 @@ public class Squash : Plant
         }
         else
         {
-            GameAPP.PlaySound(74, 0.5f, 1f);
+            if (PlaysImpactSound) GameAPP.PlaySound(74, 0.5f, 1f);
             ScreenShake.TriggerShake(0.05f);
         }
+    }
+
+    protected virtual void ActionOnZombie(Zombie zombie, int damage)
+    {
+        zombie.TakeSourcedDamage(DamageType.Squash, damage, (MixData.PlantType)thePlantType);
     }
 
     private IEnumerator MoveToZombie(Vector3 destination, float speed)
@@ -179,7 +188,7 @@ public class Squash : Plant
         transform.position += position - shadow.transform.position;
     }
 
-    private void AnimMove()
+    protected virtual void AnimMove()
     {
         if (shadow == null || board == null) return;
         Destroy(shadow.GetComponent<SpriteRenderer>());
@@ -202,7 +211,7 @@ public class Squash : Plant
         else
             foreach (SpriteRenderer sprite in GetComponentsInChildren<SpriteRenderer>())
                 sprite.sortingLayerName = layer;
-        StartCoroutine(MoveToZombie(new Vector3(destination.x, destination.y, shadow.transform.position.z), 8f));
+        StartCoroutine(MoveToZombie(new Vector3(destination.x + JumpOffset, destination.y, shadow.transform.position.z), 8f));
     }
 
     private void OnDrawGizmosSelected()

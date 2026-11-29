@@ -1,55 +1,22 @@
 using UnityEngine;
 
-public class CherryMine : Plant
+public class CherryMine : ContactMine
 {
-    public Transform shoot;
-    public Transform shoot2;
-    private bool _exploded;
-
-    private void OnTriggerStay2D(Collider2D collision)
+    protected override void ExplodeOnContact()
     {
-        if (_exploded || board == null) return;
-        if (!collision.CompareTag("Zombie")) return;
-        if (collision.TryGetComponent<PolevaulterZombie>(out var pv) && pv.polevaulterStatus != 2) return;
-        Zombie z = collision.GetComponent<Zombie>();
-        if (z != null && z.theZombieRow == thePlantRow && z.theStatus != 1 && !z.isMindControlled)
-        {
-            ExplodeOnContact();
-        }
-    }
+        Vector3 origin = shadow.transform.position;
+        AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow,
+            this.ScaleMaLiangDamage(1800), thePlantType);
+        ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, origin);
+        GameAPP.PlaySound(47);
+        ScreenShake.TriggerShake(.15f);
 
-    protected virtual void ExplodeOnContact()
-    {
-        if (_exploded) return;
-        _exploded = true;
-        Vector2 pos = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-        board.CreateExplode(pos + new Vector2(0f, 0.4f), thePlantRow);
-        Collider2D[] hits = Physics2D.OverlapCircleAll(pos, 1.5f);
-        foreach (Collider2D col in hits)
+        for (int column = Mathf.Max(0, thePlantColumn - 1); column <= Mathf.Min(board.columnNum - 1, thePlantColumn + 1); column++)
+        for (int row = Mathf.Max(0, thePlantRow - 1); row <= Mathf.Min(board.roadNum - 1, thePlantRow + 1); row++)
         {
-            if (col.CompareTag("Zombie") && col.TryGetComponent<Zombie>(out var z) && !z.isMindControlled)
-            {
-                z.TakeDamage(10, 1800);
-            }
+            var seed = board.createPlant.SetPlant(column, row, (int)MixData.PlantType.PotatoMine, isFreeSet: true);
+            if (seed != null && seed.TryGetComponent(out PotatoMine mine))
+                mine.SetAttributeCountdown(1f);
         }
-        // Seed fast PotatoMines in empty adjacent 3x3 tiles
-        for (int dc = -1; dc <= 1; dc++)
-        {
-            for (int dr = -1; dr <= 1; dr++)
-            {
-                if (dc == 0 && dr == 0) continue;
-                int c = thePlantColumn + dc;
-                int r = thePlantRow + dr;
-                if (c >= 0 && c < board.columnNum && r >= 0 && r < board.roadNum && board.createPlant != null)
-                {
-                    GameObject pm = board.createPlant.SetPlant(c, r, 4);
-                    if (pm != null && pm.TryGetComponent<PotatoMine>(out var comp))
-                    {
-                        comp.attributeCountdown = 5f;
-                    }
-                }
-            }
-        }
-        Die();
     }
 }

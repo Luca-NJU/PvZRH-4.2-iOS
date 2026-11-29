@@ -105,13 +105,7 @@ public class Gravebuster : Plant
         }
     }
 
-    public override void Die(int reason = 0)
-    {
-        DieEvent();
-        base.Die(reason);
-    }
-
-    protected virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (bust != null)
         {
@@ -121,7 +115,7 @@ public class Gravebuster : Plant
         RestoreGraveMask();
     }
 
-    public virtual void OnMove()
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         RestoreGraveMask();
     }

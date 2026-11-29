@@ -7,13 +7,13 @@ public class CabbageMelon : Cabbage
         return 70;
     }
 
-    protected virtual void OnCreate(int theColumn, int theRow)
+    public override void OnCreate(int theColumn, int theRow)
     {
         PotEffects.CabbagePotEffect(this);
         PotEffects.CornPotEffect(this);
     }
 
-    protected virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         if (board != null)
         {

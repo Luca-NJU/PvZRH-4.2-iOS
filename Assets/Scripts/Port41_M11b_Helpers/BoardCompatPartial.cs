@@ -28,7 +28,7 @@ public partial class Board : MonoBehaviour
     public BigStar CreateActiveMateorite()
     {
         Vector2 spawn = new Vector2(Random.Range(-5f, 6f), 6.5f);
-        GameObject prefab = Resources.Load<GameObject>("Items/BigStar") ?? Resources.Load<GameObject>("Bullets/Star");
+        GameObject prefab = Resources.Load<GameObject>("items/BigStar");
         GameObject go = prefab != null ? Object.Instantiate(prefab, spawn, Quaternion.identity, transform) : new GameObject("ActiveMeteorite");
         if (prefab == null) go.transform.SetParent(transform, false);
         if (!go.TryGetComponent<BigStar>(out var bs))
@@ -40,7 +40,7 @@ public partial class Board : MonoBehaviour
     public BigStar CreatePassiveMateorite()
     {
         Vector2 spawn = new Vector2(Random.Range(-5f, 6f), 7f);
-        GameObject prefab = Resources.Load<GameObject>("Items/BigStar") ?? Resources.Load<GameObject>("Bullets/Star");
+        GameObject prefab = Resources.Load<GameObject>("items/BigStar");
         GameObject go = prefab != null ? Object.Instantiate(prefab, spawn, Quaternion.identity, transform) : new GameObject("PassiveMeteorite");
         if (prefab == null) go.transform.SetParent(transform, false);
         if (go.TryGetComponent<BigStar>(out var existing)) return existing;
@@ -52,7 +52,7 @@ public partial class Board : MonoBehaviour
         int col = Random.Range(0, 9);
         int row = Random.Range(0, Mathf.Max(5, roadNum));
         Vector3 spawn = new Vector3(Lawnf.GetBoxXFromColumn(col), Lawnf.GetBoxYFromRow(row), 0f);
-        GameObject prefab = Resources.Load<GameObject>("Items/Lunar") ?? GameAPP.coinPrefab[0];
+        GameObject prefab = Resources.Load<GameObject>("items/Lunar") ?? GameAPP.coinPrefab[0];
         if (prefab != null)
         {
             var go = Object.Instantiate(prefab, spawn, Quaternion.identity, transform);
@@ -64,20 +64,21 @@ public partial class Board : MonoBehaviour
         }
     }
 
+    public float solarCountDown = 30f;
+    public float solarMaxTime = 30f;
+
     private void CreateSolar()
     {
-        int col = Random.Range(0, 9);
-        int row = Random.Range(0, Mathf.Max(5, roadNum));
-        Vector3 spawn = new Vector3(Lawnf.GetBoxXFromColumn(col), Lawnf.GetBoxYFromRow(row), 0f);
-        GameObject prefab = Resources.Load<GameObject>("Items/Solar") ?? GameAPP.coinPrefab[0];
-        if (prefab != null)
-        {
-            var go = Object.Instantiate(prefab, spawn, Quaternion.identity, transform);
-            go.transform.position = spawn;
-        }
-        theSun = Mathf.Min(99999, theSun + 50);
+        var cabbages = Lawnf.GetPlants((MixData.PlantType)934, this);
+        if (cabbages.Count == 0) return;
+        foreach (Plant cabbage in cabbages)
+            cabbage.GetComponent<Animator>()?.SetTrigger("super");
+        var prefab = Resources.Load<GameObject>("items/Solar");
+        if (prefab == null) return;
+        var go = Instantiate(prefab, new Vector3(-25f, 35f, 0f), Quaternion.identity, transform);
+        if (go.TryGetComponent<Solar>(out var sun)) sun.SetDamage();
+        GameAPP.PlaySound(95);
     }
-
     private void CreateRandomPresent()
     {
         if (createPlant == null) return;
@@ -237,6 +238,13 @@ public partial class Board : MonoBehaviour
     private void MeteoriteUpdate()
     {
         if (GameAPP.theGameStatus != 0) return;
+        if (solarCountDown > 0f && (solarCountDown -= Time.deltaTime) <= 0f)
+        {
+            solarCountDown = solarMaxTime;
+            if (Solar.Instance != null) Solar.Instance.SetDamage();
+            else CreateSolar();
+            if (Lunar.Instance != null) Lunar.Instance.Init();
+        }
         if (bigStarActiveCountDown > 0f)
             bigStarActiveCountDown = Mathf.Max(0f, bigStarActiveCountDown - Time.deltaTime);
         if (!Lawnf.TravelAdvanced(1003)) return;
@@ -252,16 +260,9 @@ public partial class Board : MonoBehaviour
 
     private void OnGetSun()
     {
-        CreateSolar();
         if (plantArray == null) return;
-        for (int i = 0; i < plantArray.Length; i++)
-        {
-            var go = plantArray[i];
-            if (go == null || !go.TryGetComponent<Plant>(out var p) || p.thePlantHealth <= 0) continue;
-            p.Recover(25);
-            if (p.thePlantType == 1042) p.FlashOnce();
-        }
-        if (theSun > 0) EventManager.TriggerEvent(GameEvent.BoardSunAdd);
+        foreach (var entry in plantArray)
+            if (entry != null && entry.TryGetComponent<UltimateSunNut>(out var nut)) nut.GetEnergy(1);
     }
 
     public void OnPlantCreate(Plant plant) { if (plant != null) EventManager.TriggerEvent(GameEvent.OnPlantPlace, plant); }

@@ -18,7 +18,7 @@ public class CactusPuff : Shooter
             && !zombie.IsAwaitingVisibleEntrance && (IsFlying(zombie) || BulletHitFilter.CanHitGroundZombie(zombie));
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         return FireCactus()?.gameObject;
     }

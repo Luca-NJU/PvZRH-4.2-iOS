@@ -47,9 +47,7 @@ namespace GameLevel.EventNodes
                 Complete(false);
                 return;
             }
-            if (maximum >= 0f)
-                p.GetExtraState().eventAttributeCountdownMaximum = Mathf.Max(remaining, maximum);
-            p.SetAttributeCountdown(remaining);
+            p.SetAttributeCountdown(remaining, maximum);
             Complete(true);
         }
         public override PortDefinition[] GetInputPorts()

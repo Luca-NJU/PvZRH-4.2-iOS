@@ -4,7 +4,7 @@ public class HypnoSplit : SplitPea
 {
     private const int ProjectileType = 153;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public override GameObject AnimShoot2() => Shoot2()?.gameObject;
 

@@ -46,7 +46,7 @@ public class FlagGameManager : MonoBehaviour
     private void SetFlags()
     {
         if (board == null || flags.Count != 0) return;
-        var asset = Resources.Load<GameObject>("Items/ContestedFlag");
+        var asset = Resources.Load<GameObject>("items/ContestedFlag");
         var prefab = asset != null ? asset.GetComponent<ContestedFlag>() : null;
         var fallbackSprite = prefab == null
             ? Resources.Load<Sprite>("zombies/zombie_football/flagfootball/Zombie_flag1")

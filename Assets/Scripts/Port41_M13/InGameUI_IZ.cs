@@ -144,7 +144,7 @@ public class InGameUI_IZ : BaseMenu
             StyleStoneLabel(zombieCardButton.gameObject);
         }
 
-        var catalog = Resources.Load<GameObject>("ui/ingamemenu/IZE/InGameUIIZE");
+        var catalog = Resources.Load<GameObject>("ui/ingamemenu/ize/InGameUIIZE");
         var template = Resources.Load<GameObject>("items/ZombieCard");
         if (catalog != null && template != null && seed != null)
         {

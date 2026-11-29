@@ -120,7 +120,7 @@ public static class EvolutionZombieIndex
 		portrait = ZombiePreview.FindPortrait(battlePrefab)?.sprite;
 		if (portrait != null) return portrait;
 
-		if (genericZombieIcon == null) genericZombieIcon = Resources.Load<Sprite>("Image/Brain");
+		if (genericZombieIcon == null) genericZombieIcon = Resources.Load<Sprite>("image/brain");
 		usesGenericIcon = genericZombieIcon != null;
 		return genericZombieIcon;
 	}

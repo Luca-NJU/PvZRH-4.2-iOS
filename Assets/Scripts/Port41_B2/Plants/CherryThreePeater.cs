@@ -2,10 +2,8 @@ using UnityEngine;
 
 public class CherryThreePeater : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || CreateBullet.Instance == null) return null;
         Vector3 position = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));

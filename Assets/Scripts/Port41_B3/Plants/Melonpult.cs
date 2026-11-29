@@ -1,10 +1,10 @@
 using UnityEngine;
 
-public class Melonpult : Cabbage
+public class Melonpult : Thrower
 {
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
-        GameObject shot = base.AnimShoot();
+        GameObject shot = base.FireShot();
         if (thePlantType != (int)MixData.PlantType.Melonpult || shot == null
             || !shot.TryGetComponent<Bullet_melon>(out var melon))
             return shot;

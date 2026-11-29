@@ -16,15 +16,7 @@ public class DeathChomper : Plant
         anim?.Play("rest");
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus == 0 && this.IsPlantActive()
-            && this.GetPlantStatus() == PlantStatus.Chomper_bite && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    private void AttributeEvent()
+    public override void AttributeEvent()
     {
         this.SetPlantStatus(PlantStatus.Default);
         anim?.SetTrigger("recover");
@@ -60,7 +52,7 @@ public class DeathChomper : Plant
 
         int nextColumn = thePlantColumn + 1;
         int columns = board.SceneLayout?.Columns ?? board.boxType.GetLength(0);
-        var action = new BoardAction(board);
+        var action = board.boardAction;
         if (nextColumn < columns)
         {
             var plants = Lawnf.Get1x1Plants(nextColumn, thePlantRow);
@@ -88,7 +80,7 @@ public class DeathChomper : Plant
         foreach (Plant plant in plants)
         {
             if (plant == null) continue;
-            Vector3 cardPosition = plant.transform.position + Vector3.up * 0.5f;
+            Vector3 cardPosition = (plant.shadow != null ? plant.shadow.transform.position : plant.transform.position) + Vector3.up * 0.5f;
             var type = (MixData.PlantType)plant.thePlantType;
             bool cursed = plant.GetEffects().ContainsKey(EffectType.Curse);
             plant.Die();

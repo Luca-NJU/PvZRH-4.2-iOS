@@ -5,7 +5,7 @@ public class SuperGatlingGloom : GloomShroom
 {
     private const int GreenPuffType = 257;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return null;

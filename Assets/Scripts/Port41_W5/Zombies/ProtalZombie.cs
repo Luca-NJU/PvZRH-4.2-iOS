@@ -54,7 +54,7 @@ public class ProtalZombie : DoorZombie
         if (isMindControlled || board == null || shadow == null)
             return null;
 
-        GameObject heart = Resources.Load<GameObject>("Items/PortalHeart");
+        GameObject heart = Resources.Load<GameObject>("items/PortalHeart");
         return heart != null ? Instantiate(heart, shadow.transform.position + Vector3.up, Quaternion.identity, board.transform) : null;
     }
 

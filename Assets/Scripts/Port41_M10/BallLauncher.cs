@@ -78,7 +78,7 @@ public class BallLauncher : MonoBehaviour
         if (!instance.TryGetComponent<Collider2D>(out _))
         {
             var hitbox = instance.AddComponent<CircleCollider2D>();
-            hitbox.sharedMaterial = Resources.Load<PhysicsMaterial2D>("Board/Game/BrickGame/paddle");
+            hitbox.sharedMaterial = Resources.Load<PhysicsMaterial2D>("board/game/brickgame/paddle");
         }
         if (!instance.TryGetComponent<Rigidbody2D>(out var body))
             body = instance.AddComponent<Rigidbody2D>();

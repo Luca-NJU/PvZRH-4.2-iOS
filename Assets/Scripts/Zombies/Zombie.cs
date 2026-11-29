@@ -28,6 +28,8 @@ public partial class Zombie : MonoBehaviour
 
 	public float theOriginSpeed = 1f;
 
+	public float maLiangSpeed = 1f;
+
 	public float freezeSpeed = 1f;
 
 	public float coldSpeed = 1f;
@@ -57,6 +59,11 @@ public partial class Zombie : MonoBehaviour
 	public int freezeLevel;
 
 	private int freezeMaxLevel = 100;
+    internal void ReduceFreezeResistance(int amount)
+    {
+        freezeMaxLevel = Mathf.Max(100, freezeMaxLevel - amount);
+    }
+
 
 	public float theHealth = 270f;
 
@@ -868,6 +875,7 @@ public partial class Zombie : MonoBehaviour
 
 	private void AttackPlant(Plant plant)
 	{
+		if (plant.OnEat(this)) return;
 		if (plant is ObsidianWallNut obsidian)
 		{
 			obsidian.RetaliateAgainstBite(this);
@@ -875,7 +883,12 @@ public partial class Zombie : MonoBehaviour
 
 		switch (plant.thePlantType)
 		{
-		case 8:
+		case (int)MixData.PlantType.HypnoChomper:
+            SetMindControl();
+            plant.Die();
+            CreatePlant.Instance?.SetPlant(plant.thePlantColumn, plant.thePlantRow, (int)MixData.PlantType.Chomper);
+            return;
+        case 8:
 		case 1023:
 		case 1024:
 		case 1026:
@@ -1033,7 +1046,7 @@ public partial class Zombie : MonoBehaviour
 			if (board.theCurrentSurvivalRound >= board.theSurvivalMaxRound)
 			{
 				board.droppedAwardOrOver = true;
-				GameObject gameObject = Resources.Load<GameObject>("Board/Award/TrophyPrefab");
+				GameObject gameObject = Resources.Load<GameObject>("board/award/TrophyPrefab");
 				GameObject gameObject2 = Object.Instantiate(gameObject, board.gameObject.transform);
 				gameObject2.name = gameObject.name;
 				gameObject2.transform.position = new Vector3(base.transform.position.x, base.transform.position.y + 1f, 0f);
@@ -1076,7 +1089,7 @@ public partial class Zombie : MonoBehaviour
 		else if (board.theWave >= board.theMaxWave && board.theCurrentNumOfZombieUncontroled <= 0)
 		{
 			board.droppedAwardOrOver = true;
-			GameObject gameObject3 = Resources.Load<GameObject>("Board/Award/TrophyPrefab");
+			GameObject gameObject3 = Resources.Load<GameObject>("board/award/TrophyPrefab");
 			GameObject gameObject4 = Object.Instantiate(gameObject3, board.gameObject.transform);
 			gameObject4.name = gameObject3.name;
 			gameObject4.transform.position = new Vector3(base.transform.position.x, base.transform.position.y + 1f, 0f);
@@ -1116,7 +1129,7 @@ public partial class Zombie : MonoBehaviour
 		}
 		if (shadow != null && theStatus != 1 && !inWater && ExistAnim())
 		{
-			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("Zombies/Charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
+			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("zombies/charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
 			Vector3 position = gameObject.transform.Find("Shadow").gameObject.transform.position;
 			Vector3 vector = shadow.transform.position - position;
 			gameObject.transform.position += vector;
@@ -1323,7 +1336,7 @@ public partial class Zombie : MonoBehaviour
 			}
 			if (!inWater && shadow != null)
 			{
-				GameObject original = Resources.Load<GameObject>("Image/ice/icetrap");
+				GameObject original = Resources.Load<GameObject>("image/ice/icetrap");
 				if (original != null)
 				{
 					iceTrap = Object.Instantiate(original, shadow.transform.position, Quaternion.identity);
@@ -1356,7 +1369,7 @@ public partial class Zombie : MonoBehaviour
 		{
 			return;
 		}
-		GameObject prefab = Resources.Load<GameObject>("Particle/Prefabs/IceTrap");
+		GameObject prefab = Resources.Load<GameObject>("particle/prefabs/IceTrap");
 		if (prefab == null)
 		{
 			return;
@@ -1385,7 +1398,7 @@ public partial class Zombie : MonoBehaviour
 	{
 		if (grap == null)
 		{
-			GameObject original = Resources.Load<GameObject>("Bullet/Other/Grap");
+			GameObject original = Resources.Load<GameObject>("bullet/other/Grap");
 			Vector2 vector = shadow.transform.position;
 			vector = new Vector2(vector.x, vector.y + 0.25f);
 			GameObject gameObject = Object.Instantiate(original, vector, Quaternion.identity);
@@ -1467,6 +1480,7 @@ public partial class Zombie : MonoBehaviour
 	{
 		float deltaTime = Time.deltaTime;
 		UpdatePoison(deltaTime);
+		UpdatePortal(deltaTime);
 		if (theSlowCountDown > 0f)
 		{
 			theSlowCountDown = Mathf.Max(0f, theSlowCountDown - deltaTime);
@@ -1500,7 +1514,7 @@ public partial class Zombie : MonoBehaviour
 			ClearKelp();
 		}
 		float butterSpeed = theButterCountDown > 0f ? 0f : 1f;
-		theSpeed = theOriginSpeed * EffectiveFreezeSpeed * coldSpeed * grapSpeed * butterSpeed;
+		theSpeed = theOriginSpeed * EffectiveFreezeSpeed * coldSpeed * grapSpeed * butterSpeed * maLiangSpeed;
 		if (isChangingRow) AdvanceRowChange(deltaTime);
 		UnitVisualEffectBridge.GetOrAdd(gameObject).SetPlaybackSpeed(theSpeed);
 	}

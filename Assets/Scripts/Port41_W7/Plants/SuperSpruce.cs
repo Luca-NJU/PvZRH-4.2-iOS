@@ -4,7 +4,7 @@ public class SuperSpruce : WaterSpruce
 {
     public SpriteRenderer leaf;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null) return null;
 

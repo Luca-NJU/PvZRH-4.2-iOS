@@ -101,23 +101,26 @@ public class ZombieDataManager
     }
     public static ZombieData GetZombieData(ZombieType zombieType)
     {
-        if (GameLevel.LevelManager.TryGetLevelData(out var ld) && ld?.ZombieDatas != null)
+        if (zombieDataDic == null || zombieDataDic.Count == 0)
+            LoadData();
+
+        zombieDataDic.TryGetValue(zombieType, out var baseData);
+        if (LevelManager.TryGetLevelData(out var level) && level?.ZombieDatas != null)
         {
-            foreach (var zd in ld.ZombieDatas)
+            foreach (var entry in level.ZombieDatas)
             {
-                if (zd != null && zd.theZombieType == zombieType)
+                if (entry == null || entry.theZombieType != zombieType) continue;
+                return new ZombieData(baseData)
                 {
-                    return new ZombieData
-                    {
-                        theZombieType = zd.theZombieType,
-                        theAttackDamage = zd.theAttackDamage,
-                        theMaxHealth = zd.theMaxHealth
-                    };
-                }
+                    theZombieType = zombieType,
+                    theAttackDamage = entry.theAttackDamage,
+                    theMaxHealth = entry.theMaxHealth
+                };
             }
         }
-        return zombieDataDic != null && zombieDataDic.TryGetValue(zombieType, out var cached) ? cached : default(ZombieData);
+        return baseData;
     }
+
     public static void LoadData()
     {
         zombieDataDic ??= new Dictionary<ZombieType, ZombieData>();
@@ -143,19 +146,6 @@ public class ZombieDataManager
                     armor = asset.Data.armor,
                     cd = asset.Data.cd
                 };
-            }
-        }
-        if (GameLevel.LevelManager.TryGetLevelData(out var ld) && ld?.ZombieDatas != null)
-        {
-            foreach (var zd in ld.ZombieDatas)
-            {
-                if (zd != null)
-                    zombieDataDic[zd.theZombieType] = new ZombieData
-                    {
-                        theZombieType = zd.theZombieType,
-                        theAttackDamage = zd.theAttackDamage,
-                        theMaxHealth = zd.theMaxHealth
-                    };
             }
         }
     }

@@ -23,41 +23,25 @@ public class WaterBamboo : Bamboo
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
-    protected override void Update()
+    protected override void CrashWithZombie(Zombie zombie, float multiplier)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected virtual void CrashWithZombie(Zombie zombie, float x)
-    {
-        int attr = this.GetAttributeCount();
-        if (attr <= 0 && zombie != null && zombie.HasBuff(2))
+        if (this.GetAttributeCount() > 0)
         {
-            this.SetAttributeCount(Mathf.Max(0, attr - 1));
-            zombie.SetFreeze(3.0f);
+            this.AddAttributeCount(-1);
+            UpdateText();
+            multiplier = 3f;
         }
-        if (zombie != null && zombie.theStatus != 1)
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120));
-        base.CrashWithZombie();
+        else if (zombie.HasBuff(EffectType.Freeze)) multiplier = 2f;
+        base.CrashWithZombie(zombie, multiplier);
     }
 
-    public override void CrashWithZombie()
+    public override void InfluenceByIceShroom()
     {
-        CrashWithZombie(FindNearestZombieInRange(3.0f), transform.position.x);
+        this.AddAttributeCount(14);
+        TryBeDisable(1f);
+        UpdateText();
     }
-
-    public virtual void Grab()
-    {
-        var tz = Lawnf.GetNearestZombie(transform.position, -1, 3f);
-        if (tz != null) tz.TakeDamage(0, 80);
-    }
-    public virtual void InfluenceByIceShroom()
-    {
-        Recover(100);
-        theFreezeCountDown = 0f;
-    }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");

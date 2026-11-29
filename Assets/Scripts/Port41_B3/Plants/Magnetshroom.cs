@@ -15,11 +15,12 @@ public class Magnetshroom : Plant
     protected float rangeRow = 1f;
 
     private float _digestTimer;
+    protected virtual bool UsesRegularAttraction => true;
 
     protected override void Update()
     {
         base.Update();
-        if (GameAPP.theGameStatus != 0)
+        if (!UsesRegularAttraction || GameAPP.theGameStatus != 0)
         {
             return;
         }
@@ -74,7 +75,7 @@ public class Magnetshroom : Plant
         }
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         var group = MagnetSystem.GetPlants(this);
         foreach (var p in group)
@@ -99,9 +100,6 @@ public class Magnetshroom : Plant
     protected virtual void SearchZombieWithIron()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         foreach (var col in Physics2D.OverlapCircleAll(transform.position, attrackRange))
         {
         if (col != null && col.TryGetComponent<Zombie>(out var z) && TryAttrackZombie(z)) break;
@@ -150,9 +148,6 @@ public class Magnetshroom : Plant
     protected virtual void ChangeLayer()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (targetItem != null && targetItem.TryGetComponent<SortingGroup>(out var sg))
         {
         sg.sortingLayerName = $"plant{thePlantRow}";
@@ -183,12 +178,9 @@ public class Magnetshroom : Plant
         if (obj != null) obj.transform.position = targetPosition;
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (targetItem != null) Destroy(targetItem);
     }
 }

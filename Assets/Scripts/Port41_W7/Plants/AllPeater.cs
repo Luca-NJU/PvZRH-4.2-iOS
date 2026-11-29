@@ -42,7 +42,7 @@ public class AllPeater : Shooter
         else AnimShoot();
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (!CanFire()) return null;
 

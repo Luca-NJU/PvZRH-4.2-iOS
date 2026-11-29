@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class CherryScaredy : ScaredyShroom
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void Awake()
     {
@@ -11,7 +9,7 @@ public class CherryScaredy : ScaredyShroom
         if (shoot == null) shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     public void AnimScaredy()
     {

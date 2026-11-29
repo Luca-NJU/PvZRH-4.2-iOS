@@ -72,7 +72,7 @@ public class MapEditor : MonoBehaviour
         foreach (var o in objs2) if (o != null) DestroyImmediate(o);
         objs.Clear();
         objs2.Clear();
-        var prefab = Resources.Load<GameObject>("CustomMap/BlockDark");
+        var prefab = Resources.Load<GameObject>("custommap/BlockDark");
         int cols = Mathf.Max(1, theTotalColumn);
         int rows = Mathf.Max(1, theTotalRow);
         for (int c = startColumn; c <= endColumn && c < cols; c++)

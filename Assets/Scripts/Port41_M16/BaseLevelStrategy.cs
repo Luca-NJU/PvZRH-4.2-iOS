@@ -104,7 +104,7 @@ public abstract class BaseLevelStrategy : ILevelStrategy
     }
     public virtual List<ZombieType> GetRandomZombieTypes()
     {
-        return GetZombieTypes();
+        return new List<ZombieType>();
     }
     public virtual SceneType GetSceneType()
     {

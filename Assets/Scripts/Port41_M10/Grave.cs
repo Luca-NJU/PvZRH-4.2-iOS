@@ -35,7 +35,7 @@ public class Grave : GridItem, IDamageable
             if (!TryGetComponent<Rigidbody2D>(out var body))
                 body = gameObject.AddComponent<Rigidbody2D>();
             body.bodyType = RigidbodyType2D.Kinematic;
-            var material = Resources.Load<PhysicsMaterial2D>("Board/Game/BrickGame/paddle");
+            var material = Resources.Load<PhysicsMaterial2D>("board/game/brickgame/paddle");
             body.sharedMaterial = material;
             collider.sharedMaterial = material;
         }

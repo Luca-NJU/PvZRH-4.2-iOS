@@ -60,19 +60,20 @@ public class Pumpiner : Plant
         }
     }
 
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
         if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0 || contains.Count == 0
             || Mouse.Instance?.theItemOnMouse != null)
-            return;
+            return false;
 
         if (UIResourcesLoader.Push<PumpinerChestMenu>(UIType.PumpinerChestMenu, out var menu) == null || menu == null)
-            return;
+            return false;
 
         menu.pumpiner = this;
         menu.InitPlants();
         Time.timeScale = 0f;
         onOpenChest?.Invoke(menu);
+        return true;
     }
 
     public bool SaveCard(CardUI card)

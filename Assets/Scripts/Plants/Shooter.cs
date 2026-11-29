@@ -1,6 +1,6 @@
 using UnityEngine;
 
-public class Shooter : Plant
+public class Shooter : Attacker
 {
     public int onShootTimes;
     protected float fastShootTimer;
@@ -8,7 +8,6 @@ public class Shooter : Plant
 
 	public float dreamTime = 0.1f;
 
-    private bool nextBaseShotAnnounced;
 
     private bool CanWork => board != null && GameAPP.theGameStatus == 0 && thePlantSpeed > 0f
         && this.IsPlantActive() && (anim == null || anim.speed != 0f);
@@ -37,18 +36,19 @@ public class Shooter : Plant
         thePlantAttackCountDown = thePlantAttackInterval + Random.Range(-0.1f, 0.1f);
         if (!Shootable()) return;
 
-        nextBaseShotAnnounced = true;
-        OnShoot();
         if (UnitVisualEffectBridge.GetOrAdd(gameObject).TryPlaySpineAttack())
             AnimShoot();
         else
             anim?.SetTrigger("shoot");
     }
 
-    public virtual GameObject AnimShoot()
+    public GameObject AnimShoot()
     {
-        return Shoot1()?.gameObject;
+        OnShoot();
+        return FireShot();
     }
+
+    protected virtual GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override void FixedUpdate()
     {
@@ -63,16 +63,7 @@ public class Shooter : Plant
                 fastShoot = false;
                 OnShoot();
             }
-            bool scheduledShot = nextBaseShotAnnounced;
-            nextBaseShotAnnounced = true;
-            try
-            {
-                AnimShoot();
-            }
-            finally
-            {
-                nextBaseShotAnnounced = scheduledShot;
-            }
+            AnimShoot();
         }
 
         dreamTime = Mathf.Max(0f, dreamTime - Time.fixedDeltaTime);
@@ -94,17 +85,30 @@ public class Shooter : Plant
         EventManager.TriggerEvent(GameEvent.OnPlantShoot, this);
     }
 
+    // Support plants can repeat the projectile without publishing another OnPlantShoot event.
+    public Bullet PublicShoot1()
+    {
+        var shot = FireShot();
+        return shot != null ? shot.GetComponent<Bullet>() : null;
+    }
+
+    protected virtual int GetBulletType() => 0;
+    protected virtual int GetBulletMoveWay() => 0;
+
     protected virtual Bullet Shoot1()
     {
-        if (!nextBaseShotAnnounced) OnShoot();
-        nextBaseShotAnnounced = false;
         if (board == null || CreateBullet.Instance == null) return null;
-        Transform tr = transform.Find("Shoot") ?? transform;
+        Transform tr = shoot != null ? shoot : transform;
         Vector3 pos = tr.position;
-        GameObject go = CreateBullet.Instance.SetBullet(pos.x + 0.1f, pos.y, thePlantRow, 0, 0);
+        GameObject go = CreateBullet.Instance.SetBullet(pos.x + 0.1f, pos.y, thePlantRow, GetBulletType(), GetBulletMoveWay());
         if (go == null) return null;
         Bullet b = go.GetComponent<Bullet>();
-        if (b != null) b.Damage = Mathf.Max(20, attackDamage);
+        if (b != null)
+        {
+            b.Damage = attackDamage;
+            b.fromType = (MixData.PlantType)thePlantType;
+            b.parentPlant = gameObject;
+        }
         GameAPP.PlaySound(Random.Range(3, 5));
         return b;
     }

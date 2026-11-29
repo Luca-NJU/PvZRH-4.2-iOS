@@ -139,31 +139,22 @@ public class Pot : Plant
         }
     }
 
-    public virtual void OnCreate(int theColumn, int theRow)
+    public override void OnCreate(int theColumn, int theRow)
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         UniqueEffect(theColumn, theRow);
     }
 
-    public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         ResetCabbagePotInterval();
         UniqueEffect(newColumn, newRow);
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         ResetCabbagePotInterval();
     }
 }

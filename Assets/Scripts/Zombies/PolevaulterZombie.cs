@@ -138,7 +138,7 @@ public class PolevaulterZombie : Zombie
 		}
 		if (polevaulterStatus != (int)PolStatus.jump && shadow != null && (theStatus == 0 || theStatus == (int)ZombieStatus.Pol_run))
 		{
-			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("Zombies/Charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
+			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("zombies/charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
 			Vector3 position = gameObject.transform.Find("Shadow").gameObject.transform.position;
 			Vector3 vector = shadow.transform.position - position;
 			gameObject.transform.position += vector;
@@ -181,7 +181,7 @@ public class PolevaulterZombie : Zombie
     protected override void ChangeArmSpirte(GameObject arm)
     {
         if (arm == null || !arm.TryGetComponent<SpriteRenderer>(out var sr)) return;
-        Sprite sp = Resources.Load<Sprite>("Zombies/Zombie_polevaulter/Zombie_polevaulter_outerarm_upper2");
+        Sprite sp = Resources.Load<Sprite>("zombies/zombie_polevaulter/Zombie_polevaulter_outerarm_upper2");
         if (sp != null) sr.sprite = sp;
     }
 

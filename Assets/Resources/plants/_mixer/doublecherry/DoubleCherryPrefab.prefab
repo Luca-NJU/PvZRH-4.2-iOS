@@ -615,7 +615,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1658247774931481}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: f82f0588e194ed3fed60e25810bf9505, type: 3}
+  m_Script: {fileID: 11500000, guid: 38c0bac3c17263a0d15d5bbf03f43f1f, type: 3}
   m_Name:
   m_EditorClassIdentifier:
   board: {fileID: 0}

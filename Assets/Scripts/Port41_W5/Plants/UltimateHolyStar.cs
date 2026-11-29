@@ -1,134 +1,77 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateHolyStar : StarFruit
 {
     public GameObject starWeapon;
+    private int hitCount;
 
     protected override void Awake()
     {
         base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        attributeCountdown = 3f;
     }
 
     protected override void Start()
     {
         base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        thePlantAttackCountDown += 2f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    protected override int GetBulletType() => 249;
+    protected override bool Shootable() => true;
+
+    public override void AttributeEvent()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        attributeCountdown = 6f;
+        anim?.SetTrigger("skill");
+        this.SetPlantStatus(PlantStatus.Raised);
+        hitCount = 0;
     }
 
-    protected override void Update()
+    protected override void OnFixedUpdate()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        if (this.GetPlantStatus() != PlantStatus.Raised || starWeapon == null) return;
+        Vector2 pos = starWeapon.transform.position;
+        int damage = (int)(attackDamage * .3f);
+        var targets = Strike(pos, 1f, damage, true);
+        if (targets == 0) return;
+        HitAward(pos);
+        hitCount++;
     }
 
-    protected void ProducePortResource()
+    public void AnimExplode()
     {
-        if (CreateCoin.Instance != null)
+        if (starWeapon == null || board == null) return;
+        Vector2 pos = starWeapon.transform.position;
+        ParticleManager.Instance?.SetParticle(131, pos, thePlantRow);
+        GameAPP.PlaySound(40);
+        Strike(pos, 2f, (int)(attackDamage * .3f) * hitCount, false);
+    }
+
+    private int Strike(Vector2 pos, float radius, int damage, bool push)
+    {
+        var targets = new HashSet<Zombie>();
+        foreach (var hit in Physics2D.OverlapCircleAll(pos, radius, zombieLayer))
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            if (!BulletHitFilter.TryResolveZombie(hit, out var target) || target.isMindControlled
+                || !Lawnf.InPcLandStatus(target.theStatus) || !targets.Add(target)) continue;
+            target.TakeSourcedDamage(DamageType.MaxDamage, damage, (MixData.PlantType)thePlantType);
+            if (push) target.KnockBack(Time.fixedDeltaTime, 1);
         }
+        return targets.Count;
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Vector2[] dirs = new Vector2[] { Vector2.right, new Vector2(0.707f, 0.707f), Vector2.up, new Vector2(-0.707f, 0.707f), new Vector2(0.707f, -0.707f) };
-        GameObject first = null;
-        foreach (var d in dirs)
-        {
-            var g = Port41BulletHelper.SpawnDirectionalBullet(pos.x, pos.y, thePlantRow, d, 49, dmg, 7.5f, false);
-            if (first == null) first = g;
-        }
-        GameObject go = first;
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
+    public void HitAward(Vector2 pos) => StartCoroutine(Scatter(pos));
 
-    protected override int GetBulletType() => 49;
-
-    public override GameObject AnimShoot()
+    private IEnumerator Scatter(Vector2 pos)
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 100);
-        GameObject first = null;
+        yield return null;
         for (int i = 0; i < 5; i++)
         {
-            float ang = i * 72f;
-            Vector2 dir = new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad));
-            var go = Port41BulletHelper.SpawnDirectionalBullet(transform.position.x, transform.position.y + 0.35f, thePlantRow, dir, 49, dmg, 8f, false);
-            if (first == null) first = go;
-        }
-        return first;
-    }
-
-    public virtual void AnimExplode()
-    {
-        if (board == null) return;
-        ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11));
-        GameAPP.PlaySound(40, 0.5f, 1f);
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 600);
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 3.2f, zombieLayer))
-        {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
-                z.TakeDamage(0, dmg);
-        }
-    }
-    public virtual void AttributeEvent()
-    {
-        var a = anim; if (a != null) a.Play("skill");
-    }
-    public void HitAward(Vector2 pos)
-    {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        if (GameAPP.theGameStatus != 0 || CreateBullet.Instance == null) return;
-        Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 49, 0, attackDamage);
-    }
-    public virtual void HitAward()
-    {
-        if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        HitAward(transform.position);
-    }
-    public virtual void OnFixedUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        var hitZ = FindNearestZombieInRange(1.0f, true);
-        if (hitZ != null) hitZ.TakeDamage(0, Mathf.Max(10, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40) / 10));
-    }
-    public virtual bool Shootable()
-    {
-        return Lawnf.GetNearestZombie(transform.position, -1, 14f) != null;
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            Vector2 direction = Quaternion.Euler(0f, 0f, 72f * i) * Vector3.right;
+            SetBullet(pos, direction, GetBulletType(), attackDamage);
         }
     }
 }

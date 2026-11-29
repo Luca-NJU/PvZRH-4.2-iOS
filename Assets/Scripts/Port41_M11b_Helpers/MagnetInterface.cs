@@ -11,7 +11,7 @@ public class MagnetInterface : Plant
 
     protected override void Awake() { base.Awake(); }
     protected override void Start() { base.Start(); }
-    protected virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (GameAPP.theGameStatus != 0) return;
         int magVal = Lawnf.GetMagnetValue(thePlantColumn, thePlantRow);

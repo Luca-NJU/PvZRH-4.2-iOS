@@ -213,11 +213,10 @@ public class BigSpikeRock : SpikeRock
     {
         if (deathRequested) return;
         deathRequested = true;
-        DieEventMustExecute();
         base.Die(reason);
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         foreach (SpikeState spike in spikes)

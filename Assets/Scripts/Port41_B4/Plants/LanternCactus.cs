@@ -2,67 +2,55 @@ using UnityEngine;
 
 public class LanternCactus : Cactus
 {
-    protected override int GetBulletType()
-    {
-        return 38;
-    }
-
-    protected virtual void AttackZombieInAir()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected virtual void AttackZombieInLand()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
+    private ParticleSystem lanternShine;
 
     protected override void Awake()
     {
         base.Awake();
-        if (thePlantMaxHealth <= 0) thePlantMaxHealth = 300;
-        if (thePlantHealth <= 0) thePlantHealth = thePlantMaxHealth;
+        lanternShine = transform.Find("LanternShine")?.GetComponent<ParticleSystem>();
     }
 
-    public override GameObject Shoot1()
+    protected override void Update()
     {
-        return FireLanternSpike(transform.Find("Shoot"), BulletMoveWay.MoveRight);
+        base.Update();
+        if (lanternShine != null)
+        {
+            var emission = lanternShine.emission;
+            emission.enabled = this.GetLightLevel() > 1;
+        }
     }
 
-    public override GameObject Shoot2()
-    {
-        return FireLanternSpike(transform.Find("Shoot2"), BulletMoveWay.Fly);
-    }
+    public override GameObject Shoot1() => FireLanternSpike(false);
+    public override GameObject Shoot2() => FireLanternSpike(true);
 
-    private GameObject FireLanternSpike(Transform muzzle, BulletMoveWay movement)
+    private GameObject FireLanternSpike(bool airborne)
     {
         if (board == null || GameAPP.theGameStatus != 0) return null;
-
-        int bulletType = this.GetLightLevel() > 0 ? GetBulletType() : 106;
-        if (GameAPP.bulletPrefab[bulletType] == null) return null;
-        Vector3 position = Port41BulletHelper.GetShootOrigin(transform, muzzle, new Vector3(0.45f, 0.35f, 0f));
-        GameObject shot = Port41BulletHelper.SpawnBullet(position.x, position.y, thePlantRow,
-            bulletType, (int)movement, attackDamage);
-        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) return null;
-
-        bullet.fromType = (MixData.PlantType)thePlantType;
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+        int light = this.GetLightLevel();
+        Vector3 position = (transform.Find("Shoot") ?? transform).position;
+        if (light > 1)
+        {
+            LaserBullet.DrawPlantBeam(board, thePlantRow, position - Vector3.right * 0.5f, 20f, 0.3f);
+            int damage = attackDamage * (light > 2 ? 2 : 1) * (airborne ? 3 : 1);
+            foreach (Zombie target in Lawnf.GetAllZombies(board))
+            {
+                if (target == null || target.theZombieRow != thePlantRow || target.isMindControlled
+                    || target.beforeDying || target.IsAwaitingVisibleEntrance || target.shadow.transform.position.x < shadow.transform.position.x)
+                    continue;
+                if (airborne ? target.theStatus == (int)ZombieStatus.Flying : Lawnf.InPcLandStatus(target.theStatus))
+                    target.TakeSourcedDamage(DamageType.MaxDamage, damage, (MixData.PlantType)thePlantType);
+            }
+            GameAPP.PlaySound(80, 1f, 2f);
+            return null;
+        }
+        var shot = Port41BulletHelper.SpawnBullet(position.x, position.y, thePlantRow, light == 1 ? 38 : 106,
+            airborne ? (int)BulletMoveWay.Fly : (int)BulletMoveWay.MoveRight, attackDamage);
+        if (shot != null && shot.TryGetComponent(out Bullet bullet))
+        {
+            bullet.fromType = (MixData.PlantType)thePlantType;
+            if (light == 1 && bullet is Bullet_pierce piercing) piercing.maxDistinctHits = 3;
+        }
+        GameAPP.PlaySound(Random.Range(3, 5));
         return shot;
     }
 }

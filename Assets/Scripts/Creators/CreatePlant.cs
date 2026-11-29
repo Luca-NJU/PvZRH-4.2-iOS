@@ -134,6 +134,7 @@ public partial class CreatePlant : MonoBehaviour
 				gameObject = glovePlant;
 			}
 			Plant component = gameObject.GetComponent<Plant>();
+			int originalColumn = component.thePlantColumn, originalRow = component.thePlantRow;
 			component.isPot |= layers.isPot;
 			component.isPumpkin |= layers.isPumpkin;
 			component.isFly |= layers.isFly;
@@ -142,8 +143,6 @@ public partial class CreatePlant : MonoBehaviour
 			component.thePlantRow = theRow;
 			component.board = board;
 			component.adjustPosByLily = false;
-			if (glovePlant == null && (component is Leigon || component is Plant_snowBird))
-				gameObject.AddComponent<EvolutionPlantAttackBridge>();
 			vector = new Vector2(vector.x, vector.y + 0.3f);
 			if (theSeedType != 12)
 			{
@@ -165,6 +164,10 @@ public partial class CreatePlant : MonoBehaviour
 				}
 			}
 			board.EnsureGridSystem();
+			if (glovePlant == null)
+				component.OnCreate(theColumn, theRow);
+			else if (originalColumn != theColumn || originalRow != theRow)
+				component.OnMove(originalColumn, originalRow, theColumn, theRow);
 			if (glovePlant == null && !board.isIZ)
 			{
 				UniqueEvent(theSeedType, gameObject, theRow);
@@ -477,6 +480,8 @@ public partial class CreatePlant : MonoBehaviour
 				if (num == 4)
 					BombPotato(theBoxColumn, theBoxRow);
 				Plant component3 = gameObject2.GetComponent<Plant>();
+                if (component3 is ChomperPumpkin digestivePumpkin)
+                    digestivePumpkin.supplyTimer = 5f;
 				component3.firstFusionParent = thePlantType;
 				component3.secondFusionParent = theSeedType;
 				if (component3.thePlantType != 1002 && component3.thePlantType != 1040)
@@ -922,7 +927,7 @@ public partial class CreatePlant : MonoBehaviour
 		return false;
 	}
 
-	private bool LimTravel(int theSeedType)
+	internal bool LimTravel(int theSeedType)
 	{
 		if (GameAPP.developerMode || EvolutionModeDirector.GrantsUltimateFusion(theSeedType))
 		{

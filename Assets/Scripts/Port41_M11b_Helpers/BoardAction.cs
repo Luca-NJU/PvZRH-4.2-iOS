@@ -15,79 +15,131 @@ public class BoardAction
 
     public BombCherry CreateCherryExplode(Vector2 v, int theRow, CherryBombType bombType = CherryBombType.Normal, int damage = 1800, int fromType = -1, Action<Zombie> action = null, bool immediately = true)
     {
-        var b = ResolveBoard();
-        CreateParticle.SetParticle((int)ParticleType.BombCloud, new Vector3(v.x, v.y, 0f), Mathf.Clamp(theRow, 0, 5));
-        GameAPP.PlaySound(40);
-        PetPaper.NotifyCherryExplosion(b, v, theRow, 2.5f, 1);
-        if (b != null && b.zombieArray != null)
-        {
-            var hits = Physics2D.OverlapCircleAll(v, 2.5f);
-            var seen = new System.Collections.Generic.HashSet<Zombie>();
-            foreach (var col in hits)
-            {
-                if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled && seen.Add(z))
-                {
-                    if (bombType == CherryBombType.IceCharry) z.SetFreeze(4f);
-                    z.TakeDamage(10, damage);
-                    action?.Invoke(z);
-                }
-            }
-        }
-        return null;
+        var owner = ResolveBoard();
+        if (owner == null) return null;
+        bool small = bombType is CherryBombType.Bullet or CherryBombType.BulletAll;
+        int id = small ? 14 : bombType == CherryBombType.Sun ? 3 : bombType == CherryBombType.IceCharry ? 100 : 2;
+        var prefab = GameAPP.particlePrefab[id];
+        if (prefab == null) return null;
+        var effect = UnityEngine.Object.Instantiate(prefab, v, Quaternion.identity, owner.transform);
+        var blast = effect.GetComponent<BombCherry>() ?? effect.AddComponent<BombCherry>();
+        blast.bombRow = theRow;
+        blast.bombType = (int)bombType;
+        blast.projectileDamage = damage;
+        blast.projectileSource = (PlantType)fromType;
+        blast.projectileRadius = small ? 1.5f : 2f;
+        blast.zombieAction = action;
+        blast.detonateOnStart = immediately;
+        if (!small) ScreenShake.TriggerShake(.15f);
+        GameAPP.PlaySound(40, small ? .2f : .5f);
+        if (immediately) blast.Detonate();
+        return blast;
     }
 
     public void CreateFireLine(int theFireRow, int damage = 1800, bool fromZombie = false, bool fix = false, bool shake = true, Action<Zombie> action = null, int fromType = -1)
     {
         var b = ResolveBoard();
         if (b == null || theFireRow < 0 || theFireRow >= b.roadNum) return;
-        CreateFireLineVision(theFireRow);
+        CreateFireAnim(theFireRow);
         if (shake) ScreenShake.TriggerShake(0.15f);
         GameAPP.PlaySound(42, shake ? 0.5f : 0.2f);
 
         if (!fromZombie)
         {
             ZombieBall.RemoveCounteredBalls(b, Obstacle.ObstacleType.IceBall, theFireRow);
-            foreach (var plant in Lawnf.GetAllPlants(b))
-                if (plant != null && plant.thePlantRow == theFireRow && plant.thePlantHealth > 0
-                    && plant.thePlantType == (int)PlantType.TallFireNut)
-                    plant.Recover(3000);
-            b.StartCoroutine(FireLineDamage(b, theFireRow, damage, action, (PlantType)fromType));
-            return;
+            b.StartCoroutine(FireLineDamage(b, theFireRow, damage, fix, action, (PlantType)fromType));
+            b.ApplyGridHeat(theFireRow, damage, recoverCrater: false);
         }
-
-        if (b.zombieArray == null) return;
+        // Fire changes an exposed hostile Jala box into its burning form.
         for (int i = b.zombieArray.Count - 1; i >= 0; i--)
         {
-            var zGo = b.zombieArray[i];
-            if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z) ||
-                z.theZombieRow != theFireRow || z.theStatus == 1) continue;
-            z.TakeDamage((int)DamageType.Explode, damage);
-            action?.Invoke(z);
+            var node = b.zombieArray[i];
+            if (node == null || !node.TryGetComponent<Zombie>(out var zombie) || zombie.isMindControlled
+                || zombie.theZombieRow != theFireRow || zombie.theStatus == 1 || zombie.theZombieType != 115) continue;
+            float x = zombie.Position.x;
+            zombie.Die(2);
+            b.createZombie.SpawnCombatZombie(theFireRow, 116, x, false);
         }
+        foreach (var plant in Lawnf.GetAllPlants(b))
+        {
+            if (plant == null || plant.thePlantRow != theFireRow || plant.thePlantHealth <= 0) continue;
+            switch (plant.thePlantType)
+            {
+                case 1129 when plant is MachineNut machine:
+                    machine.TurnStatus(2);
+                    break;
+                case 1413 when plant is JalaPumpkin pumpkin:
+                    pumpkin.EatEnergy(damage / 10);
+                    break;
+                case 969:
+                case 968:
+                case 1073:
+                    plant.Recover(3000);
+                    if (plant is UltimateJalaNut nut) nut.GetEnergy();
+                    break;
+                case 913:
+                case 925:
+                    plant.Recover((plant.thePlantMaxHealth - plant.thePlantHealth) / 10);
+                    break;
+                case 958:
+                case 996:
+                    if (plant is IChargeByFire charge) charge.ChargeByFire(60);
+                    break;
+                default:
+                    if (fromZombie) plant.TakeDamage(1000000);
+                    plant.InfluenceByJalapeno();
+                    break;
+            }
+        }
+        EventManager.TriggerEvent(GameEvent.OnJalapeno, theFireRow);
     }
 
     public void CreateFireLineVision(int theRow)
     {
-        float y = Mouse.Instance != null ? Mouse.Instance.GetBoxYFromRow(theRow) : (1.5f - theRow * 1.4f);
-        CreateParticle.SetParticle((int)ParticleType.Fire, new Vector3(0f, y, 0f), Mathf.Clamp(theRow, 0, 5));
+        var owner = ResolveBoard();
+        if (owner == null || theRow < 0 || theRow >= owner.roadNum) return;
+        ScreenShake.TriggerShake(.15f);
+        GameAPP.PlaySound(42, .5f);
+        CreateFireAnim(theRow);
     }
 
-    public void CreateFreeze(Vector2 pos, float timer = 4f, bool sprit = true)
+    public void CreateFreeze(Vector2 pos, float timer = 4f, bool sprit = true, int damage = 20)
     {
-        var b = ResolveBoard();
-        ZombieBall.RemoveCounteredBalls(b, Obstacle.ObstacleType.FireBall);
-        UltimateFurnace.AddIceShroomEssence(b);
-        GameAPP.PlaySound(41);
-        CreateParticle.SetParticle((int)ParticleType.IceDoom, new Vector3(pos.x, pos.y, 0f), 0);
-        if (b == null || b.zombieArray == null) return;
-        for (int i = b.zombieArray.Count - 1; i >= 0; i--)
+        var owner = ResolveBoard();
+        if (owner == null) return;
+        ZombieBall.RemoveCounteredBalls(owner, Obstacle.ObstacleType.FireBall);
+        foreach (var plant in Lawnf.GetAllPlants(owner))
         {
-            var zGo = b.zombieArray[i];
-            if (zGo != null && zGo.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
+            if (plant == null) continue;
+            if (plant is IcePumpkin pumpkin) pumpkin.StoragedCool(pos);
+            plant.InfluenceByIceShroom();
+        }
+        foreach (var zombie in Lawnf.GetAllZombies(owner))
+        {
+            if (zombie == null || zombie.theStatus == 1 || zombie.isMindControlled) continue;
+            if (zombie.theStatus is 10 or 20 or 22 or 23 or 24 or 44)
             {
-                z.SetFreeze(timer);
+                zombie.SetCold(15f);
+                continue;
+            }
+            if (zombie.theStatus == 12 || zombie.theZombieType == 111) continue;
+            if (zombie.theZombieType is 126 or 127)
+                zombie.TakeDamage((int)DamageType.NormalAll, (zombie.theMaxHealth + zombie.theFirstArmorMaxHealth) / 3);
+            else
+            {
+                if (timer == 0f) zombie.SetCold(15f);
+                else zombie.SetFreeze(timer);
+                zombie.TakeDamage((int)DamageType.NormalAll, damage);
             }
         }
+        GameAPP.PlaySound(67, .5f);
+        var prefab = Resources.Load<GameObject>("particle/prefabs/IceShroomExplode");
+        if (prefab != null)
+        {
+            var effect = UnityEngine.Object.Instantiate(prefab, pos, Quaternion.identity, owner.transform);
+            if (!sprit && effect.transform.childCount > 0) UnityEngine.Object.Destroy(effect.transform.GetChild(0).gameObject);
+        }
+        EventManager.TriggerEvent(GameEvent.OnIceShroom);
     }
 
     public Bullet FirePeas(Bullet ob, Plant torch, int damage, int theBulletType, bool sound = true)
@@ -262,57 +314,55 @@ public class BoardAction
 
     public void SetSmallDoom(Vector2 position, int theRow, Team team = Team.Player, int damage = 1800)
     {
-        GameAPP.PlaySound((int)SoundType.SmallDoom, 0.5f, 1.0f);
-        ScreenShake.TriggerShake(0.25f);
-        if (ParticleManager.Instance != null)
+        var owner = ResolveBoard();
+        if (owner == null) return;
+        GameAPP.PlaySound(41, .5f);
+        ScreenShake.TriggerShake(.15f);
+        ParticleManager.Instance?.SetParticle((ParticleType)105, position);
+        var plants = new HashSet<Plant>();
+        var zombies = new HashSet<Zombie>();
+        foreach (var collider in Physics2D.OverlapCircleAll(position, 1.5f))
         {
-            ParticleManager.Instance.SetParticle(ParticleType.Doom, position, Mathf.Clamp(theRow, 0, 7));
+            if (collider.TryGetComponent<Plant>(out var plant) && team != Team.Player
+                && Mathf.Abs(plant.thePlantRow - theRow) <= 1)
+                plants.Add(plant);
+            if (collider.TryGetComponent<Zombie>(out var zombie) && zombie.Team != team
+                && Mathf.Abs(zombie.theZombieRow - theRow) <= 1 && zombie.theStatus is not (7 or 12 or 20))
+                zombies.Add(zombie);
         }
-        else if (GameAPP.particlePrefab[25] != null && Board.Instance != null)
+        foreach (var plant in plants)
         {
-            UnityEngine.Object.Instantiate(GameAPP.particlePrefab[25], position, Quaternion.identity, Board.Instance.transform);
+            if (plant.thePlantType != 1236) continue;
+            plant.FlashOnce();
+            ParticleManager.Instance?.SetParticle((ParticleType)103, plant.shadow.transform.position + Vector3.up * .5f, theRow);
+            return;
         }
-
-        int finalDamage = Mathf.Max(100, damage);
-        if (team == Team.Player && Lawnf.TravelUltimate(UltiBuff.黑曜护体))
-            finalDamage = Mathf.RoundToInt(finalDamage * 1.35f);
-
-        Collider2D[] hits = Physics2D.OverlapCircleAll(position, 2.25f);
-        HashSet<int> hitIds = new HashSet<int>();
-        foreach (var col in hits)
-        {
-            if (col == null) continue;
-            if (team == Team.Player && col.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-            {
-                if (hitIds.Add(z.GetInstanceID())) z.TakeDamage(10, finalDamage);
-            }
-            else if (team == Team.AI && col.TryGetComponent<Plant>(out var p) && p.thePlantHealth > 0)
-            {
-                if (hitIds.Add(p.GetInstanceID())) { p.FlashOnce(); p.TakeDamage(finalDamage / 2, 1); }
-            }
-        }
+        foreach (var plant in plants) plant.TakeDamage(damage, 18);
+        foreach (var zombie in zombies) zombie.TakeDamage(10, damage);
     }
 
     private void CreateFireAnim(int row)
     {
-        int clampedRow = Mathf.Clamp(row, 0, 7);
-        float y = Mouse.Instance != null ? Mouse.Instance.GetBoxYFromRow(clampedRow) : (2.6f - clampedRow * 1.4f);
-        GameObject prefab = Resources.Load<GameObject>("Bullets/FireLine/FireLine") ?? GameAPP.particlePrefab[33];
-        if (prefab != null && Board.Instance != null)
+        var owner = ResolveBoard();
+        if (owner == null || row < 0 || row >= owner.fireLineArray.Length) return;
+        var line = owner.fireLineArray[row];
+        if (line == null)
         {
-            GameObject go = UnityEngine.Object.Instantiate(prefab, new Vector3(0f, y, 0f), Quaternion.identity, Board.Instance.transform);
-            if (go.TryGetComponent<FireLine>(out var fl)) { fl.theFireRow = clampedRow; fl.InitFireLine(); }
-            if (go.TryGetComponent<UnityEngine.Rendering.SortingGroup>(out var sg))
-            {
-                sg.sortingLayerName = $"particle{clampedRow}";
-                sg.sortingOrder = 50 + clampedRow * 10;
-            }
-            if (Board.Instance.fireLineArray != null && clampedRow < Board.Instance.fireLineArray.Length)
-                Board.Instance.fireLineArray[clampedRow] = go;
+            var prefab = GameAPP.particlePrefab[204] ?? Resources.Load<GameObject>("particle/anim/fineline/FireLine");
+            if (prefab == null) return;
+            float y = owner.SceneLayout?.CellToWorld(0, row).y ?? Lawnf.GetBoxYFromRow(row);
+            y -= owner.roadNum == 5 ? .4f : .1f;
+            line = UnityEngine.Object.Instantiate(prefab, new Vector3(-6f, y, 0f), Quaternion.identity, owner.transform);
+            line.GetComponent<UnityEngine.Rendering.SortingGroup>().sortingLayerName = $"particle{owner.VisualRow(row)}";
+            line.GetComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder = 30000;
+            owner.fireLineArray[row] = line;
         }
+        var fire = line.GetComponent<FireLine>();
+        fire.theFireRow = row;
+        fire.InitFireLine();
     }
 
-    private IEnumerator FireLineDamage(Board owner, int row, int damage, Action<Zombie> action, PlantType fromType)
+    private IEnumerator FireLineDamage(Board owner, int row, int damage, bool fix, Action<Zombie> action, PlantType fromType)
     {
         int ticks = Lawnf.TravelAdvanced(AdvBuff.烈焰扩散) ? 10 : 1;
         int tickDamage = ticks > 1 ? damage / 3 : damage;
@@ -329,7 +379,7 @@ public class BoardAction
 
                 switch (zombie.theZombieType)
                 {
-                    case 13:
+                    case 18:
                     case 16:
                     case 201:
                         zombie.Die(2);
@@ -343,7 +393,8 @@ public class BoardAction
                         break;
                     default:
                         zombie.Warm();
-                        zombie.TakeSourcedDamage(DamageType.Carred, tickDamage, fromType);
+                        if (fix) zombie.ApplyDamage(DamageType.Carred, tickDamage, fromType);
+                        else zombie.TakeSourcedDamage(DamageType.Carred, tickDamage, fromType);
                         break;
                 }
                 action?.Invoke(zombie);

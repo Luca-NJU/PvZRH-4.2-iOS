@@ -30,5 +30,5 @@ public class GatlingDoomScaredy : ScaredyDoom
         return shot;
     }
 
-    public override GameObject AnimShoot() => Shoot1();
+    protected override GameObject FireShot() => Shoot1();
 }

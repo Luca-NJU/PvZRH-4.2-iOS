@@ -33,11 +33,6 @@ public class LanternPea : Shooter
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         base.Update();
@@ -50,27 +45,7 @@ public class LanternPea : Shooter
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 10);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         StartShoot();
         return gameObject;
@@ -107,7 +82,7 @@ public class LanternPea : Shooter
         }
         FinishBeam(lr);
     }
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         StartShoot();
     }
@@ -176,16 +151,17 @@ public class LanternPea : Shooter
         var tz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
         if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50));
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
     }
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return false;
         ClearBeams();
         StartShoot();
+        return true;
     }
 
     public virtual bool Shootable()
@@ -253,16 +229,6 @@ public class LanternPea : Shooter
     {
         ClearBeams();
         EvolutionFogSystem.UnregisterLightPlant(this);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     protected override GameObject SearchZombie()

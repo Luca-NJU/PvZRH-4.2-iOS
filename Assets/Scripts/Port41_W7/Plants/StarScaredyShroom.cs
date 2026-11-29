@@ -14,7 +14,7 @@ public class StarScaredyShroom : ScaredyShroom
 
     protected override bool Shootable() => true;
 
-    public override GameObject AnimShoot() => FireStarVolley()?.gameObject;
+    protected override GameObject FireShot() => FireStarVolley()?.gameObject;
 
     public new virtual void Shoot1() => FireStarVolley();
 

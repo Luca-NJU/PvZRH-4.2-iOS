@@ -24,5 +24,5 @@ public class LanternRepeater : LanternPea
 
     protected override int TargetCount => 2;
 
-    public override GameObject AnimShoot() => base.AnimShoot();
+    protected override GameObject FireShot() => base.FireShot();
 }

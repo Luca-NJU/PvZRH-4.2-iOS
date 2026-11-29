@@ -1,68 +1,44 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class DiamondRandomZombie : RandomZombie
 {
     public bool leader;
 
-    protected override void Awake()
+    protected override int RollReplacementType()
     {
-        base.Awake();
+        var candidates = GameAPP.zombiePrefab.GetRegisteredIds();
+        candidates.RemoveAll(id => !CanRoll(id));
+        return PickReadyType(candidates, matchTerrain: true);
     }
 
-    protected override void Update()
+    private bool CanRoll(int id)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
+        if (id < 200) return false;
+        var type = (ZombieType)id;
+        var config = GameAPP.config;
+        // Leaders are normally in the banned boss category. Their dedicated roll
+        // precedes the ordinary category filters in the PC implementation.
+        if (TypeMgr.IsLeaderZombie(type))
+            return !isMindControlled && (leader || (config.leaderInRandom && Random.Range(0, 3) == 0));
+        if (TypeMgr.BannedInRandomZombies(type) || (isMindControlled && TypeMgr.UselessHypnoZombie(type)))
+            return false;
+        if (!config.levelZombieInRandom && TypeMgr.UltiZombie_level(type))
+            return false;
+        return config.strongUltiZombieInRandom || id is not (241 or 242 or 245 or 246 or 252 or 254 or 257);
     }
 
-
-    protected void SpawnBossReinforcement()
+    protected override void RandomEvent(Zombie zombie)
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
+        Lawnf.SetZombieHealth(zombie, Random.Range(4, 7) / 5f);
     }
 
-    protected void TriggerBossCrush()
+    protected override void FirstArmorBroken()
     {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    protected override GameObject SetRandomZombie(Vector3 pos)
-    {
-        if (CreateZombie.Instance == null || Board.Instance == null) return null;
-        int row = theZombieRow;
-        bool inWater = Board.Instance.GetBoxType(Column, row) == BoxType.Water;
-        var candidates = new List<int>();
-        foreach (int i in GameAPP.zombiePrefab.GetRegisteredIds())
-        {
-            if (GameAPP.zombiePrefab[i] == null) continue;
-            var zt = (ZombieType)i;
-            if (TypeMgr.BannedInRandomZombies(zt)) continue;
-            if (TypeConfiguration.HasZombieCategory(i, ZombieCategory.UselessHypnoZombie)) continue;
-            if (inWater != TypeMgr.WaterZombie(zt)) continue;
-            if (TypeMgr.UltiZombie_level(zt) || TypeMgr.IsLeaderZombie(i)) candidates.Add(i);
-        }
-        int chosen = candidates.Count > 0 ? candidates[Random.Range(0, candidates.Count)] : 17;
-        GameObject zGo = isMindControlled
-            ? CreateZombie.Instance.SetZombieWithMindControl(0, row, chosen, pos.x, false)
-            : CreateZombie.Instance.SetZombie(0, row, chosen, pos.x, false);
-        if (zGo != null && zGo.TryGetComponent<Zombie>(out var z)) RandomEvent(z);
-        return zGo;
+        if (theFirstArmor == null || theFirstArmor.transform.childCount < 2 ||
+            !theFirstArmor.TryGetComponent<SpriteRenderer>(out var intact)) return;
+        var stage = Lawnf.GetCrackStatus(theFirstArmorHealth, theFirstArmorMaxHealth);
+        intact.enabled = stage == CrackStatus.Good;
+        theFirstArmor.transform.GetChild(0).gameObject.SetActive(stage == CrackStatus.Normal);
+        theFirstArmor.transform.GetChild(1).gameObject.SetActive(stage == CrackStatus.Bad);
     }
 }

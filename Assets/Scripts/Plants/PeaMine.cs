@@ -38,17 +38,16 @@ public class PeaMine : PotatoMine
 	{
 		if (deathBurstStarted) return;
 		deathBurstStarted = true;
-		DieEvent((DieReason)reason);
 		base.Die(reason);
 	}
 
-	protected virtual void BombEffect()
+	protected override void BombEffect()
 	{
 		Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
 		AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, attackDamage * 60, thePlantType);
 	}
 
-	protected virtual void DieEvent(DieReason reason = DieReason.Default)
+	public override void DieEvent(DieReason reason = DieReason.Default)
 	{
 		var factory = CreateBullet.Instance;
 		if (board == null || factory == null) return;

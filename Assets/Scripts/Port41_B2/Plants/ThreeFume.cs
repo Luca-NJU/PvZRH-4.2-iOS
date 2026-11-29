@@ -2,10 +2,8 @@ using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public class ThreeFume : Shooter
+public class ThreeFume : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
     public SortingGroup mid;
     public SortingGroup upper;
     public SortingGroup lower;
@@ -19,9 +17,9 @@ public class ThreeFume : Shooter
         return null;
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
-    public new virtual Bullet Shoot1()
+    protected override Bullet Shoot1()
     {
         DelayShoot();
         return null;

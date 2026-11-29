@@ -331,6 +331,12 @@ public class InGameUIMgr : MonoBehaviour
 		if (authoredHud.MoneyBank != null)
 		{
 			InGameHudControls.Pin(authoredHud.MoneyBank, transform, Vector2.zero, new Vector2(18f, 10f), 1.35f);
+			if (authoredHud.buttonContainer != null && authoredHud.MoneyBank.transform is RectTransform wallet)
+			{
+				var position = authoredHud.buttonContainer.anchoredPosition;
+				position.y = wallet.gameObject.activeSelf ? wallet.anchoredPosition.y + wallet.rect.height * wallet.localScale.y + 8f : 0f;
+				authoredHud.buttonContainer.anchoredPosition = position;
+			}
 		}
 		bool fruitNinja = Board.Instance != null && Board.Instance.boardTag.isFruitNinjia;
 		if (fruitNinja)
@@ -510,7 +516,7 @@ public class InGameUIMgr : MonoBehaviour
 				return packetTemplate;
 			}
 		}
-		packetTemplate = Resources.Load<GameObject>("UI/Cards/Prefab/LibraryCard")?.GetComponentInChildren<CardUI>(true)
+		packetTemplate = Resources.Load<GameObject>("ui/cards/prefab/LibraryCard")?.GetComponentInChildren<CardUI>(true)
 			?? Resources.Load<GameObject>("items/NormalCard")?.GetComponent<CardUI>();
 		return packetTemplate;
 	}

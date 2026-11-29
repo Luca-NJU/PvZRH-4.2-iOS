@@ -8,15 +8,12 @@ public class PotatoChomper : Chomper
 	{
 		if (deathExplosionStarted) return;
 		deathExplosionStarted = true;
-		DieEvent((DieReason)reason);
 		base.Die(reason);
 	}
 
 	protected override void Swallow()
 	{
-		anim.SetTrigger("swallow");
-		anim.SetBool("chew", false);
-		Invoke("ResetCount", 1.5f);
+		base.Swallow();
 		Invoke(nameof(CreateMine), 0.5f);
 	}
 
@@ -27,13 +24,13 @@ public class PotatoChomper : Chomper
 			component.attributeCountdown = 0f;
 	}
 
-	protected override void SetAttackRange()
+	protected override float ChompRange
 	{
-		pos = new Vector2(shadow.transform.position.x + 0.5f, shadow.transform.position.y + 0.5f);
-		range = new Vector2(0.5f, 1f);
+		get => base.ChompRange * 0.5f;
+		set => base.ChompRange = value;
 	}
 
-	protected virtual void DieEvent(DieReason reason = DieReason.Default)
+	public override void DieEvent(DieReason reason = DieReason.Default)
 	{
 		Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
 		AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, 1800, thePlantType);

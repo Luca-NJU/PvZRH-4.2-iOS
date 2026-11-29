@@ -24,5 +24,5 @@ public class LanternSplit : LanternPea
 
     protected override int TargetCount => 1;
 
-    public override GameObject AnimShoot() => base.AnimShoot();
+    protected override GameObject FireShot() => base.FireShot();
 }

@@ -3,6 +3,8 @@ using UnityEngine;
 public class Bullet_star : Bullet
 {
     private StarBlover capturedByBlover;
+    private float trackingSpeedMultiplier = 1f;
+    internal bool WasCaptured { get; private set; }
     protected bool backwardShot;
     public float accelerateTime;
     public float angularSpeed = 120f;
@@ -43,9 +45,15 @@ public class Bullet_star : Bullet
         backwardShot = value;
     }
 
+    internal void InheritBackwardShot(Bullet_star source) => backwardShot = source.backwardShot;
+
     public void CaptureBeforeBlover(StarBlover blover)
     {
         capturedByBlover = blover;
+        WasCaptured = true;
+        accelerateTime = 0f;
+        angularSpeed = 0f;
+        if (TryGetComponent(out Collider2D hitbox)) hitbox.enabled = false;
         movingToCircle = true;
         theMovingWay = -1;
         var dirMover = GetComponent<Port41DirectionalBulletMover>();
@@ -57,9 +65,10 @@ public class Bullet_star : Bullet
         return capturedByBlover == blover;
     }
 
-    public void ReleaseFromBlover()
+    public void ReleaseFromBlover(bool boost = false, float speedMultiplier = 1.5f)
     {
         capturedByBlover = null;
+        if (boost) trackingSpeedMultiplier *= speedMultiplier;
         movingToCircle = false;
         track = true;
         IsLanternShot = false;
@@ -123,11 +132,11 @@ public class Bullet_star : Bullet
         if (zombie != null && zombie.TryGetComponent<Collider2D>(out var col))
         {
             Vector3 dst = col.bounds.center;
-            transform.position = Vector2.MoveTowards(transform.position, dst, 7f * Time.deltaTime);
+            transform.position = Vector2.MoveTowards(transform.position, dst, 7f * trackingSpeedMultiplier * Time.deltaTime);
         }
         else
         {
-            transform.position += 6f * Time.deltaTime * Vector3.right;
+            transform.position += 6f * trackingSpeedMultiplier * Time.deltaTime * Vector3.right;
         }
     }
 

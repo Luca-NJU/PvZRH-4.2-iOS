@@ -404,6 +404,7 @@ public static class Port41Round20RealTouchTests
         Require(presents.Length == 14 && presents.All(c => c != null && c.theSeedType == 256),
             "R22B Custom clears the previous bank and supplies fourteen actual Present cards.");
         customBoard.theSun = 1000;
+        customBoard.theMoney = 100;
         yield return null;
         var present = presents[0];
         yield return Tap(input, At(present.transform, camera), RollWithin(present.transform, camera));
@@ -422,8 +423,13 @@ public static class Port41Round20RealTouchTests
             "R22B the undrawn gift plant is visually hidden and slowed to 1% without disabling animation.");
         var custom = Named(customHud, "绘制贴图");
         Require(custom != null && custom.gameObject.activeInHierarchy, "R22B the Custom HUD exposes the touch trigger.");
-        yield return Tap(input, At(custom, camera), RollWithin(custom, camera));
         var targetType = (MixData.PlantType)customPlant.thePlantType;
+        Vector2 drawingButtonPoint = At(custom, camera);
+        var drawingButtonHit = Raycast(drawingButtonPoint).FirstOrDefault().gameObject;
+        Require(Active<InGameUI>().MoneyBank.activeInHierarchy && drawingButtonHit != null
+            && drawingButtonHit.transform.IsChildOf(custom),
+            $"R22B the drawing button owns its center while the wallet is visible (hit={drawingButtonHit?.name}).");
+        yield return Tap(input, drawingButtonPoint, RollWithin(custom, camera));
         // Gifts may create more than one distinct plant. In that case the
         // drawing button shows the real type picker before targeted scoring.
         if (Active<MaLiangMenu>() == null && Active<MultipleChoiceMenu>() is MultipleChoiceMenu targets)
@@ -431,7 +437,9 @@ public static class Port41Round20RealTouchTests
         var customDrawing = Active<MaLiangMenu>();
         Require(customDrawing != null && !customDrawing.DrawingOnly && customDrawing.TargetPlantType == targetType
             && Time.timeScale == 0f,
-            $"R22B Custom opens actual targeted scoring for {targetType} (active={customDrawing != null}, target={customDrawing?.TargetPlantType}, timeScale={Time.timeScale}).");
+            $"R22B Custom opens actual targeted scoring for {targetType} (active={customDrawing != null}, "
+            + $"target={customDrawing?.TargetPlantType}, timeScale={Time.timeScale}, hit={drawingButtonHit?.name}, "
+            + $"modal={UIModalInput.BlocksWorldInput}, plantInGrid={AtCell(customBoard, 3, 1, (int)targetType) != null}).");
         yield return DrawSketch(input, customDrawing, camera);
         MaLiangRecognitionResult targetedResult = null;
         bool usedCoreML = false;

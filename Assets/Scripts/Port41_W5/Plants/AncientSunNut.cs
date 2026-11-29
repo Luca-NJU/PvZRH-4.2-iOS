@@ -1,96 +1,52 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class AncientSunNut : WallNut
 {
-    protected float _portProduceTimer;
-
     protected override void Awake()
     {
         base.Awake();
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        this.SetPlantStatus(PlantStatus.Raised);
     }
 
     protected override void Start()
     {
         base.Start();
-        if (anim != null) anim.Play("idle", 0, 0f);
-        thePlantProduceInterval = thePlantProduceInterval > 0f ? thePlantProduceInterval : 18f;
+        anim?.Play("enter");
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public void FinishEntering()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        if (this.GetPlantStatus() != PlantStatus.Raised) return;
+        this.SetPlantStatus(PlantStatus.Default);
+        ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, shadow.transform.position + Vector3.up * .5f, thePlantRow);
+        ReplaceSprite();
     }
 
-    protected override void Update()
+    protected override void ReplaceSprite()
     {
-        base.Update();
-        if (board == null || board != Board.Instance || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
-            return;
-        _portProduceTimer += Time.deltaTime;
-        float pInterval = thePlantProduceInterval > 0f ? thePlantProduceInterval : 18f;
-        if (_portProduceTimer < pInterval) return;
-
-        _portProduceTimer = 0f;
-        if (TryProducePortResource()) GameAPP.PlaySound(57, 0.4f, 1f);
+        if (this.GetPlantStatus() != PlantStatus.Raised) base.ReplaceSprite();
     }
 
-    protected void ProducePortResource()
+    public override void TakeDamage(int damage)
     {
-        TryProducePortResource();
+        CreateItem.Instance?.SetCoin(thePlantColumn, thePlantRow, 2, 0);
+        base.TakeDamage(50);
     }
 
-    private bool TryProducePortResource()
+    public override bool OnClicked(Mouse mouse)
     {
-        return board != null && board == Board.Instance && GameAPP.board == board.gameObject && Mouse.Instance != null
-            && CreateCoin.Instance != null
-            && CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position) != null;
+        SummonAndRecover();
+        return true;
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    public void SummonAndRecover()
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void OnClicked() => DamageNearbyZombie();
-
-    public virtual void SummonAndRecover() => DamageNearbyZombie();
-
-    private void DamageNearbyZombie()
-    {
-        if (board == null || GameAPP.theGameStatus != 0 || !isActiveAndEnabled || !this.IsPlantActive()) return;
-        foreach (var zombie in Lawnf.GetAllZombies(board))
-        {
-            if (!Lawnf.InLandStatus(zombie) || zombie.theZombieRow != thePlantRow || zombie.theHealth <= 0
-                || Mathf.Abs(zombie.transform.position.x - transform.position.x) > 4f)
-                continue;
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-            break;
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        if (board == null || board.theSun < 500 || this.GetPlantStatus() != PlantStatus.Default) return;
+        board.UseSun(500);
+        Recover(thePlantMaxHealth);
+        var go = board.createPlant.SetPlant(thePlantColumn + 1, thePlantRow, 251, isFreeSet: true);
+        if (go == null || !go.TryGetComponent<BigSunNut>(out var nut)) return;
+        nut.attributeCountdown = Time.deltaTime;
+        nut.transform.localScale *= 1.5f;
     }
 }

@@ -104,20 +104,14 @@ public class UltimateGloom : IceGloom
         if (thePlantHealth <= 0) Die();
     }
 
-    public void AttributeEvent()
+    public override void AttributeEvent()
     {
         Recover(Mathf.Max(20, thePlantMaxHealth / 20));
     }
 
-    public override void Die(int reason = 0)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        if (reason != (int)DieReason.ByMix && reason != (int)DieReason.Hid)
-            DieEvent();
-        base.Die(reason);
-    }
-
-    public void DieEvent()
-    {
+        if (reason == DieReason.ByMix) return;
         if (board == null || deathBlastStarted) return;
         deathBlastStarted = true;
 
@@ -129,13 +123,13 @@ public class UltimateGloom : IceGloom
         board.boardAction.SetDoom(thePlantColumn, thePlantRow, false, iceDoom: true, damage: damage, fromType: thePlantType);
     }
 
-    public void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return gameObject;

@@ -100,22 +100,22 @@ public class LilyPad : Plant
 		switch (type)
 		{
 		case 1:
-			sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_Sun");
+			sprite = Resources.Load<Sprite>("plants/lilypad/Lily_Sun");
 			break;
         case (int)PlantType.DoomShroom:
-            sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_DoomShroom");
+            sprite = Resources.Load<Sprite>("plants/lilypad/Lily_DoomShroom");
             break;
 		case 13:
-			sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_Squash");
+			sprite = Resources.Load<Sprite>("plants/lilypad/Lily_Squash");
 			break;
 		case 16:
-			sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_Jalapeno");
+			sprite = Resources.Load<Sprite>("plants/lilypad/Lily_Jalapeno");
 			break;
 		case 18:
-			sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_TorchWood");
+			sprite = Resources.Load<Sprite>("plants/lilypad/Lily_TorchWood");
 			break;
 		case 14:
-			sprite = Resources.Load<Sprite>("Plants/LilyPad/Lily_Three");
+			sprite = Resources.Load<Sprite>("plants/lilypad/Lily_Three");
 			break;
 		}
 		if (sprite != null && r != null)

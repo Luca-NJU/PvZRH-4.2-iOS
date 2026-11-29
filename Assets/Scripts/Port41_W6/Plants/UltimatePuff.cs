@@ -2,11 +2,10 @@ using UnityEngine;
 
 public class UltimatePuff : UltimateMelon
 {
-    [SerializeField] private Transform shoot;
 
     protected override int GetBulletType() => CheckBuff() ? 216 : 159;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null) return null;
         Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.45f, 0.35f, 0f));

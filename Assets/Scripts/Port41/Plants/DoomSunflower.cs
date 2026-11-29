@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class DoomSunflower : SunFlower
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void ProduceSun()
     {

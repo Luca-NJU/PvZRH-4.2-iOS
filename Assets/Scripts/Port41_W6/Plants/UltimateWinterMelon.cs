@@ -8,197 +8,107 @@ public class UltimateWinterMelon : Shooter
     public GameObject stage3_2;
     public bool summoning;
 
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
     protected override void Start()
     {
         base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        UpdateStage();
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
+    public override void OnCreate(int theColumn, int theRow) => PotEffects.MelonPotEffect(this);
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => PotEffects.MelonPotEffect(this);
 
-    protected override void Update()
+    private bool CheckZombie(Zombie target) => target != null && target.shadow != null && !target.isMindControlled
+        && !target.beforeDying && !target.IsAwaitingVisibleEntrance && Lawnf.InPcLandStatus(target.theStatus);
+
+    protected override GameObject SearchZombie()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
+        Vector2 origin = shoot != null ? shoot.position : transform.position;
+        Zombie nearest = null;
+        float distance = float.PositiveInfinity;
+        foreach (Zombie candidate in Lawnf.GetAllZombies(board))
+        {
+            if (!CheckZombie(candidate)) continue;
+            float d = ((Vector2)candidate.shadow.transform.position - origin).sqrMagnitude;
+            if (d >= distance) continue;
+            nearest = candidate;
+            distance = d;
+        }
+        return nearest != null ? nearest.gameObject : null;
     }
 
     protected override void PlantShootUpdate()
     {
         thePlantAttackCountDown -= Time.deltaTime;
         if (thePlantAttackCountDown > 0f) return;
-
-        thePlantAttackCountDown = thePlantAttackInterval + Random.Range(-0.1f, 0.1f);
-        if (anim != null && anim.runtimeAnimatorController != null)
-            anim.SetBool("shooting", FindShootTarget(transform.position) != null);
-        else
-            AnimShoot();
+        thePlantAttackCountDown = thePlantAttackInterval * Random.Range(.95f, 1.05f);
+        anim?.SetBool("shooting", SearchZombie() != null);
     }
 
-    protected void ProducePortResource()
+    protected override Bullet Shoot1()
     {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        const int bulletType = 176;
-        if (board == null || board != Board.Instance || GameAPP.theGameStatus != 0
-            || !this.IsPlantActive() || !GameAPP.bulletPrefab.TryGetValue(bulletType, out var prefab) || prefab == null)
-            return null;
-
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, null, new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Zombie target = FindShootTarget(origin);
-        if (target == null) return null;
-
-        var shot = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, target.theZombieRow,
-            target.gameObject, bulletType, attackDamage, 1.8f, 0.75f);
-        if (shot != null && shot.TryGetComponent<Bullet_winterMelon_ultimate>(out var melon))
-        {
-            melon.Damage = attackDamage;
-            melon.fromType = (MixData.PlantType)thePlantType;
-            melon.parentPlant = gameObject;
-            EventManager.TriggerEvent(GameEvent.OnPlantShoot, this);
-        }
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+        var enemy = SearchZombie();
+        if (enemy == null) return null;
+        var shot = FireMelon(enemy.GetComponent<Zombie>());
+        if (this.GetAttributeFloat() > 0f) ExtraShoot();
+        GameAPP.PlaySound(Random.Range(3, 5));
         return shot;
     }
 
-    private Zombie FindShootTarget(Vector3 origin)
+    public void ExtraShoot()
     {
-        Zombie target = null;
-        float bestDistance = float.PositiveInfinity;
-        foreach (Zombie candidate in Lawnf.GetAllZombies(board))
-        {
-            if (candidate.isMindControlled || candidate.IsAwaitingVisibleEntrance || candidate.theHealth <= 0f
-                || !Lawnf.ThrowLandStatus(candidate.theStatus)) continue;
-            float distance = ((Vector2)(candidate.transform.position - origin)).sqrMagnitude;
-            if (distance >= bestDistance) continue;
-            target = candidate;
-            bestDistance = distance;
-        }
-        return target;
+        List<Zombie> targets = Lawnf.GetAllZombies(board);
+        targets.RemoveAll(z => !CheckZombie(z));
+        if (targets.Count > 0) FireMelon(targets[Random.Range(0, targets.Count)]);
     }
 
-    public override GameObject AnimShoot()
+    private Bullet FireMelon(Zombie target)
     {
-        return FirePortBullet();
+        Vector3 origin = shoot != null ? shoot.position : transform.position;
+        var go = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, target.theZombieRow, target.gameObject,
+            176, attackDamage, 1.8f, 1f);
+        if (go == null || !go.TryGetComponent<Bullet_winterMelon_ultimate>(out var melon)) return null;
+        melon.Damage = attackDamage;
+        melon.fromType = (MixData.PlantType)thePlantType;
+        melon.parentPlant = gameObject;
+        return melon;
     }
 
-    public virtual void AnimSummon()
+    public override bool OnClicked(Mouse mouse)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void CheckZombie()
-    {
-        var tz = FindNearestZombieInRange(4f, false);
-        if (tz != null) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-    }
-    public virtual void ExtraShoot()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-    public virtual void OnCreate()
-    {
-        PotEffects.MelonPotEffect(this);
-    }
-    public virtual void OnMove()
-    {
-        PotEffects.MelonPotEffect(this);
-    }
-    public virtual void Shoot1()
-    {
-        FirePortBullet();
+        TrySummon();
+        return true;
     }
 
-    public virtual void TrySummon()
+    public void TrySummon()
     {
-        var a = anim; if (a != null) a.SetTrigger("summon");
-    }
-    public virtual void UpdateStage()
-    {
-        int cnt = this.GetAttributeCount();
-        if (cnt >= 60)
-        {
-            this.SetPlantStatus(PlantStatus.UltimateWinterMelon_starOcean);
-            if (stage2 != null) stage2.SetActive(false);
-            if (stage3_1 != null) stage3_1.SetActive(true);
-            if (stage3_2 != null) stage3_2.SetActive(true);
-        }
-        else if (cnt >= 30)
-        {
-            this.SetPlantStatus(PlantStatus.UltimateWinterMelon_starCloud);
-            if (stage2 != null) stage2.SetActive(true);
-            if (stage3_1 != null) stage3_1.SetActive(false);
-            if (stage3_2 != null) stage3_2.SetActive(false);
-        }
-        else
-        {
-            this.SetPlantStatus(PlantStatus.UltimateWinterMelon_starDust);
-            if (stage2 != null) stage2.SetActive(false);
-            if (stage3_1 != null) stage3_1.SetActive(false);
-            if (stage3_2 != null) stage3_2.SetActive(false);
-        }
+        if (UltimateWinterCloud.Instance != null || summoning || this.GetAttributeCount() <= 50) return;
+        summoning = true;
+        anim?.SetTrigger("summon");
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    public void AnimSummon()
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
+        if (!summoning || board == null) return;
+        bool sputter = Lawnf.Get1x1Plants(thePlantColumn, thePlantRow).Exists(p => p != null && p.thePlantType == (int)MixData.PlantType.MelonPot);
+        UltimateWinterCloud.SetCloud(sputter);
+        if (UltimateWinterCloud.Instance != null) UltimateWinterCloud.Instance.theStatus = this.GetPlantStatus();
+        this.AddAttributeCount(-30);
+        UpdateStage();
     }
 
-    protected virtual void FindUmbrella()
+    public void UpdateStage()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
+        int count = this.GetAttributeCount();
+        var state = count > 60 ? PlantStatus.UltimateWinterMelon_starOcean
+            : count > 30 ? PlantStatus.UltimateWinterMelon_starCloud : PlantStatus.UltimateWinterMelon_starDust;
+        this.SetPlantStatus(state);
+        stage2?.SetActive(count > 30);
+        stage3_1?.SetActive(count > 60);
+        stage3_2?.SetActive(count > 60);
+    }
+
+    protected override void OnAfterInitText()
+    {
+        GetComponentInChildren<HealthSlider>(true)?.RegisterText(Color.white, () => this.GetAttributeCount().ToString());
     }
 }

@@ -25,13 +25,7 @@ public class WaterShieldshroom : Shieldshroom
         ChangeEnergy(0);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return null;
@@ -100,19 +94,19 @@ public class WaterShieldshroom : Shieldshroom
         ChangeEnergy(15);
     }
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         ChangeEnergy(15);
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
     }
-    public override void Shoot1()
+    protected override Bullet Shoot1()
     {
         if (board == null || GameAPP.theGameStatus != 0)
-            return;
+            return null;
 
         foreach (var hit in FindStrikeColliders(1.35f))
         {
@@ -128,8 +122,9 @@ public class WaterShieldshroom : Shieldshroom
                 ChangeEnergy(-1);
             }
 
-            return;
+            return null;
         }
+        return null;
     }
 
     private Collider2D[] FindStrikeColliders(float width)

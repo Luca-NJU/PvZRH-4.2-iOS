@@ -21,23 +21,6 @@ public class SuperGatlingPumpkin : SuperGatling
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
     public override void TakeDamage(int damage)
     {
         base.TakeDamage(damage);
@@ -55,4 +38,5 @@ public class SuperGatlingPumpkin : SuperGatling
         for (int i = 0; i < 3; i++)
             transform.GetChild(i).gameObject.SetActive(i == activeStage);
     }
+    protected override int GetBulletType() => 0;
 }

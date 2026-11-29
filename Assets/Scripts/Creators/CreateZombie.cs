@@ -19,9 +19,9 @@ public partial class CreateZombie : MonoBehaviour
 		return Spawn(theX, theRow, theZombieType, fX, isIdle, false, false, ignoreTerrain: ignoreTerrain);
 	}
 
-	internal GameObject SpawnCombatZombie(int row, int zombieType, float spawnX, bool mindControlled)
+	internal GameObject SpawnCombatZombie(int row, int zombieType, float spawnX, bool mindControlled, bool fromBlindBox = false)
 	{
-		return Spawn(0, row, zombieType, spawnX, idle: false, mindControlled: mindControlled, withEffect: false, explicitX: true, ignoreTerrain: false);
+		return Spawn(0, row, zombieType, spawnX, idle: false, mindControlled: mindControlled, withEffect: false, explicitX: true, ignoreTerrain: false, fromBlindBox: fromBlindBox);
 	}
 
 	public GameObject SetZombieWithMindControl(int theX, int theRow, int theZombieType, float fX = 0f, bool withEffect = false)
@@ -40,7 +40,7 @@ public partial class CreateZombie : MonoBehaviour
 			|| (id < 48 && Port41ContentBootstrap.TryGetZombieEntry(id, out var entry) && entry.isWater);
 	}
 
-	private GameObject Spawn(int x, int row, int id, float overrideX, bool idle, bool mindControlled, bool withEffect, bool explicitX = false, bool ignoreTerrain = false)
+	private GameObject Spawn(int x, int row, int id, float overrideX, bool idle, bool mindControlled, bool withEffect, bool explicitX = false, bool ignoreTerrain = false, bool fromBlindBox = false)
 	{
 		var board = GetComponent<Board>();
 		if (board == null) board = Board.Instance;
@@ -147,6 +147,8 @@ public partial class CreateZombie : MonoBehaviour
 		zombie.board = board;
 		zombie.theZombieType = id;
 		zombie.theZombieRow = row;
+		if (fromBlindBox || zombie is RandomZombie)
+			Port41ContentBootstrap.InitializeBlindBoxStats(zombie);
 		// At a 5-unit 16:9 half-height, x=9.9 can be just beyond the right
 		// edge. Explicit scripted spawn positions still keep their authored X.
 		zombie.AwaitVisibleEntrance = wideEntrance || (view != null && view.WorldToViewportPoint(position).x > 1f);

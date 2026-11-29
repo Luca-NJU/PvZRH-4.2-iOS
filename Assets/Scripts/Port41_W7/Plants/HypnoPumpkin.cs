@@ -70,9 +70,7 @@ public class HypnoPumpkin : Pumpkin
 
     public virtual void Instead() => Instead(0);
 
-    public virtual void OnMove() => m_zombie = null;
-
-    public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => OnMove();
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => m_zombie = null;
 
     protected override void ReplaceSprite()
     {

@@ -11,7 +11,7 @@ public class StarFruit : Shooter
         new Vector2(0.866f, -0.5f),
     };
 
-    protected virtual int GetBulletType()
+    protected override int GetBulletType()
     {
         return 39;
     }
@@ -36,7 +36,7 @@ public class StarFruit : Shooter
         return null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         return Shoot1();
     }
@@ -48,7 +48,7 @@ public class StarFruit : Shooter
         GameAPP.PlaySound(Random.Range(3, 5));
         GameObject last = null;
         int bType = GetBulletType();
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
+        int dmg = attackDamage;
         for (int i = 0; i < 5; i++)
         {
             Transform nozzle = transform.Find($"Shoot{i + 1}");
@@ -66,7 +66,11 @@ public class StarFruit : Shooter
     protected virtual GameObject SetBullet(Vector3 origin, Vector2 dir, int bType, int dmg)
     {
         GameObject go = Port41BulletHelper.SpawnDirectionalBullet(origin.x, origin.y, thePlantRow, dir, bType, dmg, 7f, false);
-        if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theMovingWay = 0;
+        if (go != null && go.TryGetComponent<Bullet>(out var star))
+        {
+            star.parentPlant = gameObject;
+            star.fromType = (MixData.PlantType)thePlantType;
+        }
         return go;
     }
 }

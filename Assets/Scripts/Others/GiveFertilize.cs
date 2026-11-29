@@ -14,7 +14,7 @@ public class GiveFertilize : MonoBehaviour
 		var owner = GetComponentInParent<Board>();
 		if (lawn == null || (owner != null && owner.gameObject != lawn)) return;
 		if (++occurrences <= 8) return;
-		var prefab = Resources.Load<GameObject>("Items/Fertilize/Ferilize");
+		var prefab = Resources.Load<GameObject>("items/fertilize/Ferilize");
 		if (prefab == null) return;
 		Instantiate(prefab, pos, Quaternion.identity, lawn.transform);
 		occurrences = 0;

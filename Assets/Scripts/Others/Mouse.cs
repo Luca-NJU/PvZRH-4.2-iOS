@@ -57,6 +57,8 @@ public partial class Mouse : MonoBehaviour
 	internal bool ViewportGestureBusy => theItemOnMouse != null || touchAction != TouchAction.None;
 
 	private CobCannon aimingCobCannon;
+	private Plant aimingPlant;
+	private GameObject aimingMarker;
 	private GloveMgr gloveForHeldPlant;
 	private bool PointerOnLawn => pointerOnLayout;
 
@@ -110,6 +112,7 @@ public partial class Mouse : MonoBehaviour
 
 	private void OnDisable()
 	{
+		ClearPlantTarget();
 		CancelTouch();
 		if (touchRouter != null) touchRouter.Detach(this);
 		touchRouter = null;
@@ -121,10 +124,15 @@ public partial class Mouse : MonoBehaviour
 	private void Update()
 	{
 		var view = Camera.main;
+		if (aimingMarker != null && view != null)
+		{
+			if (aimingPlant == null) ClearPlantTarget();
+			else aimingMarker.transform.position = WorldPointerPosition;
+		}
 		if (view == null || Board.Instance == null)
 		{
 			queuedTouchFrame = false;
-			aimingCobCannon = null;
+			ClearPlantTarget();
 			CancelTouch();
 			return;
 		}
@@ -232,7 +240,7 @@ public partial class Mouse : MonoBehaviour
 				// or activates a skill in the field behind the HUD.
 				if (TrySelectFromTouch(hudObject))
 				{
-					aimingCobCannon = null;
+					ClearPlantTarget();
 					touchAction = TouchAction.Select;
 				}
 			}
@@ -639,9 +647,25 @@ public partial class Mouse : MonoBehaviour
 			if (thePlantTypeOnMouse != (int)MixData.PlantType.BigWallNut)
 				return LoonManager.CanLaunch(board, theMouseColumn, theMouseRow, (MixData.PlantType)thePlantTypeOnMouse);
 		}
-		return FindDoomSeaShroom(thePlantTypeOnMouse) != null
+		return FindFeedingPot() != null || FindMachineNut(thePlantTypeOnMouse) != null || FindUltimateSeaCardTarget(theMouseColumn, theMouseRow, thePlantTypeOnMouse) != null
+			|| (thePlantTypeOnMouse == (int)MixData.PlantType.SeaShroom && FindFedSeaShroom(theMouseColumn, theMouseRow) != null)
 			|| GetComponent<CreatePlant>().CheckBox(theMouseColumn, theMouseRow, thePlantTypeOnMouse,
 				allowSpecialSeed: (theCardOnMouse as DroppedCard)?.AllowsSpecialSeed == true);
+	}
+
+	private GoldScaryPot FindFeedingPot()
+	{
+		foreach (Plant plant in Lawnf.Get1x1Plants(theMouseColumn, theMouseRow))
+			if (plant is GoldScaryPot pot && pot.CanStore) return pot;
+		return null;
+	}
+
+	private SuperMachineNut FindMachineNut(int seed)
+	{
+		if (seed != (int)MixData.PlantType.WallNut) return null;
+		foreach (Plant plant in Lawnf.Get1x1Plants(theMouseColumn, theMouseRow))
+			if (plant is SuperMachineNut nut && nut.IsPlantActive()) return nut;
+		return null;
 	}
 
 	private void TryToSetPlantByCard()
@@ -679,11 +703,24 @@ public partial class Mouse : MonoBehaviour
 				if (!LoonManager.CanLaunch(board, theMouseColumn, theMouseRow, type)) return;
 				placedObj = LoonManager.GetLoon(board, theMouseColumn, theMouseRow, type)?.gameObject;
 			}
-			else if (FindDoomSeaShroom(theSeedType) is DoomSeaShroom doomSea)
+			else if (FindFeedingPot() is GoldScaryPot pot && pot.TryEatPlant((MixData.PlantType)theSeedType))
 			{
-				doomSea.Eat();
-				placedObj = doomSea.gameObject;
+				placedObj = pot.gameObject;
 			}
+			else if (FindMachineNut(theSeedType) is SuperMachineNut machine && machine.Summon())
+			{
+				placedObj = machine.gameObject;
+			}
+			else if (FindUltimateSeaCardTarget(theMouseColumn, theMouseRow, theSeedType) is UltimateSeaShroom sea
+				&& sea.TryUseCard((MixData.PlantType)theSeedType))
+			{
+				placedObj = sea.gameObject;
+			}
+			else if (theSeedType == (int)MixData.PlantType.SeaShroom
+                && TryEatSeashroom(theMouseColumn, theMouseRow) is Plant fedPlant)
+            {
+                placedObj = fedPlant.gameObject;
+            }
 			else
 			{
 				placedObj = GetComponent<CreatePlant>().SetPlant(theMouseColumn, theMouseRow, theSeedType,
@@ -722,16 +759,6 @@ public partial class Mouse : MonoBehaviour
 		{
 			PutDownItem();
 		}
-	}
-
-	private DoomSeaShroom FindDoomSeaShroom(int seedType)
-	{
-		if (seedType != (int)MixData.PlantType.SeaShroom)
-			return null;
-		foreach (var plant in Lawnf.Get1x1Plants(theMouseColumn, theMouseRow))
-			if (plant is DoomSeaShroom doomSea && doomSea.thePlantHealth > 0)
-				return doomSea;
-		return null;
 	}
 
 	public List<Plant> GetPlantsOnMouse()
@@ -942,7 +969,7 @@ public partial class Mouse : MonoBehaviour
 			{
 				pointerDownScreenPos = PointerPosition;
 				pickedUpOnThisPress = TrySelectFromTouch(hud);
-				if (pickedUpOnThisPress) aimingCobCannon = null;
+				if (pickedUpOnThisPress) ClearPlantTarget();
 				return;
 			}
 			pointerDownScreenPos = Input.mousePosition;
@@ -963,7 +990,7 @@ public partial class Mouse : MonoBehaviour
 		}
 		if (Input.GetMouseButtonDown(1))
 		{
-			aimingCobCannon = null;
+			ClearPlantTarget();
 			PutDownItem();
 			pickedUpOnThisPress = false;
 		}
@@ -1070,6 +1097,7 @@ public partial class Mouse : MonoBehaviour
 			}
 			if (item2.TryGetComponent<Plant>(out var component6))
 			{
+				if (component6.OnClicked(this)) break;
 				switch (component6.thePlantType)
 				{
 				case 1043:
@@ -1088,7 +1116,7 @@ public partial class Mouse : MonoBehaviour
 	{
 		if (!PointerOnLawn || collider == null) return false;
 		var cannon = collider.GetComponentInParent<CobCannon>();
-		if (cannon == null || cannon.thePlantType != (int)MixData.PlantType.CobCannon
+		if (cannon == null || cannon is MelonCannon
 			|| cannon.board != Board.Instance || !cannon.avaliable || cannon.thePlantHealth <= 0)
 			return false;
 		aimingCobCannon = cannon;
@@ -1096,10 +1124,33 @@ public partial class Mouse : MonoBehaviour
 		return true;
 	}
 
+	internal void BeginPlantTarget(Plant plant, GameObject markerPrefab = null)
+	{
+		ClearPlantTarget();
+		aimingPlant = plant;
+		var marker = markerPrefab != null ? markerPrefab : Resources.Load<GameObject>("items/CobCannon_target");
+		if (marker != null)
+			aimingMarker = Instantiate(marker, WorldPointerPosition, Quaternion.identity, transform);
+	}
+
+	private void ClearPlantTarget()
+	{
+		aimingCobCannon = null;
+		aimingPlant = null;
+		if (aimingMarker != null) Destroy(aimingMarker);
+		aimingMarker = null;
+	}
+
 	private bool TryFireAimedCannon(Vector2 world)
 	{
 		var cannon = aimingCobCannon;
-		aimingCobCannon = null;
+		var plant = aimingPlant;
+		ClearPlantTarget();
+		if (plant != null && plant.board == Board.Instance && PointerOnLawn)
+		{
+			plant.SetTargetByMouse(this);
+			return true;
+		}
 		return cannon != null && cannon.board == Board.Instance && PointerOnLawn
 			&& cannon.TryAimAndShoot(world);
 	}

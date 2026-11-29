@@ -23,11 +23,10 @@ public class GoldSunflower : Plant
         base.Update();
         if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
 
-        if (attributeCountdown <= 0f) AttributeEvent();
         chainCooldown = Mathf.Max(0f, chainCooldown - Time.deltaTime);
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         attributeCountdown = 10f;
         solarCharge = Mathf.Min(MaxSolarCharge, solarCharge + 1);

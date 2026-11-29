@@ -1,81 +1,51 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class Potathisom : PotatoMine
 {
     public GameObject seedPrefab;
 
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
     protected override void Start()
     {
         base.Start();
-        if (anim != null) anim.Play("idle");
+        anim.Play("unrised");
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public override void AttributeEvent()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+        BeginRise(.5f);
+        anim.SetTrigger("rise");
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 24, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AttributeEvent()
-    {
-        var a = anim; if (a != null) a.Play("rise");
-    }
-    public virtual void BombEffect()
-    {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(8, transform.position, thePlantRow);
-        GameAPP.PlaySound(47, 0.5f, 1f);
-        AoeDamage.MidBombPotato(transform.position, 2.5f, LayerMask.GetMask("Zombie"), thePlantRow, 1800, thePlantType);
-    }
-    public virtual void PotatoUpdate()
-    {
-        var a = anim; if (a != null) a.SetTrigger("flash");
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
+    protected override void BombEffect()
     {
         if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
+        board.boardAction.SetDoom(thePlantColumn, thePlantRow, true, damage: attackDamage, fromType: thePlantType);
+
+        if (seedPrefab == null) return;
+        var cells = new List<Vector2Int>();
+        for (int row = 0; row < board.roadNum; row++)
+        for (int column = 0; column < board.columnNum; column++)
         {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            if (column == thePlantColumn && row == thePlantRow) continue;
+            if (Lawnf.Get1x1Plants(column, row).Any(p => p != null && !p.isFly && !p.isPot && !p.isPumpkin)) continue;
+            cells.Add(new Vector2Int(column, row));
+        }
+        Vector3 origin = shadow.transform.position + Vector3.up * .5f;
+        for (int i = 0; i < 5 && cells.Count > 0; i++)
+        {
+            int index = Random.Range(0, cells.Count);
+            Vector2Int cell = cells[index];
+            cells.RemoveAt(index);
+            var spawned = Instantiate(seedPrefab, origin, Quaternion.identity, board.transform);
+            if (!spawned.TryGetComponent(out PotatoSeed seed)) continue;
+            seed.board = board;
+            seed.theColumn = cell.x;
+            seed.theRow = cell.y;
+            if (spawned.TryGetComponent(out SortingGroup group))
+                group.sortingLayerName = $"bullet{board.VisualRow(Mathf.Max(cell.y, thePlantRow))}";
         }
     }
 }

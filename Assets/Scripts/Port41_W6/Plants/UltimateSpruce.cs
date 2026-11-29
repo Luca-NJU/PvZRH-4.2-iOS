@@ -20,17 +20,9 @@ public class UltimateSpruce : Shooter
         base.Start();
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.5f;
-        OnAfterInitText();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && thePlantHealth > 0 && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.theGameStatus != 0 ||
             !GameAPP.bulletPrefab.TryGetValue(LeafBulletType, out var prefab) ||
@@ -60,10 +52,10 @@ public class UltimateSpruce : Shooter
     public virtual void StealHealth()
     {
         this.AddAttributeCount(1);
-        UpdateText();
+        InitText();
     }
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
 
@@ -87,25 +79,20 @@ public class UltimateSpruce : Shooter
         }
 
         this.SetAttributeCount(0);
-        UpdateText();
+        InitText();
     }
 
-    public virtual void InfluenceByIceShroom()
+    public override void InfluenceByIceShroom()
     {
         this.AddAttributeCount(14);
         TryBeDisable(1f);
-        UpdateText();
+        InitText();
     }
 
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.cyan, () => this.GetAttributeCount().ToString());
     }
 
-    public override void UpdateText()
-    {
-        base.UpdateText();
-        OnAfterInitText();
-    }
 }

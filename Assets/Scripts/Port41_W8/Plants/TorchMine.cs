@@ -1,93 +1,41 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class TorchMine : TorchWood
 {
-    protected override void Awake()
+    private int count;
+
+    private void OnTriggerEnter2D(Collider2D hit)
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (!hit.TryGetComponent<Bullet>(out var shot) || shot.isZombieBullet || shot.torchWood == gameObject ||
+            (shot.theBulletRow != thePlantRow && shot.theMovingWay != 5)) return;
+        int output;
+        int bonus = 20;
+        switch (shot.theBulletType)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            case 2: output = 232; bonus = shot.Damage; break;
+            case 7: output = 25; break;
+            case 10: output = 50; break;
+            default: return;
+        }
+        if (!JalaTorch.ConvertBullet(shot, this, output, bonus) || ++count <= 100) return;
+        count = 0;
+        int columns = board.SceneLayout?.Columns ?? board.columnNum;
+        for (int c = thePlantColumn + 1; c < columns; c++)
+        {
+            var seed = board.createPlant.SetPlant(c, thePlantRow, 1422, isFreeSet: true);
+            if (seed == null) continue;
+            ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, seed.transform.position + Vector3.up * .5f, thePlantRow);
+            break;
         }
     }
 
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterWarmthPlant(this, 1);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void DieEvent()
-    {
-        AoeDamage.SmallBombPotato(transform.position, 2.2f, LayerMask.GetMask("Zombie"), thePlantRow, 1800, thePlantType);
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(8, transform.position, thePlantRow);
-        GameAPP.PlaySound(47, 0.5f, 1f);
-    }
-    public virtual void SummonMine()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected virtual void OnTriggerEnter2D(Collider2D collision)
-    {
-        if (collision != null && collision.TryGetComponent<Bullet>(out var b) && !b.isZombieBullet && b.torchWood != gameObject)
-        {
-            b.torchWood = gameObject;
-            b.theBulletDamage = Mathf.RoundToInt(b.theBulletDamage * 1.5f);
-            if (board != null) board.boardAction.FirePeas(b, this, b.theBulletDamage, 27);
-        }
+        var point = shadow != null ? shadow.transform.position : transform.position;
+        AoeDamage.SmallBombPotato(point, 1f, zombieLayer, thePlantRow, attackDamage, thePlantType);
+        ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, point, thePlantRow);
+        GameAPP.PlaySound(47, .5f);
+        ScreenShake.TriggerShake(.15f);
     }
 }

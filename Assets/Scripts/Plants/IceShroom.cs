@@ -3,15 +3,22 @@ using UnityEngine;
 public class IceShroom : Plant
 {
 	private float ExplodeCountDown = 1.5f;
+    private bool activated;
 
 	protected override void Update()
 	{
 		base.Update();
-		if (board == null || thePlantHealth <= 0) return;
+		if (activated || board == null || thePlantHealth <= 0) return;
 
 		ExplodeCountDown -= Time.deltaTime;
 		if (ExplodeCountDown >= 0f) return;
 
+        activated = true;
+        Explode();
+    }
+
+    protected virtual void Explode()
+    {
 		board.CreateFreeze(shadow != null ? shadow.transform.position : transform.position,
 			this.GetMaLiangDamageMultiplier());
 		foreach (Plant plant in Lawnf.GetAllPlants(board))

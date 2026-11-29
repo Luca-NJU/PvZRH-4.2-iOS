@@ -1,46 +1,19 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class RedEmeraldUmbrella : EmeraldUmbrella
 {
-    protected override void Awake()
+    protected override void OnTriggerEnter2D(Collider2D hit) { }
+
+    public override void Block(Bullet incoming)
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
+        if (incoming == null) { base.Block(); return; }
+        Vector3 origin = incoming.transform.position;
+        var nearest = NearestThrowTarget(1);
+        var melon = Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y, incoming.theBulletRow,
+            nearest != null ? nearest.gameObject : null, 59, attackDamage * (UmbrellaPot != null ? 2 : 1));
+        if (melon != null && melon.TryGetComponent(out Bullet shot)) shot.fromType = (MixData.PlantType)thePlantType;
+        base.Block(incoming);
     }
 
-    protected override void Start()
-    {
-        base.Start();
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (_portAuraTimer > 0f) _portAuraTimer -= Time.deltaTime;
-        if (_portAuraTimer <= 0f)
-        {
-            _portAuraTimer = 0.5f;
-        }
-    }
-
-    public override void Block()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
+    public override void TakeDamage(int damage) => base.TakeDamage((int)(damage * 0.1f));
 }

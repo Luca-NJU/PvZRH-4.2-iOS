@@ -107,7 +107,7 @@ namespace GameLevel.EventNodes
         private static void Load()
         {
             if (book != null) return;
-            var ta = Resources.Load<TextAsset>("EventNodeHelp") ?? Resources.Load<TextAsset>("data/EventNodeHelp");
+            var ta = Resources.Load<TextAsset>("data/help/LevelCreatorHelp");
             book = ta != null ? JsonUtility.FromJson<Book>(ta.text) : null;
             if (book == null)
             {

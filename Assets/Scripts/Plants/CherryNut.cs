@@ -8,12 +8,10 @@ public class CherryNut : WallNut
     {
         if (deathStarted) return;
         deathStarted = true;
-        if (reason != (int)DieReason.ByFreeze && reason != (int)DieReason.Hid && reason != (int)DieReason.Wheel)
-            DieEvent((DieReason)reason);
         base.Die(reason);
     }
 
-    protected virtual void DieEvent(DieReason reason = DieReason.Default)
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null) return;
         Vector3 position = shadow != null ? shadow.transform.position : transform.position;

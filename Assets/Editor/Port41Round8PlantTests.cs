@@ -16,11 +16,20 @@ public static class Port41Round8PlantTests
         Require(legion != null && snowBird != null && furnace != null && dragonPot != null,
             "E12 flagship plant IDs must create their authored scripts.");
 
-        var blackElephant = world.Spawn(254, 0, 4f) as BlackElephantZombie;
-        var elephant = world.Spawn(336, 1, 4f) as ElephantZombie_a;
+        // Legion must finish its startup before meeting an elite that can kill it in one hit.
+        float readyDeadline = Time.realtimeSinceStartup + 3f;
+        while (legion.attributeCountdown > 0f && Time.realtimeSinceStartup < readyDeadline)
+            yield return null;
+        Require(legion.attributeCountdown <= 0f, "E12 Legion must finish its startup countdown.");
+        snowBird.TakeDamage(1); // The first injury turns a patrolling snow bird into a fighter.
+
+        var blackElephant = world.Spawn(254, 0, legion.shadow.transform.position.x + 0.65f) as BlackElephantZombie;
+        var elephant = world.Spawn(336, 1, snowBird.shadow.transform.position.x + 0.65f) as ElephantZombie_a;
         var trident = world.Spawn(339, 4, 5f) as UltimateFootballDrownBoss;
         Require(blackElephant != null && elephant != null && trident != null,
             "E12 battle targets must be actual elite and boss units.");
+        blackElephant.theButterCountDown = 6f;
+        elephant.theButterCountDown = 6f;
         Require(furnace.isFly && world.Board.roadType[furnace.thePlantRow] == 1
             && dragonPot.isPot && dragonPot.isShort,
             "E12 the furnace must retain its flying layer over water and DragonPot its pot layer.");
@@ -33,27 +42,27 @@ public static class Port41Round8PlantTests
         bool furnaceSpawnedRecovery = false;
         var lanes = new[]
         {
-            new Encounter(legion, blackElephant, 0, 50),
-            new Encounter(snowBird, elephant, 1, 200)
+            new Encounter(legion, blackElephant, "attack"),
+            new Encounter(snowBird, elephant, "shoot")
         };
         float deadline = Time.realtimeSinceStartup + 8f;
         while (Time.realtimeSinceStartup < deadline
-            && (lanes.Any(lane => !lane.WasFired || !lane.TookDamage)
+            && (lanes.Any(lane => !lane.PlayedAttack || !lane.TookDamage)
                 || !furnaceSpawnedRecovery
                 || furnace.thePlantHealth < furnaceDamagedHealth + 100))
         {
             yield return null;
             foreach (var lane in lanes)
-                lane.Observe(world.Board);
+                lane.Observe();
             furnaceSpawnedRecovery |= world.Board.bulletArray.Any(bullet => bullet != null && !bullet.isZombieBullet
                 && bullet.theBulletRow == furnace.thePlantRow && bullet.theBulletType == 137);
         }
 
         foreach (var lane in lanes)
         {
-            Require(lane.WasFired && lane.TookDamage,
+            Require(lane.PlayedAttack && lane.TookDamage,
                 $"E12 plant {lane.Plant.thePlantType} versus {lane.Target.theZombieType}: "
-                + $"projectile={lane.WasFired}, health={lane.Target.theHealth:F0}, initial={lane.InitialHealth:F0}.");
+                + $"attackClip={lane.PlayedAttack}, health={lane.Target.theHealth:F0}, initial={lane.InitialHealth:F0}.");
         }
         Require(furnaceSpawnedRecovery && furnace.thePlantHealth >= furnaceDamagedHealth + 100,
             $"E12 UltimateFurnace 5004 must lob recovery bullet 137 and heal 3x3 allies: "
@@ -81,7 +90,7 @@ public static class Port41Round8PlantTests
         Require(dragonSlot >= 0 && dragonObject == null && ReferenceEquals(world.Board.plantArray[dragonSlot], null),
             $"E12 the defeated pot must leave the live board. Slot={dragonSlot}, destroyed={dragonObject == null}.");
 
-        Debug.Log("[E12 PLANTS LIVE PASS] Legions, snow birds and flying furnaces fired against live elite/boss targets; "
+        Debug.Log("[E12 PLANTS LIVE PASS] Legions and snow birds struck live elite targets and the flying furnace fired on a boss; "
             + "DragonPot kept its rig and layer, received a boss hit and retired from the board.");
     }
 
@@ -110,29 +119,26 @@ public static class Port41Round8PlantTests
 
     private sealed class Encounter
     {
-        private readonly int bulletType;
-        private readonly int damage;
+        private readonly string attackState;
         public readonly Plant Plant;
         public readonly Zombie Target;
         public readonly float InitialHealth;
-        public bool WasFired { get; private set; }
+        public bool PlayedAttack { get; private set; }
         public bool TookDamage { get; private set; }
 
-        public Encounter(Plant plant, Zombie target, int bulletType, int damage)
+        public Encounter(Plant plant, Zombie target, string attackState)
         {
             Plant = plant;
             Target = target;
-            InitialHealth = target.theHealth;
-            this.bulletType = bulletType;
-            this.damage = damage;
+            InitialHealth = target.CurrentAllHealth;
+            this.attackState = attackState;
         }
 
-        public void Observe(Board board)
+        public void Observe()
         {
-            WasFired |= board.bulletArray.Any(bullet => bullet != null && !bullet.isZombieBullet
-                && bullet.theBulletRow == Plant.thePlantRow && bullet.theBulletType == bulletType
-                && bullet.theBulletDamage == damage);
-            TookDamage |= Target != null && Target.theHealth < InitialHealth;
+            if (Plant != null)
+                PlayedAttack |= Plant.GetComponent<Animator>().GetCurrentAnimatorStateInfo(0).IsName(attackState);
+            TookDamage |= Target == null || Target.CurrentAllHealth < InitialHealth;
         }
     }
 }

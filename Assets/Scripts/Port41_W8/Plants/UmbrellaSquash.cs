@@ -57,32 +57,9 @@ public class UmbrellaSquash : Umbrellaleaf
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 34, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
     public virtual void AnimMove()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         RemoveFromList();
         UnitVisualEffectBridge.GetOrAdd(gameObject).SetSortingLayerAndOrder($"plant{Mathf.Clamp(thePlantRow, 0, 5)}", 15);
     }
@@ -108,9 +85,6 @@ public class UmbrellaSquash : Umbrellaleaf
     public virtual void BlockImpact()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         CanKnockBack();
         GameAPP.PlaySound(106, 0.5f, 1f);
         FlashOnce();
@@ -126,7 +100,6 @@ public class UmbrellaSquash : Umbrellaleaf
                 var p = z.transform.position;
                 p.x += 0.9f;
                 z.transform.position = p;
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
             }
         }
     }
@@ -161,9 +134,6 @@ public class UmbrellaSquash : Umbrellaleaf
     public virtual void GetSquashTarget()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         _lockedTarget = Lawnf.GetNearestZombie(transform.position, thePlantRow, 3.2f);
     }
 
@@ -176,7 +146,7 @@ public class UmbrellaSquash : Umbrellaleaf
         CreateParticle.SetParticle((int)ParticleType.Pow, position, Mathf.Clamp(thePlantRow, 0, 5));
     }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         if (board.bulletArray != null)
@@ -214,20 +184,7 @@ public class UmbrellaSquash : Umbrellaleaf
     public virtual void UpdateLeaves()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         ApplyLeafTint();
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 
     public virtual void ReleaseTarget(Zombie target)
@@ -262,9 +219,6 @@ public class UmbrellaSquash : Umbrellaleaf
     public virtual void SetProjectileLayer(GameObject projectile, int row)
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (projectile == null) return;
         UnitVisualEffectBridge.GetOrAdd(projectile).SetSortingLayerAndOrder($"plant{Mathf.Clamp(row, 0, 5)}", 10);
     }
@@ -313,9 +267,6 @@ public class UmbrellaSquash : Umbrellaleaf
     public virtual void SquashUpdate()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         GetSquashTarget();
         if (_lockedTarget != null && this.IsPlantActive())
         {

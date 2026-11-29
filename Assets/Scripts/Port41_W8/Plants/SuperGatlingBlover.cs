@@ -17,7 +17,6 @@ public class SuperGatlingBlover : SuperSnowGatling
     private SortingGroup hostSorting;
     private static readonly Dictionary<Plant, SuperGatlingBlover> s_followed = new Dictionary<Plant, SuperGatlingBlover>();
 
-    protected override bool UsesNativeGatlingSequence => true;
 
     protected override int GetBulletType() => 0;
 

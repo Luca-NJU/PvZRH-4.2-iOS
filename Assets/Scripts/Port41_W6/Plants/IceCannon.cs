@@ -21,12 +21,6 @@ public class IceCannon : CobCannon
         EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
     protected override void AnimShoot()
     {
         LaunchVariantShot(69);

@@ -282,6 +282,12 @@ public class BoardSpawner
                 board.OnNaturalGoldLeader(z);
             if (z.theZombieType != 45 || !board.boardTag.bungiBattle)
                 board.boardEntity.AddWaveZombie(wave, z);
+            if (board.IsMaLiangBoard)
+            {
+                board.zombieTotalHealth += z.theHealth + z.theFirstArmorHealth + z.theSecondArmorHealth * .2f;
+                board.zombieSpawnHealth = (wave + 1) % 10 == 0 ? 0f : board.zombieTotalHealth * UnityEngine.Random.Range(.4f, .65f);
+                continue;
+            }
             board.zombieTotalHealth += (int)z.theHealth + z.theFirstArmorHealth + z.theSecondArmorHealth;
             waveProgressHealth += z.CurrentFirstHealth + z.theFirstArmorHealth * 0.2f;
             if (!board.isEndless && (wave + 1) % 10 != 0)
@@ -296,6 +302,7 @@ public class BoardSpawner
                 board.zombieCurrentWaveHealth = 0f;
             }
         }
+        if (board.IsMaLiangBoard) board.zombieCurrentWaveHealth += board.zombieTotalHealth;
         board.zombieCurrentHealth += board.zombieTotalHealth;
     }
 }

@@ -76,7 +76,7 @@ public class FinalFume : IceDoomFume
         if (particle != null) emission.enabled = false;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         AttackZombie();
         return null;

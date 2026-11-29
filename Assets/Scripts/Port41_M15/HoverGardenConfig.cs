@@ -235,7 +235,7 @@ public class HoverGardenConfig : ScriptableObject
         get
         {
             if (instance == null)
-                instance = Resources.Load<HoverGardenConfig>("Data/HoverGardenConfig") ?? Resources.Load<HoverGardenConfig>("data/HoverGardenConfig");
+                instance = Resources.Load<HoverGardenConfig>("data/HoverGardenConfig");
             if (instance == null)
             {
                 instance = ScriptableObject.CreateInstance<HoverGardenConfig>();

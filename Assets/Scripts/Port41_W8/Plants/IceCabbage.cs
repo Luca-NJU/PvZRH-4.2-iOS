@@ -25,11 +25,6 @@ public class IceCabbage : Cabbage
             thePlantAttackInterval = 3f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
     protected override void Update()
     {
         if (board != null && GameAPP.theGameStatus == 0)
@@ -49,14 +44,6 @@ public class IceCabbage : Cabbage
                 iceFastShootRecovery = Mathf.Max(0f, iceFastShootRecovery - Time.deltaTime);
         }
         base.Update();
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
     }
 
     protected GameObject FirePortBullet(int altOffsetY = 0)
@@ -79,7 +66,7 @@ public class IceCabbage : Cabbage
 
     protected override int GetBulletType() => 200;
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     protected override void PlantShootUpdate()
     {
@@ -117,15 +104,5 @@ public class IceCabbage : Cabbage
     public virtual void UniqueEffect()
     {
         // The inherited toss supplies the projectile source when the shot is created.
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

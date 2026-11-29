@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class TorchSunflower : Producer
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override void ProduceSun()
     {

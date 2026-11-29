@@ -16,7 +16,7 @@ public class CursePeashooter : PeaShooter
 
     protected override bool Shootable() => true;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null || GameAPP.bulletPrefab[CursePea] == null) return null;
 
@@ -37,10 +37,9 @@ public class CursePeashooter : PeaShooter
         if (deathHandled) return;
         deathHandled = true;
         base.Die(reason);
-        DieEvent();
     }
 
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (board == null || !board.isEveStart) return;
 

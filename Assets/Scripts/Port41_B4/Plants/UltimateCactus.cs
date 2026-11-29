@@ -50,13 +50,7 @@ public class UltimateCactus : Cactus
         Die();
     }
 
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        OnFixedUpdate();
-    }
-
-    protected virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0 ||
             this.GetPlantStatus() != PlantStatus.UltimateCactus_superskill)

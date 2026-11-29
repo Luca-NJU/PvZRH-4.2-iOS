@@ -2,98 +2,73 @@ using UnityEngine;
 
 public class Solar : MonoBehaviour
 {
-    private ParticleSystem particleSystem2;
-    private ParticleSystem particleSystem1;
-    private float timer2;
-    private float timer;
-    private bool arrived;
-    private Vector3 targetPosition;
-    private Board board;
+    public static Solar Instance { get; private set; }
     public int damage;
     public float deathTime = 15f;
     public GameObject solarBomb;
 
-    public static void SetDamage(int dmg)
-    {
-        var board = Board.Instance;
-        if (board == null || board.over) return;
-        foreach (var solar in board.GetComponentsInChildren<Solar>())
-            solar.damage = Mathf.Max(solar.damage, dmg);
-    }
-    public static void SetDamage(Plant plant, int dmg)
-    {
-        if (dmg <= 0 && plant != null) dmg = Mathf.Max(200, plant.attackDamage * 5);
-        SetDamage(dmg);
-    }
+    private Board board;
+    private bool arrived;
+    private float timer;
+    private float bombTimer;
+    private static readonly Vector3 Destination = new Vector3(-10.5f, 7.5f, 0f);
+
+    private bool God => Lawnf.TravelAdvanced(3001) && Lawnf.GetPlantCount(934, board) >= 6
+        && Lawnf.GetPlantCount(909, board) + Lawnf.GetPlantCount(920, board) >= 6;
 
     private void Awake()
     {
-        board = GetComponentInParent<Board>();
-        var systems = GetComponentsInChildren<ParticleSystem>(true);
-        if (systems.Length > 0) particleSystem1 = systems[0];
-        if (systems.Length > 1) particleSystem2 = systems[1];
-        targetPosition = transform.position;
+        Instance = this;
+        board = GetComponentInParent<Board>() ?? Board.Instance;
+        deathTime = 15f;
     }
 
-    private void God()
+    private void OnDestroy() { if (Instance == this) Instance = null; }
+
+    public void SetDamage()
     {
-        int dmg = damage > 0 ? damage : 200;
-        var zombies = Lawnf.GetAllZombies(board);
-        foreach (var z in zombies)
+        deathTime += 15f;
+        var sources = Lawnf.GetPlants(934, board);
+        damage = 40 * sources.Count;
+        if (board.boardTag.isFruitNinjia2)
         {
-            if (z != null && z.theStatus != 1 && !z.isMindControlled)
-                z.TakeDamage(0, dmg);
+            if (sources.Count > 0)
+            {
+                var plant = sources[0];
+                damage = (int)(plant.attackDamage * plant.GetAttributeSpeed() * (1 + plant.GetAttributeCount()) / 10f);
+            }
+            deathTime = 1000000f;
         }
-        if (solarBomb != null)
-        {
-            var bomb = Instantiate(solarBomb, transform.position, Quaternion.identity, board != null ? board.transform : null);
-            Destroy(bomb, 2f);
-        }
+        if (God) damage *= 5;
     }
 
     private void Update()
     {
-        if (board == null || board != Board.Instance || board.over || GameAPP.theGameStatus != 0) return;
-        float dt = Time.deltaTime;
+        if (board == null || board != Board.Instance) return;
         if (!arrived)
         {
-            transform.position = Vector3.MoveTowards(transform.position, targetPosition, 5f * dt);
-            if (Vector3.Distance(transform.position, targetPosition) <= 0.1f)
-            {
-                arrived = true;
-                God();
-            }
-            return;
+            transform.position = Vector3.Lerp(transform.position, Destination, Mathf.Clamp01(5f * Time.deltaTime));
+            arrived = Vector3.Distance(transform.position, Destination) < .5f;
         }
-        timer += dt;
-        timer2 += dt;
-        if (timer >= 0.5f)
-        {
-            timer = 0f;
-            int dmg = Mathf.Max(50, damage > 0 ? damage : 200);
-            foreach (var z in Lawnf.GetAllZombies(board))
-                if (z != null && z.theStatus != 1 && !z.isMindControlled)
-                    z.TakeDamage(0, dmg);
-        }
-        if (timer2 >= 1f)
-        {
-            timer2 = 0f;
-            board?.GetSun(Lawnf.TravelUltimate(14) ? 50 : 25);
-        }
-        deathTime -= dt;
-        if (deathTime <= 0f) Destroy(gameObject);
-    }
+        if (!arrived || GameAPP.theGameStatus != 0) return;
 
-    public void SetDamage()
-    {
-        if (board == null || board != Board.Instance || board.over) return;
-        int plants = Lawnf.GetPlantCount(board);
-        int baseDmg = Lawnf.TravelAdvanced(2012) ? 400 : 200;
-        damage = Mathf.Max(damage, baseDmg + plants * 25);
-        if (particleSystem1 != null && !particleSystem1.isPlaying) particleSystem1.Play();
-        if (particleSystem2 != null && !particleSystem2.isPlaying) particleSystem2.Play();
+        if ((bombTimer -= Time.deltaTime) < 0f)
+        {
+            bombTimer = 9f;
+            if (God && solarBomb != null) Instantiate(solarBomb, board.transform);
+        }
+        if ((timer -= Time.deltaTime) < 0f)
+        {
+            timer = .5f;
+            int amount = damage + 60;
+            if (board.theSun > 15000) { board.UseSun(200); amount *= 3; }
+            if (Lawnf.TravelUltimate(23)) amount *= 3;
+            foreach (Zombie zombie in Lawnf.GetAllZombies(board))
+                if (zombie != null && !zombie.isMindControlled && zombie.theStatus is not (1 or 12 or 13 or 21 or 22 or 23 or 24))
+                    zombie.TakeSourcedDamage(DamageType.Shieldless, amount, (MixData.PlantType)934);
+        }
+        deathTime -= Time.deltaTime;
+        if (deathTime <= 0f && God) deathTime = 15f;
+        else if (deathTime <= 0f) Destroy(gameObject);
     }
 }
-
-
-

@@ -21,11 +21,7 @@ public class UltimateFly : CactusBlover
         return null;
     }
 
-    public override GameObject AnimShoot() => Shoot1();
-
-    public override GameObject Shoot2() => Shoot1();
-
-    public override GameObject Shoot1()
+    protected override Bullet Shoot1()
     {
         if (board?.zombieArray == null || GameAPP.theGameStatus != 0) return null;
 

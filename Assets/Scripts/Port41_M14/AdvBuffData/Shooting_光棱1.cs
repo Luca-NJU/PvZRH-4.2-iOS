@@ -39,8 +39,7 @@ namespace AdvBuffData
         public override void OnSelect(Board board)
                 {
                     if (board == null) return;
-                    GameObject prefab = Resources.Load<GameObject>("Items/EndoflameShip/EndoflameShip")
-                        ?? Resources.Load<GameObject>("items/endoflameship/EndoflameShip");
+                    GameObject prefab = Resources.Load<GameObject>("items/endoflameship/EndoflameShip");
                     if (prefab != null)
                     {
                         var go = UnityEngine.Object.Instantiate(prefab, board.transform);

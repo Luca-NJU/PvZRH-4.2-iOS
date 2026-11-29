@@ -29,7 +29,7 @@ public class UltimateFume : IceDoomFume
     {
         if (board == null || CreateBullet.Instance == null) return;
         Vector3 p = transform.position + Vector3.right * 0.4f;
-        int dmg = Mathf.Max(80, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
+        int dmg = attackDamage;
         for (int i = 0; i < 3; i++)
         {
             var go = CreateBullet.Instance.SetBullet(p.x + UnityEngine.Random.Range(-0.1f, 0.2f), p.y + (i - 1) * 0.15f, thePlantRow, 24, 0);

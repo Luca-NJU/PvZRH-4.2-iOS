@@ -3,8 +3,6 @@ using UnityEngine;
 
 public class HypnoSquash : Squash
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     private readonly HashSet<Zombie> squashTargets = new HashSet<Zombie>();
 

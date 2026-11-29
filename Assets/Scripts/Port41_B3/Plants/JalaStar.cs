@@ -9,6 +9,7 @@ public class JalaStar : Plant
     protected override void Awake()
     {
         base.Awake();
+        attributeCountdown = 1f;
         if (shoots.Count == 0)
         {
             for (int i = 1; i <= 5; i++)
@@ -22,25 +23,13 @@ public class JalaStar : Plant
     protected override void Start()
     {
         base.Start();
-        AttributeEvent();
+        if (anim != null) anim.SetTrigger("shake");
+        GameAPP.PlaySound(39, .5f);
     }
 
-    public void AttributeEvent()
-    {
-        if (anim != null)
-        {
-            anim.SetTrigger("shake");
-        }
-        Invoke("DelayExplode", 1.0f);
-    }
+    public override void AttributeEvent() => Die();
 
-    private void DelayExplode()
-    {
-        DieEvent();
-        base.Die();
-    }
-
-    public void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (_hasExploded)
         {
@@ -76,13 +65,7 @@ public class JalaStar : Plant
 
     public override void Crashed()
     {
-        DieEvent();
-        base.Crashed();
+        if (!TravelRoguePlant.HasCrushProtection(this)) Die();
     }
 
-    public override void Die(int reason = 0)
-    {
-        DieEvent();
-        base.Die(reason);
-    }
 }

@@ -3,12 +3,31 @@ using UnityEngine;
 
 public class RandomZombie : ConeZombie
 {
+	private static readonly int[] EvePool =
+	{
+		0, 1, 2, 4, 3, 8, 5, 15, 9, 109, 100, 101, 103, 106, 111, 21, 24, 30,
+		58, 59, 17, 61, 20, 14, 16, 18, 27, 33, 32, 35, 36, 38, 39, 40, 31,
+		121, 68, 66, 72
+	};
+
+	public bool buff;
 	private bool hasRolledReplacement;
 
 	protected override int FirstArmorTakeDamage(int damage)
 	{
 		base.FirstArmorTakeDamage(damage);
 		return 0;
+	}
+
+	protected override void BodyTakeDamage(int damage)
+	{
+		// Head loss opens an intact box even when the hit bypassed its helmet.
+		if (!hasRolledReplacement && theStatus != 1 && theHealth - damage < theMaxHealth / 3)
+		{
+			FirstArmorFall();
+			return;
+		}
+		base.BodyTakeDamage(damage);
 	}
 
 	protected override void FirstArmorFall()
@@ -18,78 +37,90 @@ public class RandomZombie : ConeZombie
 
 		hasRolledReplacement = true;
 		Vector3 position = shadow != null ? shadow.transform.position : transform.position;
-		GameObject replacement = null;
-		for (int attempt = 0; replacement == null && attempt < 64; attempt++)
+		if (!TryAwardBuff())
 		{
-			replacement = SetRandomZombie(position);
-		}
-		if (replacement != null && replacement.TryGetComponent<Zombie>(out var zombie))
-		{
-			if (isMindControlled && !zombie.isMindControlled)
-				zombie.SetMindControl(mustControl: true);
-
-			RandomEvent(zombie);
+			var replacement = SetRandomZombie(position);
+			if (replacement != null && replacement.TryGetComponent<Zombie>(out var zombie))
+			{
+				if (!zombie.isMindControlled)
+					board.boardEntity?.AddWaveZombie(board.theWave, zombie);
+				RandomEvent(zombie);
+			}
 		}
 		ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, position + Vector3.up, board.VisualRow(theZombieRow));
 		Die(2);
 	}
 
-	protected virtual GameObject SetRandomZombie(Vector3 pos)
+	private bool TryAwardBuff()
 	{
-		var factory = board.createZombie;
-		if (factory == null)
-			return null;
+		if (!board.boardTag.isSuperRandom || (!buff && (Random.Range(0, 50) != 0
+			|| board.lastRandomBuffTime != 0f || board.isIZ || board.boardTag.isIZ || isMindControlled)))
+			return false;
 
-		if (board.isEveStarted || (GameAPP.theBoardType == 1 && GameAPP.theBoardLevel == 39))
-		{
-			return GetEveZombie(pos, factory);
-		}
-		if (Random.Range(0, 36) < 24)
-		{
-			return factory.SpawnCombatZombie(theZombieRow, Random.Range(0, 24), pos.x, isMindControlled);
-		}
-		return factory.SpawnCombatZombie(theZombieRow, Random.Range(100, 112), pos.x, isMindControlled);
+		var travel = TravelMgr.Instance;
+		if (travel == null) return false;
+		var pool = new List<object>();
+		foreach (var advanced in travel.GetAdvancedBuffPool()) pool.Add(advanced);
+		foreach (UltiBuff ultimate in System.Enum.GetValues(typeof(UltiBuff)))
+			if (!travel.HasUltiBuff((int)ultimate)) pool.Add(ultimate);
+		if (pool.Count == 0) return false;
+
+		var selected = pool[Random.Range(0, pool.Count)];
+		if (selected is UltiBuff ulti) travel.GetUltiBuff(ulti);
+		else travel.GetNormalBuff((AdvBuff)selected);
+		InGameText.Instance?.EnableText(travel.GetText(selected), 10f);
+		board.lastRandomBuffTime = board.boardTag.isUltimateSuperRandom ? 10f : 30f;
+		return true;
 	}
 
-	private GameObject GetEveZombie(Vector3 pos, CreateZombie factory)
+	protected virtual GameObject SetRandomZombie(Vector3 pos)
 	{
-		List<int> candidates = GameAPP.zombiePrefab.GetRegisteredIds();
-		while (candidates.Count > 0)
+		int id = RollReplacementType();
+		if (id < 0 || board.createZombie == null) return null;
+		var unit = board.createZombie.SpawnCombatZombie(theZombieRow, id, pos.x, isMindControlled, fromBlindBox: true);
+		if (board.isEveStarted && id == 68 && unit != null && unit.TryGetComponent<Zombie>(out var z))
 		{
-			int index = Random.Range(0, candidates.Count);
-			int id = candidates[index];
-			if (GameAPP.zombiePrefab[id] != null)
-			{
-				return factory.SpawnCombatZombie(theZombieRow, id, pos.x, isMindControlled);
-			}
-			candidates.RemoveAt(index);
+			z.theMaxHealth /= 2;
+			z.theHealth = (int)z.theHealth / 2;
 		}
-		return null;
+		return unit;
+	}
+
+	protected virtual int RollReplacementType()
+	{
+		if (board.isEveStarted)
+			return PickReadyType(new List<int>(EvePool), matchTerrain: false);
+
+		List<int> candidates;
+		if (GameAPP.theBoardType == (int)LevelType.StarAdvanture &&
+			AdvantureConfig.TryGetRandomZombieTypes((AdvantureLevel)GameAPP.theBoardLevel, out var adventureTypes))
+		{
+			candidates = adventureTypes.ConvertAll(type => (int)type);
+		}
+		else
+		{
+			candidates = GameAPP.zombiePrefab.GetRegisteredIds();
+			candidates.RemoveAll(id => TypeMgr.BannedInRandomZombies((ZombieType)id)
+				|| TypeMgr.UltimateZombie((ZombieType)id)
+				|| (isMindControlled && TypeMgr.UselessHypnoZombie((ZombieType)id)));
+		}
+		int rolled = PickReadyType(candidates, matchTerrain: true);
+		return rolled < 0 && GameAPP.zombiePrefab[0] != null ? 0 : rolled;
+	}
+
+	protected int PickReadyType(List<int> candidates, bool matchTerrain)
+	{
+		bool water = matchTerrain && board.GetBoxType(Column, theZombieRow) == BoxType.Water;
+		candidates.RemoveAll(id => (matchTerrain && water != TypeMgr.WaterZombie((ZombieType)id))
+			|| GameAPP.zombiePrefab[id] == null);
+		return candidates.Count == 0 ? -1 : candidates[Random.Range(0, candidates.Count)];
 	}
 
 	protected virtual void RandomEvent(Zombie zombie)
 	{
-		if (board.isEveStarted && zombie.theZombieType == 200)
-		{
-			switch (zombie.theZombieType)
-			{
-			case 20:
-				zombie.theHealth *= 2f;
-				zombie.theMaxHealth *= 2;
-				break;
-			case 200:
-				zombie.theMaxHealth = 8000;
-				zombie.theHealth = 8000f;
-				break;
-			}
-		}
-		float num = (float)Random.Range(1, 6) / 5f;
-		zombie.theHealth *= num;
-		zombie.theMaxHealth = (int)((float)zombie.theMaxHealth * num);
-		zombie.theFirstArmorHealth = (int)((float)zombie.theFirstArmorHealth * num);
-		zombie.theFirstArmorMaxHealth = (int)((float)zombie.theFirstArmorMaxHealth * num);
-		zombie.theSecondArmorHealth = (int)((float)zombie.theSecondArmorHealth * num);
-		zombie.theSecondArmorMaxHealth = (int)((float)zombie.theSecondArmorMaxHealth * num);
+		int roll = Random.Range(1, 7);
+		if (board.isEveStarted) roll = Random.Range(1, 6);
+		Lawnf.SetZombieHealth(zombie, roll / 5f);
 	}
 
 	protected override void FirstArmorBroken()

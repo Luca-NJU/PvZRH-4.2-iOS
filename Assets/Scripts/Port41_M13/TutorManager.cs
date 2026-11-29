@@ -310,7 +310,7 @@ public class TutorManager : MonoBehaviour
                 {
                     ClearPlant(2, 2);
                     CreatePlant.Instance?.SetPlant(2, 2, (int)PlantType.WallNut, isFreeSet: true);
-                    var fert = Resources.Load<GameObject>("Items/Fertilize/Ferilize");
+                    var fert = Resources.Load<GameObject>("items/fertilize/Ferilize");
                     if (fert != null) Instantiate(fert, new Vector3(-4f, 2f, 0f), Quaternion.identity, board.transform);
                     GameAPP.PlaySound(8);
                     InGameText.Instance?.ShowText("这里有一个坚果墙，试试给他肥料会有什么效果", 8f, -400f);

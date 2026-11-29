@@ -2,58 +2,54 @@ using UnityEngine;
 
 public class SuperPumpkin : BloverPumpkin
 {
-    private float _fireTimer = 4f;
-
-    protected override void PlantUpdate()
-    {
-        base.PlantUpdate();
-        if (GameAPP.theGameStatus != 0) return;
-        _fireTimer -= Time.deltaTime;
-        if (_fireTimer <= 0f)
-        {
-            _fireTimer = 3f;
-            if (Board.Instance != null && Board.Instance.zombieArray != null)
-            {
-                foreach (GameObject item in Board.Instance.zombieArray)
-                {
-                    if (item != null && item.TryGetComponent<Zombie>(out var z) && !z.isMindControlled && z.theZombieRow == thePlantRow && z.theStatus != 1)
-                    {
-                        Port41BulletHelper.SpawnBullet(transform.position.x + 0.4f, transform.position.y + 0.5f, thePlantRow, 37, 0, 30);
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    public override void AttributeEvent()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
-        {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
-        }
-    }
-
-    protected virtual void CreateFly()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
+    protected LittleFly littleFly;
 
     protected override void Start()
     {
         base.Start();
-        if (attributeCountdown <= 0f) attributeCountdown = 5f;
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        this.SetAttributeCountdown(10f);
+        Invoke(nameof(CreateFly), 0f);
+    }
+
+    public override void AttributeEvent()
+    {
+        if (board == null || board.createPlant == null) return;
+        this.SetAttributeCountdown(30f);
+        int column = Random.Range(Mathf.Max(0, thePlantColumn - 1), Mathf.Min(board.boxType.GetLength(0) - 1, thePlantColumn + 1) + 1);
+        int row = Random.Range(Mathf.Max(0, thePlantRow - 1), Mathf.Min(board.roadNum - 1, thePlantRow + 1) + 1);
+        var summoned = board.createPlant.SetPlant(column, row, (int)MixData.PlantType.CactusBlover);
+        if (summoned != null)
+            CreateParticle.SetParticle(11, summoned.transform.position, row);
+    }
+
+    public virtual GameObject GetFly() => Resources.Load<GameObject>("plants/pumpkin/superpumpkin/LittleFly");
+
+    public virtual void CreateFly()
+    {
+        if (board == null || littleFly != null) return;
+        GameObject prefab = GetFly();
+        if (prefab == null) return;
+        var position = shadow.transform.position + new Vector3(-.5f, Random.Range(1.3f, 1.5f), 0f);
+        var instance = Instantiate(prefab, position, Quaternion.identity, board.transform);
+        if (!instance.TryGetComponent(out littleFly))
+        {
+            Destroy(instance);
+            return;
+        }
+        littleFly.theFlyRow = thePlantRow;
+        littleFly.parentPlant = this;
+        littleFly.fromType = (MixData.PlantType)thePlantType;
+    }
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    {
+        base.OnMove(originalColumn, originalRow, newColumn, newRow);
+        if (littleFly != null) littleFly.theFlyRow = newRow;
+    }
+
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
+    {
+        if (littleFly != null) littleFly.Die();
+        base.DieEventMustExecute(reason);
     }
 }

@@ -277,13 +277,15 @@ public sealed class TouchSkillRouter : MonoBehaviour
         }
         if (plant is TowerPlant tower && Board.Instance != null && Board.Instance.boardTag.isTowerDefence)
             return new PlantTouchTarget(tower, tower.OpenUpgradeMenu);
-        if (plant is Pumpiner pumpiner)
-            return new PlantTouchTarget(pumpiner, () => { pumpiner.OnClicked(); pumpiner.SendMessage("OnMouseDown", SendMessageOptions.DontRequireReceiver); });
         if (plant is DoomFume fume) return new PlantTouchTarget(fume, () => fume.Shoot());
         if (plant is SuperSunNut nut) return new PlantTouchTarget(nut, () => nut.SummonAndRecover());
         if (plant is DoomJalapeno jalapeno)
             return new PlantTouchTarget(jalapeno, () => jalapeno.SendMessage("OnMouseDown", SendMessageOptions.DontRequireReceiver));
-        return new PlantTouchTarget(plant, () => plant.SendMessage("OnMouseDown", SendMessageOptions.DontRequireReceiver));
+        return new PlantTouchTarget(plant, () =>
+        {
+            if (!plant.OnClicked(Mouse.Instance))
+                plant.SendMessage("OnMouseDown", SendMessageOptions.DontRequireReceiver);
+        });
     }
 
     private sealed class PlantTouchTarget : ITouchSkillTarget

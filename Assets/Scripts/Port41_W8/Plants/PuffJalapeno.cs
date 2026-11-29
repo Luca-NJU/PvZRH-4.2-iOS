@@ -1,92 +1,34 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class PuffJalapeno : Plant
 {
-    protected override void Awake()
+    private bool armed;
+    private bool detonated;
+
+    protected override void OnFixedUpdate()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (armed || board == null || shadow == null) return;
+        foreach (var hit in Physics2D.OverlapCircleAll(shadow.transform.position, 1f, zombieLayer))
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            if (!hit.TryGetComponent<Zombie>(out var zombie) || zombie.theZombieRow != thePlantRow || zombie.isMindControlled) continue;
+            armed = true;
+            anim.Play("explode");
+            GameAPP.PlaySound(39, .5f);
+            return;
         }
     }
 
-    protected override void Start()
+    public void AnimExplode()
     {
-        base.Start();
-        Invoke(nameof(AnimExplode), 0.75f);
+        if (detonated || board == null) return;
+        detonated = true;
+        board.boardAction.CreateFireLine(thePlantRow, attackDamage, fromType: thePlantType);
+        Die();
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+    public override bool OnCrash()
     {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 600);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 2, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    public virtual void AnimExplode()
-    {
-        if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        ScreenShake.TriggerShake(0.08f);
-    }
-    public virtual void OnCrash()
-    {
-        if (board != null) new BoardAction(board).CreateFireLine(thePlantRow, 1800);
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 2.2f))
-        {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20));
-                break;
-            }
-        }
+        AnimExplode();
+        return true;
     }
 }

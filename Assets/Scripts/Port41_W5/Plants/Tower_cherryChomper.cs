@@ -33,22 +33,14 @@ public class Tower_cherryChomper : TowerPlant
 
     public override void Upgrade() => Upgrade(TowerUpgradeType.Upgraded);
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive()
-            && chewing && attributeCountdown <= 0f)
-            AttributeEvent();
-    }
-
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (!chewing) return;
         chewing = false;
         attributeCountdown = 0f;
         if (anim == null) return;
         anim.SetTrigger("swallow");
-        anim.SetBool("chew", false);
+        anim.ResetTrigger("chew");
     }
 
     protected override void FixedUpdate()
@@ -64,7 +56,7 @@ public class Tower_cherryChomper : TowerPlant
         if (board == null || bitePending || chewing) return;
         foreach (var zombie in Lawnf.GetAllZombies(board))
         {
-            if (CanBite(zombie) && zombie.theAttackTarget == gameObject)
+            if (zombie != null && zombie.theAttackTarget == gameObject)
             {
                 StartBite(zombie);
                 return;
@@ -80,13 +72,9 @@ public class Tower_cherryChomper : TowerPlant
         {
             if (!BulletHitFilter.TryResolveZombie(collider, out var zombie) || !CanBite(zombie))
                 continue;
-            switch (zombie.theStatus)
-            {
-                case 7: case 10: case 12: case 16: case 20: case 21: case 22: case 23: case 24: case 44:
-                    continue;
-            }
-            if (zombie.transform.position.x >= minX) continue;
-            minX = zombie.transform.position.x;
+            float x = zombie.shadow != null ? zombie.shadow.transform.position.x : zombie.transform.position.x;
+            if (x >= minX) continue;
+            minX = x;
             candidate = zombie;
         }
         if (candidate != null) StartBite(candidate);
@@ -94,8 +82,8 @@ public class Tower_cherryChomper : TowerPlant
 
     private bool CanBite(Zombie zombie)
         => zombie != null && zombie.theZombieRow == thePlantRow && !zombie.isMindControlled
-            && !zombie.IsAwaitingVisibleEntrance
-            && zombie.theStatus != 1 && zombie.theStatus != 2 && zombie.theStatus != 3;
+            && !zombie.IsAwaitingVisibleEntrance && !zombie.beforeDying
+            && zombie.theStatus is not (1 or 7 or 10 or 12 or 16 or 20 or 21 or 22 or 23 or 24 or 44);
 
     private void StartBite(Zombie target)
     {
@@ -109,12 +97,13 @@ public class Tower_cherryChomper : TowerPlant
     {
         if (CanBite(targetZombie))
         {
-            if (!TypeMgr.IsGargantuar(targetZombie.theZombieType))
+            if (TypeMgr.IsGargantuar(targetZombie.theZombieType))
+                targetZombie.TakeSourcedDamage(DamageType.Shieldless, this.ScaleMaLiangDamage(40), (MixData.PlantType)thePlantType);
+            else if ((uint)(targetZombie.theStatus - 1) > 2u)
             {
                 Chomp();
                 return;
             }
-            targetZombie.TakeSourcedDamage(DamageType.Shieldless, 40, (MixData.PlantType)thePlantType);
         }
         ChompBack();
     }
@@ -122,7 +111,8 @@ public class Tower_cherryChomper : TowerPlant
     public virtual void Chomp()
     {
         if (board == null || targetZombie == null) return;
-        Vector2 position = targetZombie.transform.position + Vector3.up * 0.5f;
+        Vector2 position = (targetZombie.shadow != null ? targetZombie.shadow.transform.position : targetZombie.transform.position)
+            + Vector3.up * 0.5f;
         targetZombie.Die(2);
         targetZombie = null;
         bitePending = false;

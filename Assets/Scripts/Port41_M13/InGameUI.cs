@@ -270,6 +270,8 @@ public class InGameUI : BaseMenu
     }
     private void OnAutoNextWaveButtonClick(UIButton button)
     {
+        if (board != null && board.IsMaLiangBoard && board.theWave <= board.theMaxWave * .5f)
+            board.AutoMaLiangWave = !board.AutoMaLiangWave;
         UpdateNextWaveButtons();
     }
     public void OnCameraScaleButtonClick()
@@ -305,7 +307,7 @@ public class InGameUI : BaseMenu
     }
     private void OnNextWaveButtonClick(UIButton button)
     {
-        if (board != null && GameAPP.theGameStatus == 0)
+        if (board != null && GameAPP.theGameStatus == 0 && (!board.IsMaLiangBoard || board.CanStartMaLiangWave))
             board.newZombieWaveCountDown = 0.01f;
     }
     public void OnShowPlantHealthButtonClick()
@@ -459,7 +461,8 @@ public class InGameUI : BaseMenu
             private void UpdateNextWaveButtons()
     {
         if (nextWaveButton != null)
-            nextWaveButton.gameObject.SetActive(GameAPP.theGameStatus == 0 && board != null && board.theWave < board.theMaxWave);
+            nextWaveButton.gameObject.SetActive(GameAPP.theGameStatus == 0 && board != null && board.theWave < board.theMaxWave
+                && (!board.IsMaLiangBoard || board.CanStartMaLiangWave));
     }
 }
 

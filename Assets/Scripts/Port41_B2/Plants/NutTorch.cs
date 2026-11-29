@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class NutTorch : SquashTorch
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override bool SummonPlant(int dmg = 300)
     {

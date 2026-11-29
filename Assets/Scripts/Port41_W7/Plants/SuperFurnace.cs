@@ -1,92 +1,65 @@
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class SuperFurnace : AdvancedFurnuce
 {
     private float shootTimer;
 
-    protected override bool UsesLegacyFurnaceAttack => false;
-
-    protected override void Awake()
-    {
-        base.Awake();
-        isFly = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
     protected override void Start()
     {
         base.Start();
-        EvolutionSnowSystem.RegisterWarmthPlant(this, 1);
+        Near();
     }
 
-    protected override void Update()
+    public virtual void Near()
     {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0 && !(this is UltimateFurnace)) ShootUpdate();
+        if (board == null || !Lawnf.Get3x3Plants(thePlantColumn, thePlantRow).Exists(p => p is SuperFurnace && p != this)) return;
+        var position = shadow.transform.position + Vector3.up * .5f;
+        Die((int)DieReason.BySelf);
+        Lawnf.SetDroppedCard((Vector2)position, (PlantType)thePlantType);
+        InGameText.Instance?.EnableText("距离其他小松炉太近", 3f);
     }
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => Near();
+    public override void GetShield(float value) { }
 
     public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 8f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
+        if (board == null) return;
+        SetAttributeCountdown(3f);
+        MeltNearbyIce(1, false);
+        foreach (var plant in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
         {
-            if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
+            if (plant == null || plant.theFreezeCountDown <= 0f) continue;
+            plant.theFreezeCountDown = 0f;
+            if (plant.TryGetComponent<Animator>(out var animator)) animator.speed = plant.thePlantSpeed;
         }
+        if (TravelMgr.Instance?.data?.unlockedPlants?.Contains((TravelUnlocks)27) != true) return;
+        var ingredient = Lawnf.Get1x1Plants(thePlantColumn, thePlantRow).Find(p => p.thePlantType == 1409);
+        if (ingredient == null) return;
+        ingredient.Die((int)DieReason.ByMix);
+        Die((int)DieReason.ByMix);
+        board.createPlant.SetPlant(thePlantColumn, thePlantRow, (int)PlantType.UltimateFurnace, isFreeSet: true);
     }
-    public virtual void GetShield()
+
+    protected override void OnUpdate()
     {
-        Recover(25);
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-    }
-    public virtual void MixUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void Near()
-    {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void OnMove()
-    {
-        if (board != null) board.EnsureGridSystem();
-    }
-    public virtual void ShootUpdate()
-    {
-        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive() || anim == null) return;
+        if (this is UltimateFurnace) return;
         shootTimer -= Time.deltaTime;
-        if (shootTimer >= 0f) return;
+        if (shootTimer > 0f) return;
         shootTimer = 15f;
-        anim.SetTrigger("shoot");
+        if (anim != null) anim.SetTrigger("shoot");
     }
 
     protected virtual void AnimShoot()
     {
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, transform.Find("water2"),
-            new Vector3(0.45f, 0.35f, 0f));
-        Bullet_iceBlock_recover.LaunchHome(this, origin, BulletStatus.Super);
+        if (board == null || shadow == null) return;
+        Vector3 origin = shoot != null ? shoot.position : transform.position;
+        var shot = Port41BulletHelper.SpawnBullet(origin.x, origin.y, thePlantRow, 137, (int)BulletMoveWay.Throw);
+        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) return;
+        bullet.parentPlant = gameObject;
+        bullet.fromType = (PlantType)thePlantType;
+        var mover = shot.GetComponent<Port41LobbedBulletMover>() ?? shot.AddComponent<Port41LobbedBulletMover>();
+        mover.InitArc(origin, shadow.transform.position, null, -Physics2D.gravity.y * 1.5f / 8f, 1f);
     }
 }

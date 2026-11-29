@@ -2,22 +2,18 @@ using UnityEngine;
 
 public class PeaChomper : Chomper
 {
+	protected virtual bool ShouldUpdateShooting => attributeCountdown > 0f;
+
 	protected override void Update()
 	{
 		base.Update();
-		if (attributeCountdown > 0f)
+		if (GameAPP.theGameStatus == 0 && this.IsPlantActive() && ShouldUpdateShooting)
 		{
 			PlantShootUpdate();
 		}
 	}
 
-	protected override void Swallow()
-	{
-		base.Swallow();
-		this.SetPlantStatus(PlantStatus.Default);
-	}
-
-	public GameObject AnimShoot()
+	public virtual GameObject AnimShoot()
 	{
 		Transform muzzle = transform.Find("Shoot");
 		if (board == null || CreateBullet.Instance == null || muzzle == null) return null;

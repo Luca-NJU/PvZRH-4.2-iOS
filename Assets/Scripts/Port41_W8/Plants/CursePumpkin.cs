@@ -44,44 +44,22 @@ public class CursePumpkin : Pumpkin
         }
     }
 
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 34, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
     public virtual void ApplyCurse()
     {
-        if (board == null || GameAPP.theGameStatus != 0 || !isActiveAndEnabled || !this.IsPlantActive()) return;
-        foreach (var zombie in Lawnf.GetAllZombies(board))
-        {
-            if (!Lawnf.InLandStatus(zombie) || zombie.theZombieRow != thePlantRow || zombie.theHealth <= 0
-                || Mathf.Abs(zombie.transform.position.x - transform.position.x) > 4f)
-                continue;
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-            break;
-        }
+        if (board == null) return;
+        var candidates = Lawnf.GetAllPlants(board);
+        candidates.RemoveAll(p => p == this || p.isPot || p.isFly || p.isPumpkin || TypeMgr.IsLily(p));
+        var inside = new HashSet<int>();
+        foreach (var plant in candidates)
+            if (plant.GetProtectingPumpkin() == this)
+                inside.Add(plant.thePlantType);
+        if (inside.Count > 0) candidates.RemoveAll(p => !inside.Contains(p.thePlantType));
+        if (candidates.Count == 0) return;
+        foreach (var plant in candidates)
+            EffectManager.SetFixedCurse(plant, TotalCurse / candidates.Count);
     }
-    public virtual void DieEvent()
-    {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        if (board != null) new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: 900);
-    }
+
+    public override void DieEvent(DieReason reason = DieReason.Default) => ApplyCurse();
 
     protected void DoPortExplosion(float radius = 2.5f)
     {

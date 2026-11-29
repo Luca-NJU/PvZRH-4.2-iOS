@@ -23,6 +23,7 @@ public class CreateItem : MonoBehaviour
         var type = (ItemType)theItemType;
         switch (type)
         {
+            case ItemType.DiamondCoin:
             case ItemType.SilverCoin:
             case ItemType.GoldCoin:
             case ItemType.SmallSilverCoin:
@@ -49,8 +50,9 @@ public class CreateItem : MonoBehaviour
         Board board = Board.Instance;
         if (board == null) return null;
 
-        GameObject prefab = GameAPP.coinPrefab[(int)type]
-            ?? Resources.Load<GameObject>("garden/GardenCoin");
+        GameObject prefab = GameAPP.coinPrefab[(int)type];
+        if (prefab == null && type == ItemType.DiamondCoin) prefab = Resources.Load<GameObject>("items/money/Diamond");
+        if (prefab == null) prefab = Resources.Load<GameObject>("garden/GardenCoin");
         if (prefab == null) return null;
 
         if (!freeSet && position == default && Mouse.Instance != null)
@@ -66,6 +68,9 @@ public class CreateItem : MonoBehaviour
         money.theMoveType = 1;
         switch (type)
         {
+            case ItemType.DiamondCoin:
+                money.moneyPrice = 1000;
+                break;
             case ItemType.GoldCoin:
                 money.moneyPrice = 300;
                 break;
@@ -91,7 +96,7 @@ public class CreateItem : MonoBehaviour
 
     public static MoneyInGarden SetMoney(Vector2 position, ItemType theItemType, Transform parent, float scale = 0.6f)
     {
-        GameObject prefab = GameAPP.coinPrefab[(int)theItemType] ?? Resources.Load<GameObject>("Items/Coin/Coin_gold");
+        GameObject prefab = GameAPP.coinPrefab[(int)theItemType] ?? Resources.Load<GameObject>("garden/GardenCoin");
         if (prefab == null) return null;
         GameObject go = Object.Instantiate(prefab, new Vector3(position.x, position.y, 0f), Quaternion.identity, parent);
         go.transform.localScale = Vector3.one * scale;

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-public class Caltrop : Plant
+public class Caltrop : Attacker
 {
 	private readonly HashSet<Zombie> vehiclesThisHit = new HashSet<Zombie>();
 

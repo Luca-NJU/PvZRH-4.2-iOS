@@ -51,10 +51,9 @@ public class KelpMine_water : Tanglekelp
         if (retiring) return;
         retiring = true;
         base.Die(reason);
-        DieEvent();
     }
 
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         if (exploded || board == null) return;
         exploded = true;

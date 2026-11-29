@@ -46,45 +46,6 @@ public class CabbageCaltrop : Caltrop
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Zombie tz = FindNearestZombieInRange(14f, false) ?? FindNearestZombieInRange(16f, true);
-        GameObject targetGo = tz != null ? tz.gameObject : null;
-        GameObject go = Port41BulletHelper.SpawnLobbedBullet(pos.x, pos.y, thePlantRow, targetGo, 27, dmg, 1.8f, 0.75f);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    protected override void AnimAttack()
-    {
-        if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 1.5f))
-        {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
-                z.TakeDamage(0, dmg);
-        }
-        GameAPP.PlaySound(57, 0.5f, 1f);
-    }
     public virtual void AnimSupply()
     {
         int bulletType = supplyBulletType;
@@ -104,7 +65,7 @@ public class CabbageCaltrop : Caltrop
         GameAPP.PlaySound(Random.Range(3, 5));
     }
 
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);
@@ -114,15 +75,5 @@ public class CabbageCaltrop : Caltrop
     public virtual void OnBulletHitLand()
     {
         var a = anim; if (a != null) a.SetTrigger("supply");
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

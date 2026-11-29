@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class CherryFume : FumeShroom
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     protected override Bullet Shoot1()
     {

@@ -1,105 +1,73 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class Bamboo : Plant
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
     protected override void Start()
     {
         base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
+        if (AdvantureData.GetResult(66, 1))
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            thePlantMaxHealth *= 2;
+            thePlantHealth *= 2;
+            UpdateText();
         }
     }
 
-    protected GameObject FirePortBullet(int altOffsetY = 0)
+    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
+        => Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
+
+    protected virtual void OnTriggerStay2D(Collider2D collision)
     {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 0, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
+        if (GameAPP.theGameStatus != 0 || !this.IsPlantActive() || !BulletHitFilter.TryResolveZombie(collision, out var zombie)
+            || zombie.isMindControlled || zombie.theHealth <= 0 || zombie.theStatus == (int)ZombieStatus.Dying) return;
+        if (Lawnf.TravelAdvanced(12015) || zombie.theZombieRow == thePlantRow && Lawnf.InPcLandStatus(zombie.theStatus))
+            CrashWithZombie(zombie, 1f);
     }
 
     public virtual void CrashWithZombie()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-        {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 4f)
-            {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80));
-                break;
-            }
-        }
-    }
-    public virtual void Instead()
-    {
-        if (thePlantHealth > 0) Recover(Mathf.Max(50, thePlantMaxHealth / 4));
+        var target = FindNearestZombieInRange(1f);
+        if (target != null) CrashWithZombie(target, 1f);
     }
 
-    protected void DoPortExplosion(float radius = 2.5f)
+    protected virtual void CrashWithZombie(Zombie zombie, float multiplier)
     {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
+        if (zombie == null || multiplier <= 0f || thePlantHealth <= 0) return;
+        switch (zombie.theZombieType)
         {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+            case 44: case 46: case 97: case 231: case 244: case 247: case 260: case 261: case 339:
+                return;
+        }
+        float health = zombie.theHealth + zombie.theFirstArmorHealth;
+        if (health <= thePlantHealth * multiplier)
+        {
+            GameAPP.PlaySound(Random.Range(0, 3));
+            FlashOnce();
+            TakeDamage((int)(health / multiplier));
+            zombie.theHealth = zombie.theFirstArmorHealth = zombie.theSecondArmorHealth = 0;
+            zombie.TakeSourcedDamage(DamageType.NormalAll, 1, (MixData.PlantType)thePlantType);
+            zombie.Die();
+            AdvantureMission.TryAddCount((AdvantureLevel)66);
+        }
+        else
+        {
+            int damage = (int)(thePlantHealth * multiplier);
+            ParticleManager.Instance?.SetParticle(109, shadow.transform.position + Vector3.up * .5f, thePlantRow);
+            Die();
+            zombie.TakeSourcedDamage(DamageType.Shieldless, damage, (MixData.PlantType)thePlantType);
+            GameAPP.PlaySound(Random.Range(8, 10));
         }
     }
 
-    protected virtual void OnTriggerStay2D(Collider2D collision)
+    protected override bool Instead(int damage) => false;
+    public override void TakeDamage(int damage)
     {
-        if (collision != null && collision.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
-        {
-            if (thePlantAttackCountDown <= 0f)
-            {
-                thePlantAttackCountDown = 0.5f;
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40));
-            }
-        }
+        base.TakeDamage(damage);
+        ReplaceSprite();
     }
 
     protected virtual void ReplaceSprite()
     {
-        float ratio = (float)thePlantHealth / Mathf.Max(1, thePlantMaxHealth);
-        for (int i = 0; i < transform.childCount; i++)
-        {
-            Transform child = transform.GetChild(i);
-            if (child == null) continue;
-            if (child.name.Contains("1")) child.gameObject.SetActive(ratio <= 0.66f);
-            else if (child.name.Contains("2")) child.gameObject.SetActive(ratio <= 0.33f);
-        }
+        if (transform.childCount != 0) Lawnf.ChangeSprite(thePlantHealth, thePlantMaxHealth, transform.GetChild(0).gameObject);
     }
 }

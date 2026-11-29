@@ -21,25 +21,6 @@ public class PotatoPuff : SmallPuff
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    protected void ProducePortResource()
-    {
-        if (CreateCoin.Instance != null)
-        {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
-        }
-    }
-
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         const int potatoPuffProjectile = 92;
@@ -59,9 +40,9 @@ public class PotatoPuff : SmallPuff
         return shot;
     }
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
-    public virtual void AttributeEvent()
+    public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
         attributeCountdown = 8f;
@@ -71,7 +52,7 @@ public class PotatoPuff : SmallPuff
             if (p != null && p.thePlantHealth < p.thePlantMaxHealth) p.Recover(40);
         }
     }
-    public virtual void DieEvent()
+    public override void DieEvent(DieReason reason = DieReason.Default)
     {
         AoeDamage.SmallBombPotato(transform.position, 2.2f, LayerMask.GetMask("Zombie"), thePlantRow, 1800, thePlantType);
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(8, transform.position, thePlantRow);
@@ -80,15 +61,5 @@ public class PotatoPuff : SmallPuff
     public virtual void Shoot1()
     {
         if (GameAPP.theGameStatus == 0) FirePortBullet();
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
     }
 }

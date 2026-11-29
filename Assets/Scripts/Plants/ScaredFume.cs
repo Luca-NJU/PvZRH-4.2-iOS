@@ -4,7 +4,7 @@ public class ScaredFume : Shooter
 {
 	private int shootType;
 
-	public override GameObject AnimShoot()
+	protected override GameObject FireShot()
 	{
 		Bullet bullet = Shoot1();
 		return bullet != null ? bullet.gameObject : null;

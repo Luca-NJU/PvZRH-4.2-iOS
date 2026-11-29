@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class DoomJalapeno : Plant
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     private bool _triggered;
     private bool _exploded;

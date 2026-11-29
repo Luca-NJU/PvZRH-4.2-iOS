@@ -31,7 +31,7 @@ public class PrizeMgr : MonoBehaviour
 		if (board != null && board.boardTag.snowBoss && transform.childCount > 0)
 		{
 			var image = transform.GetChild(0);
-			var snowAward = Resources.Load<Sprite>("Board/Award/SnowBossAword");
+			var snowAward = Resources.Load<Sprite>("board/award/SnowBossAword");
 			if (snowAward != null && image.TryGetComponent<SpriteRenderer>(out var spriteRenderer))
 			{
 				spriteRenderer.sprite = snowAward;

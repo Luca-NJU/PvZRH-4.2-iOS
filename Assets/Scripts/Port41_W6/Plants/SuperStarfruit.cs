@@ -1,102 +1,27 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class SuperStarfruit : LanternStarFruit
 {
-    protected override void Awake()
-    {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
+    protected override int GetBulletType() => this.GetLightLevel() > 0 ? 48 : 39;
 
-    protected override void Start()
+    protected override void OnUpdate()
     {
-        base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
-    }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
         if (this.GetLightLevel() >= 4 && board.bigStarActiveCountDown <= 0f)
-        {
             board.ActiveCreateMeteorite();
-        }
     }
 
-    protected void ProducePortResource()
+    protected override GameObject SetBullet(Vector3 origin, Vector2 direction, int bulletType, int damage)
     {
-        if (CreateCoin.Instance != null)
+        int magnetCount = MagnetSystem.GetPlants(this).Count;
+        int boosted = (int)(damage * Mathf.Min(2f, 1f + magnetCount * .05f));
+        var obj = Port41BulletHelper.SpawnBullet(origin.x, origin.y, thePlantRow, bulletType, -1, boosted);
+        if (obj != null && obj.TryGetComponent<Bullet_star>(out var bullet))
         {
-            CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+            bullet.fromType = (MixData.PlantType)thePlantType;
+            bullet.parentPlant = gameObject;
+            bullet.BeginLanternShot(direction, direction.x < -.8f, this.GetLightLevel() >= 3
+                ? BulletStatus.Lanternstar_advanced : BulletStatus.Default);
         }
-    }
-
-    protected GameObject FirePortBullet(int altOffsetY = 0)
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60);
-        Transform shootTr = transform.Find("Shoot");
-        if (shootTr == null) shootTr = transform.Find("shoot");
-        Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));
-        Vector2[] dirs = new Vector2[] { Vector2.right, new Vector2(0.707f, 0.707f), Vector2.up, new Vector2(-0.707f, 0.707f), new Vector2(0.707f, -0.707f) };
-        GameObject first = null;
-        foreach (var d in dirs)
-        {
-            var g = Port41BulletHelper.SpawnDirectionalBullet(pos.x, pos.y, thePlantRow, d, 30, dmg, 7.5f, false);
-            if (first == null) first = g;
-        }
-        GameObject go = first;
-        GameAPP.PlaySound(Random.Range(3, 5));
-        return go;
-    }
-
-    protected override int GetBulletType() => 30;
-
-    public override GameObject AnimShoot()
-    {
-        if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 30, 0, dmg);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        return go;
-    }
-
-    public virtual void OnCreate()
-    {
-        if (board != null) board.EnsureGridSystem();
-    }
-
-    protected void DoPortExplosion(float radius = 2.5f)
-    {
-        if (board == null) return;
-        foreach (var z in Lawnf.GetAllZombies(board))
-        {
-            if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
-        }
-    }
-
-    protected override void SetBullet(Transform _transform, BulletMoveWay theMovingWay)
-    {
-        if (board == null || _transform == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        GameObject go = Port41BulletHelper.SpawnBullet(_transform.position.x, _transform.position.y, thePlantRow, 30, (int)theMovingWay, dmg);
-        if (go != null && go.TryGetComponent<Bullet>(out var b))
-            b.transform.rotation = _transform.rotation;
+        return obj;
     }
 }

@@ -27,7 +27,7 @@ public class UltimateSunGatlingPuff : UltimateSnowGatlingPuff
 
     protected override int GetGatlingPuffBulletType() => 95;
 
-    public override GameObject AnimShoot() => FirePortBullet();
+    protected override GameObject FireShot() => FirePortBullet();
 
     public override void Shoot2()
     {

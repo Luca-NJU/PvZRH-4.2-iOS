@@ -2,13 +2,11 @@ using UnityEngine;
 
 public class SuperThreePeater : ThreePeater
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     private const int ProjectileType = 87;
     private bool retiring;
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

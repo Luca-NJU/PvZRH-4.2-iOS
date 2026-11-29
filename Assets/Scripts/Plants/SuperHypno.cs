@@ -2,7 +2,7 @@ using UnityEngine;
 
 public class SuperHypno : PeaShooter
 {
-	public override GameObject AnimShoot() => Shoot1()?.gameObject;
+	protected override GameObject FireShot() => Shoot1()?.gameObject;
 
 	protected override Bullet Shoot1()
 	{

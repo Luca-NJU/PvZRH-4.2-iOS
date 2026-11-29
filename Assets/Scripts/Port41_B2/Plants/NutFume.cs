@@ -1,66 +1,48 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class NutFume : Shooter
 {
-    public Transform shoot;
-    public Transform shoot2;
+    public List<GameObject> changes;
 
-    protected override void Awake()
+    private Plant Ammunition()
     {
-        base.Awake();
-        isNut = true;
+        foreach (var p in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
+            if (p != null && p.thePlantType == (int)MixData.PlantType.PuffNut && p.thePlantHealth > 0) return p;
+        return null;
     }
 
-    public override GameObject AnimShoot()
-    {
-        Vector3 pos = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));
-        GameObject obj = Port41BulletHelper.SpawnBullet(pos.x + 0.1f, pos.y, thePlantRow, 171, 0, 80);
-        GameAPP.PlaySound(58);
-        return obj;
-    }
+    protected override bool Shootable() => base.Shootable() && Ammunition() != null;
 
     protected override void PlantShootUpdate()
     {
-        if (!this.IsPlantActive() || board == null || GameAPP.theGameStatus != 0) return;
         thePlantAttackCountDown -= Time.deltaTime;
-        if (thePlantAttackCountDown <= 0f && SearchZombie() != null)
-        {
-            thePlantAttackCountDown = thePlantAttackInterval > 0f ? thePlantAttackInterval : 1.4f;
-            if (anim != null) anim.SetTrigger("shoot");
-            else AnimShoot();
-        }
+        if (thePlantAttackCountDown >= 0f) return;
+        thePlantAttackCountDown = thePlantAttackInterval * Random.Range(.95f, 1.05f);
+        if (!base.Shootable()) return;
+        var nut = Ammunition();
+        if (nut == null) return;
+        this.SetAttributeCount(nut.thePlantHealth);
+        nut.Die(2);
+        anim.SetTrigger("shoot");
     }
 
-    protected virtual void ReplaceSprite()
+    protected override Bullet Shoot1()
     {
-        float ratio = (float)thePlantHealth / Mathf.Max(1, thePlantMaxHealth);
-        for (int i = 0; i < transform.childCount; i++)
-        {
-            Transform child = transform.GetChild(i);
-            if (child == null) continue;
-            if (child.name.Contains("1")) child.gameObject.SetActive(ratio <= 0.66f);
-            else if (child.name.Contains("2")) child.gameObject.SetActive(ratio <= 0.33f);
-        }
+        Vector3 origin = shoot != null ? shoot.position : transform.position;
+        var go = CreateBullet.Instance.SetBullet(origin.x + .1f, origin.y, thePlantRow, 171, 0);
+        if (go == null || !go.TryGetComponent<Bullet>(out var shot)) return null;
+        shot.Damage = attackDamage + this.GetAttributeCount();
+        shot.fromType = (MixData.PlantType)thePlantType;
+        shot.parentPlant = gameObject;
+        this.SetAttributeCount(0);
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return shot;
     }
 
-    protected virtual Bullet Shoot1()
+    public override void TakeDamage(int damage)
     {
-        if (board == null || GameAPP.theGameStatus != 0) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 80);
-        Transform sTr = transform.Find("Shoot") ?? transform.Find("shoot");
-        Vector3 pos = sTr != null ? sTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f));
-        GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 171, 171, dmg);
-        if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theMovingWay = 171;
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
-    }
-
-    protected virtual bool Shootable()
-    {
-        if (this == null) return default;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
-        return base.enabled && Lawnf.GetNearestZombie(transform.position, thePlantRow, 14f) != null;
+        base.TakeDamage(damage);
+        if (changes != null) foreach (var body in changes) Lawnf.ChangeSprite(thePlantHealth, thePlantMaxHealth, body);
     }
 }

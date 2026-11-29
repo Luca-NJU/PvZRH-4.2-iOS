@@ -1,12 +1,11 @@
 using UnityEngine;
 
-public class MelonPuff : Cabbage
+public class MelonPuff : Thrower
 {
-    public float flightTime;
 
     protected override int GetBulletType() => 156;
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null)
             return null;

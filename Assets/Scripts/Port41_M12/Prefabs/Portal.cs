@@ -16,7 +16,7 @@ public class Portal : MonoBehaviour
     {
         float x = Mouse.Instance != null ? Mouse.Instance.GetBoxXFromColumn(theColumn) : Lawnf.GetBoxXFromColumn(theColumn);
         float y = (Mouse.Instance != null ? Mouse.Instance.GetLandY(x, theRow) : Lawnf.GetBoxYFromRow(theRow)) + 0.4f;
-        var prefab = Resources.Load<GameObject>("Items/Protal/PortalPrefab");
+        var prefab = Resources.Load<GameObject>("items/protal/Protal");
         var parent = Board.Instance != null ? Board.Instance.transform : null;
         GameObject go = prefab != null ? Instantiate(prefab, new Vector3(x, y, 0f), Quaternion.identity, parent) : new GameObject("Portal");
         if (prefab == null && parent != null)

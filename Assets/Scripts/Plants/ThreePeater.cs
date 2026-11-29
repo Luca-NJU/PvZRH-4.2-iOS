@@ -2,46 +2,46 @@ using UnityEngine;
 
 public class ThreePeater : Shooter
 {
-	public override GameObject AnimShoot()
+	protected override Bullet Shoot1()
 	{
 		if (board == null || CreateBullet.Instance == null) return null;
 		Vector3 position = base.transform.Find("headPos2").Find("Shoot").transform.position;
 		float num = position.x + 0.1f;
 		float y = position.y;
 		int num2 = thePlantRow;
-		GameObject obj = CreateBullet.Instance.SetBullet(num, y, num2, 0, 0);
+		GameObject obj = CreateBullet.Instance.SetBullet(num, y, num2, GetBulletType(), 0);
 		ApplyShotDamage(obj);
 		GameAPP.PlaySound(Random.Range(3, 5));
 		if (board.roadNum <= 1)
 		{
 			Invoke(nameof(ExtraBullet), 0.2f);
-			return obj;
+			return obj != null ? obj.GetComponent<Bullet>() : null;
 		}
 		if (thePlantRow == 0)
 		{
 			ShootLower(num, y, num2 + 1);
 			Invoke(nameof(ExtraBullet), 0.2f);
-			return obj;
+			return obj != null ? obj.GetComponent<Bullet>() : null;
 		}
 		if (thePlantRow == board.roadNum - 1)
 		{
 			ShootUpper(num, y, num2 - 1);
 			Invoke(nameof(ExtraBullet), 0.2f);
-			return obj;
+			return obj != null ? obj.GetComponent<Bullet>() : null;
 		}
 		ShootLower(num, y, num2 + 1);
 		ShootUpper(num, y, num2 - 1);
-		return obj;
+		return obj != null ? obj.GetComponent<Bullet>() : null;
 	}
 
 	private void ShootUpper(float X, float Y, int row)
 	{
-		ApplyShotDamage(CreateBullet.Instance.SetBullet(X, Y, row, 0, 4));
+		ApplyShotDamage(CreateBullet.Instance.SetBullet(X, Y, row, GetBulletType(), 4));
 	}
 
 	private void ShootLower(float X, float Y, int row)
 	{
-		ApplyShotDamage(CreateBullet.Instance.SetBullet(X, Y, row, 0, 5));
+		ApplyShotDamage(CreateBullet.Instance.SetBullet(X, Y, row, GetBulletType(), 5));
 	}
 
 	private void ExtraBullet()
@@ -51,7 +51,7 @@ public class ThreePeater : Shooter
 		float y = position.y;
 		int theRow = thePlantRow;
 		if (board != null && thePlantHealth > 0 && CreateBullet.Instance != null)
-			ApplyShotDamage(CreateBullet.Instance.SetBullet(theX, y, theRow, 0, 0));
+			ApplyShotDamage(CreateBullet.Instance.SetBullet(theX, y, theRow, GetBulletType(), 0));
 	}
 
 	private void ApplyShotDamage(GameObject shot)

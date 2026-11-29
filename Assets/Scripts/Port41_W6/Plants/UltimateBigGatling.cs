@@ -30,13 +30,7 @@ public class UltimateBigGatling : BigGatling
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-    }
-
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         Shoot1();
         return gameObject;
@@ -51,16 +45,13 @@ public class UltimateBigGatling : BigGatling
                 z.TakeDamage(0, dmg);
         }
     }
-    public virtual void DieEventMustExecute()
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         EventManager.RemoveOwner(this);
     }
     public virtual void EndBigShoot()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (shootFire2 != null) shootFire2.Stop();
     }
     public virtual void GetEnergy()
@@ -69,8 +60,7 @@ public class UltimateBigGatling : BigGatling
     }
     public override void ModifyAttackSpeed()
     {
-        thePlantSpeed = Mathf.Max(0.5f, thePlantSpeed);
-        Shoot1();
+        // This variant sets its own firing speed inside Shoot1.
     }
     private async void MoreShoot(CancellationTokenSource token)
     {
@@ -81,7 +71,7 @@ public class UltimateBigGatling : BigGatling
             Shoot1();
         }
     }
-    public virtual void OnAfterInitText()
+    protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
         if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
@@ -99,14 +89,23 @@ public class UltimateBigGatling : BigGatling
     {
         Shoot1();
     }
-    public override void Shoot1()
+    protected override Bullet Shoot1()
     {
-        if (board == null) return;
+        if (board == null) return null;
         int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60);
         Vector3 origin = transform.position + new Vector3(0.45f, 0.35f, 0f);
+        Bullet first = null;
         for (int i = 0; i < 4; i++)
-            Port41BulletHelper.SpawnBullet(origin.x + i * 0.12f, origin.y, thePlantRow, 0, 0, dmg);
+        {
+            var go = Port41BulletHelper.SpawnBullet(origin.x + i * .12f, origin.y, thePlantRow, 93, 0, dmg);
+            if (go != null && go.TryGetComponent<Bullet>(out var shot))
+            {
+                shot.fromType = (MixData.PlantType)thePlantType;
+                if (i == 0) first = shot;
+            }
+        }
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+        return first;
     }
     public virtual void ShootInterval()
     {
@@ -117,9 +116,6 @@ public class UltimateBigGatling : BigGatling
     public virtual void StartBigShoot()
     {
         if (this == null) return;
-        if (thePlantRow < 0) thePlantRow = 0;
-        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
-        if (board != null && thePlantHealth > 0 && Time.time < 0f) board.EnsureGridSystem();
         if (shootFire2 != null) shootFire2.Play();
         MoreShoot(null);
     }

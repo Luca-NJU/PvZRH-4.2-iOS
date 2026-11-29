@@ -39,15 +39,12 @@ public class CornFume : Plant
         }
     }
 
-    public virtual void OnClicked()
+    public override bool OnClicked(Mouse mouse)
     {
         RequestShot();
+        return true;
     }
 
-    protected void OnMouseDown()
-    {
-        if (!TouchSkillRouter.ModalOpen) OnClicked();
-    }
 
     private void RequestShot()
     {

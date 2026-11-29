@@ -2,8 +2,6 @@ using UnityEngine;
 
 public class FireFume : FumeShroom
 {
-    public Transform shoot;
-    public Transform shoot2;
 
     private static readonly int ShootState = Animator.StringToHash("shoot");
     private bool fumeActive;
@@ -38,7 +36,7 @@ public class FireFume : FumeShroom
         }
     }
 
-    public override GameObject AnimShoot() => Shoot1()?.gameObject;
+    protected override GameObject FireShot() => Shoot1()?.gameObject;
 
     protected override Bullet Shoot1()
     {

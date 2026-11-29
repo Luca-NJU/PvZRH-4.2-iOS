@@ -8,7 +8,7 @@ public class Ulti_bigGatling : Shooter
         return go != null ? go.GetComponent<Bullet>() : null;
     }
 
-    public override GameObject AnimShoot()
+    protected override GameObject FireShot()
     {
         if (board == null) return null;
         int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 200);
