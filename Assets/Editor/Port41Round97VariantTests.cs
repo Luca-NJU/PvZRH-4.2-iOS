@@ -11,7 +11,7 @@ public static class Port41Round97VariantTests
         foreach (int id in new[] { 1136, 1137, 1184, 936 })
         {
             var pot = Place<MoneyPot>(board, id);
-            int coin = pot is SolarPot ? (int)ItemType.GoldCoin : (int)ItemType.SmallSilverCoin;
+            int coin = pot is SolarPot || id == (int)MixData.PlantType.GoldPot ? (int)ItemType.GoldCoin : (int)ItemType.SilverCoin;
             int moneyBefore = Object.FindObjectsOfType<CoinMoney>().Count(c => c.theCoinType == coin);
             int sunType = pot is SunPot ? (int)ItemType.SmallSun : (int)ItemType.NormalSun;
             int sunBefore = Object.FindObjectsOfType<Coin>().Count(c => c.theCoinType == sunType);

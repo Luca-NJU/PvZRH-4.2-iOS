@@ -56,3 +56,8 @@ public class LevelData
             b.config.startTip = tips ?? string.Empty;
     }
 }
+
+public partial class GameAPP
+{
+    public static int advantureZhouMu = 1;
+}

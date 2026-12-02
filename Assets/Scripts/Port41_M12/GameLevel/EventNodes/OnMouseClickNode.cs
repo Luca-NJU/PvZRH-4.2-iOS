@@ -6,29 +6,29 @@ namespace GameLevel.EventNodes
     {
         public OnMouseClickNode() { }
 
-        public string trigger_PortName;
-        public string row_PortName;
-        public string column_PortName;
-        public string item_PortName;
-        public string isLeftButton_PortName;
+        public string trigger_PortName = "触发";
+        public string row_PortName = "行";
+        public string column_PortName = "列";
+        public string item_PortName = "手上的物品";
+        public string isLeftButton_PortName = "是左键";
 
         private MouseClickData clickData;
 
-        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "完成" : trigger_PortName;
-        private string RowPort => string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName;
-        private string ColumnPort => string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName;
-        private string ItemPort => string.IsNullOrEmpty(item_PortName) ? "item" : item_PortName;
-        private string IsLeftPort => string.IsNullOrEmpty(isLeftButton_PortName) ? "isLeftButton" : isLeftButton_PortName;
+        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName;
+        private string RowPort => string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName;
+        private string ColumnPort => string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName;
+        private string ItemPort => string.IsNullOrEmpty(item_PortName) ? "手上的物品" : item_PortName;
+        private string IsLeftPort => string.IsNullOrEmpty(isLeftButton_PortName) ? "是左键" : isLeftButton_PortName;
 
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(TriggerPort, PortType.Trigger),
-            OutputPort(RowPort, PortType.Int),
-            OutputPort(ColumnPort, PortType.Int),
-            OutputPort(ItemPort, PortType.GameObject),
-            OutputPort(IsLeftPort, PortType.Bool)
+            OutputPort(TriggerPort, PortType.Trigger, legacyName: "完成"),
+            OutputPort(RowPort, PortType.Int, legacyName: "row"),
+            OutputPort(ColumnPort, PortType.Int, legacyName: "column"),
+            OutputPort(ItemPort, PortType.GameObject, legacyName: "item"),
+            OutputPort(IsLeftPort, PortType.Bool, legacyName: "isLeftButton")
         };
 
         public override void Execute()

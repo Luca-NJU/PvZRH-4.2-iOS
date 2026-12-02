@@ -39,16 +39,14 @@ namespace GameLevel
 
         public override bool ClickCard(CardUI card)
         {
-            if (card == null) return false;
             var shop = AutoChess.ShopManager.Instance;
-            var round = AutoChess.RoundManager.Instance;
-            if (shop == null && round == null) return false;
-            int idx = InGameUI.Instance?.Cards != null ? InGameUI.Instance.Cards.IndexOf(card) : -1;
-            if (idx >= 0 && shop != null)
-            {
-                return shop.PurchasePlant(idx) != null;
-            }
-            return false;
+            var ui = InGameUI.Instance;
+            if (card == null || card is SpecialCard || shop == null || ui == null) return false;
+
+            int index = ui.Cards.IndexOf(card);
+            if (index < 0) return false;
+            shop.PurchasePlant(index);
+            return true;
         }
 
         private void FillGraves(Board board)
@@ -70,7 +68,7 @@ namespace GameLevel
             for (int r = 0; r < b.disAllowSetZombie.Length; r++)
             {
                 bool poolLane = (b.roadType != null && r < b.roadType.Length && b.roadType[r] == 1);
-                b.disAllowSetZombie[r] = poolLane;
+                b.disAllowSetZombie[r] = r == 0 || poolLane;
             }
         }
 
@@ -80,7 +78,7 @@ namespace GameLevel
             if (board == null) return;
             // The round controller owns victory. Legacy waves must not
             // interpret the first chess opponent's defeat as a level trophy.
-            board.theMaxWave = Mathf.Max(1, MaxWave);
+            board.theMaxWave = MaxWave;
             board.cardCountLimit = CardCount;
             board.boardTag.disableInInterlude = true;
             board.boardTag.disableMower = true;
@@ -92,6 +90,15 @@ namespace GameLevel
         public override void OnBoardStart(Board board)
         {
             base.OnBoardStart(board);
+            if (board == null || board.GetComponent<AutoChess.RoundManager>() != null) return;
+            if (board.TryGetComponent<M16BoardPreview>(out _) && GameAPP.theBoardLevel == -1)
+            {
+                // The title entry mounts the Day lawn as a preview. Enable its normal board update
+                // and generate this challenge's waves before the round controller starts.
+                GameAPP.theBoardType = (int)LevelType.Challenge;
+                GameAPP.theBoardLevel = (int)Level;
+                InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel);
+            }
             StartAutoChess(board);
             InitZombieRows();
             FillGraves(board);

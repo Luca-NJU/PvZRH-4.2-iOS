@@ -27,7 +27,7 @@ public static class Port41Round19Tests
         const string preferenceKey = "Evolution.Display.FrameRate";
         bool hadPreference = PlayerPrefs.HasKey(preferenceKey);
         int oldPreference = PlayerPrefs.GetInt(preferenceKey);
-        string tempPath = Path.GetTempFileName();
+        string tempPath = Port41VerificationPaths.Scratch($"e22-{Guid.NewGuid():N}.plist");
         try
         {
             MobileFrameRate.Apply(MobileFrameRate.Default);

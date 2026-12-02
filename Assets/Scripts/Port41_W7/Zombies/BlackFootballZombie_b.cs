@@ -22,11 +22,15 @@ public class BlackFootballZombie_b : BlackFootballZombie_a
 
     public virtual void AttributeEvent()
     {
-        if (theFirstArmor != null && theHealth > 0f && theStatus != 1 && !beforeDying)
+        if (Alive)
         {
             int repair = (int)((theMaxHealth + (float)theFirstArmorMaxHealth) * 0.05f);
-            theFirstArmorHealth = Mathf.Min(theFirstArmorMaxHealth, theFirstArmorHealth + repair);
-            FirstArmorBroken();
+            Recover(repair);
+            if (theFirstArmor != null)
+            {
+                theFirstArmorHealth = Mathf.Min(theFirstArmorMaxHealth, theFirstArmorHealth + repair);
+                FirstArmorBroken();
+            }
         }
         attributeCountDown = 3f;
     }

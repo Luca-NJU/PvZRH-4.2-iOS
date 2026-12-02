@@ -76,7 +76,7 @@ public class BoardGrid : ISerializationCallbackReceiver
         }
         EnsurePlantLayers();
         plantList.Add(plant);
-        Layer layer = PlaceManager.GetLayer(plant.thePlantType);
+        Layer layer = PlaceManager.GetLayer(plant);
         plantsByLayer[layer].Add(plant);
         return true;
     }

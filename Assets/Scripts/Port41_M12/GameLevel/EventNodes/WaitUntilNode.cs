@@ -49,12 +49,12 @@ namespace GameLevel.EventNodes
         public override void Execute()
         {
             Cancel();
-            float interval = Input("间隔秒数", Input("检查间隔", 0.1f));
-            int checks = Input("最多检查次数", Input("最大检查次数", 36000));
+            float interval = Input("间隔秒数", 0.1f);
+            int checks = Input("最多检查次数", 36000);
             if (Runtime == null || !Runtime.IsActive || !Finite(interval) || interval < 0.1f ||
                 interval > 3600f || checks < 1 || checks > 360000)
             {
-                Complete(false);
+                Reject("需要运行中的事件图，间隔须为 0.1 至 3600 秒，检查次数须为 1 至 360000。");
                 return;
             }
 
@@ -69,8 +69,8 @@ namespace GameLevel.EventNodes
         public override PortDefinition[] GetInputPorts() => new[]
         {
             InputPort("触发"), InputPort("条件", PortType.Bool),
-            InputPort("间隔秒数", PortType.Float), InputPort("最多检查次数", PortType.Int),
-            InputPort("检查间隔", PortType.Float), InputPort("最大检查次数", PortType.Int),
+            InputPort("间隔秒数", PortType.Float, legacyName: "检查间隔"),
+            InputPort("最多检查次数", PortType.Int, legacyName: "最大检查次数"),
         };
         public override PortDefinition[] GetOutputPorts() => new[] { OutputPort("完成"), OutputPort("超时"), OutputPort("失败") };
         public override void OnRuntimeStopped() => Cancel();

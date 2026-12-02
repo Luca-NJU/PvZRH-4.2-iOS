@@ -92,6 +92,11 @@ public class PrizeMgr : MonoBehaviour
 			UIMgr.EnterMainMenu();
 			return;
 		}
+		if (isClicked && isTrophy && GameAPP.theBoardType == (int)LevelType.Advanture && CheckAdv.ContinueCampaign)
+		{
+			UIMgr.EnterGame((int)LevelType.Advanture, CheckAdv.CurrentStage);
+			return;
+		}
 		UIMgr.EnterAdvantureMenu(boardTag);
 	}
 
@@ -155,6 +160,11 @@ public class PrizeMgr : MonoBehaviour
 	{
 		if (isClicked || returningToMenu || !TryGetCurrentBoard(out var board)) return;
 		isClicked = true;
+		if (!isTrophy)
+		{
+			RestartBoss2();
+			return;
+		}
 		if (Mouse.Instance != null && Mouse.Instance.theItemOnMouse != null)
 		{
 			Mouse.Instance.ClearItemOnMouse(clearItem: true);
@@ -162,6 +172,7 @@ public class PrizeMgr : MonoBehaviour
 		switch (GameAPP.theBoardType)
 		{
 		case 0:
+			CheckAdv.RecordVictory(GameAPP.theBoardLevel);
 			if (GameAPP.theBoardLevel >= 0 && GameAPP.theBoardLevel < GameAPP.advLevelCompleted.Length)
 				GameAPP.advLevelCompleted[GameAPP.theBoardLevel] = true;
 			break;
@@ -219,19 +230,17 @@ public class PrizeMgr : MonoBehaviour
 		case (int)LevelType.TowerLevel:
 		{
 			var towerData = TowerManager.Instance?.Data ?? EvolutionModeSaves.Current.LoadTower();
-			if (towerData != null)
+			if (towerData == null || GameAPP.theBoardLevel < 1) break;
+			int clearedLevel = GameAPP.theBoardLevel;
+			if (clearedLevel + 1 > towerData.towerLevel)
+				towerData.towerLevel = clearedLevel + 1;
+			towerData.unlockedPlants ??= new List<MixData.PlantType>();
+			foreach (var kv in TowerData.UnlockPlantLevel)
 			{
-				int clearedLevel = Mathf.Max(0, GameAPP.theBoardLevel);
-				if (clearedLevel + 1 > towerData.towerLevel)
-					towerData.towerLevel = clearedLevel + 1;
-				towerData.unlockedPlants ??= new List<MixData.PlantType>();
-				foreach (var kv in TowerData.UnlockPlantLevel)
-				{
-					if (kv.Value <= clearedLevel && !towerData.unlockedPlants.Contains(kv.Key))
-						towerData.unlockedPlants.Add(kv.Key);
-				}
-				EvolutionModeSaves.Current.SaveTower(towerData);
+				if (kv.Value <= clearedLevel && !towerData.unlockedPlants.Contains(kv.Key))
+					towerData.unlockedPlants.Add(kv.Key);
 			}
+			EvolutionModeSaves.Current.SaveTower(towerData);
 			GameAPP.config?.levelComplete?.LevelVictory(LevelType.TowerLevel, GameAPP.theBoardLevel);
 			break;
 		}
@@ -248,6 +257,8 @@ public class PrizeMgr : MonoBehaviour
 			}
 			break;
 		}
+		if (GameAPP.theBoardType == (int)LevelType.Advanture || GameAPP.theBoardType == (int)LevelType.NewAdvanture)
+			PlantDataManager.UpdateUnlockStatus();
 		if (board != null && board.boardTag.rogueShooting
 			&& board.TryGetComponent<GameLevel.RogueShooting.ShootingManager>(out var shooting))
 		{
@@ -263,6 +274,51 @@ public class PrizeMgr : MonoBehaviour
 		isLand = true;
 		SaveInfo.Instance?.SavePlayerData();
 		board?.ClearTheBoard();
+	}
+
+	public void RestartBoss2()
+	{
+		var board = Board.Instance;
+		Destroy(gameObject);
+		if (board == null) return;
+
+		board.boardTag.isBoss2 = true;
+		CreateZombie.Instance?.SetZombie(0, 2, (int)ZombieType.ZombieBoss2);
+		GameAPP.ChangeMusic(MusicType.Boss2);
+
+		foreach (var plant in Lawnf.GetAllPlants(board))
+		{
+			if (plant != null) plant.Die();
+		}
+
+		if (ConveyManager.Instance != null)
+		{
+			ConveyManager.Instance.ClearCards();
+		}
+
+		if (CreatePlant.Instance != null)
+		{
+			int cols = board.boxType != null ? board.boxType.GetLength(0) : 10;
+			for (int row = 0; row < 5; row++)
+			{
+				for (int col = 0; col < cols; col++)
+				{
+					CreatePlant.Instance.SetPlant(col, row, (int)MixData.PlantType.Pot, isFreeSet: true);
+				}
+			}
+		}
+
+		if (Glove.Instance != null) Glove.Instance.gameObject.SetActive(false);
+		if (Hammer.Instance != null) Hammer.Instance.gameObject.SetActive(false);
+
+		var ui = board.theInGameUI != null ? board.theInGameUI.transform : null;
+		if (ui != null && ui.childCount > 0)
+		{
+			var header = ui.GetChild(0);
+			if (header.childCount > 0) header.GetChild(0).gameObject.SetActive(false);
+			if (header.childCount > 1) header.GetChild(1).gameObject.SetActive(true);
+		}
+		board.theCurrentNumOfZombieUncontroled = 0;
 	}
 }
 

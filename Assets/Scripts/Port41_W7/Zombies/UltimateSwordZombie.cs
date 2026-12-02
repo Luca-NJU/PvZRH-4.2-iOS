@@ -1,5 +1,7 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class UltimateSwordZombie : Zombie
 {
@@ -8,7 +10,9 @@ public class UltimateSwordZombie : Zombie
     public GameObject shovelPrefab;
     public Transform center1;
 
-    private float _skillTimer = 4f;
+    private bool wudi;
+    private readonly List<PlantType> shovelPlants = new List<PlantType>();
+    [SerializeField] private List<Transform> changeSprites = new List<Transform>();
 
     protected override void Awake()
     {
@@ -17,14 +21,42 @@ public class UltimateSwordZombie : Zombie
 
     protected override void Update()
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        _skillTimer -= Time.deltaTime;
-        if (_skillTimer <= 0f)
+        if (theHealth <= 0f)
         {
-            _skillTimer = 5f;
-            AttributeEvent();
+            if (theStatus == 45)
+            {
+                theHealth = 1f;
+                wudi = true;
+                anim?.SetTrigger("to2");
+                Explode();
+                attributeCountDown = 15f;
+                foreach (var s in changeSprites)
+                    if (s != null) Lawnf.ChangeSprite(5f, 10f, s.gameObject);
+            }
+            else if (theStatus == 46)
+            {
+                theHealth = 1f;
+                wudi = true;
+                anim?.SetTrigger("to3");
+                Explode();
+                attributeCountDown = 15f;
+                foreach (var s in changeSprites)
+                    if (s != null) Lawnf.ChangeSprite(1f, 10f, s.gameObject);
+            }
+            else if (theStatus == 47)
+            {
+                theHealth = 1f;
+                wudi = true;
+                anim?.SetTrigger("to4");
+                Explode();
+                attributeCountDown = 15f;
+            }
+            else
+            {
+                wudi = false;
+            }
         }
+        base.Update();
     }
 
     public override void AddPoisonLevel() { }
@@ -36,17 +68,40 @@ public class UltimateSwordZombie : Zombie
         foreach (var p in Lawnf.GetAllPlants(board))
         {
             if (p != null && Mathf.Abs(p.thePlantRow - theZombieRow) <= 1 && Vector2.Distance(p.transform.position, transform.position) <= 2.2f)
+            {
+                if (p.TryGetPumpkin(out var pumpkin)) pumpkin.FlashOnce();
+                p.FlashOnce();
                 p.TakeDamage(400);
+            }
         }
     }
 
     public virtual void AttributeEvent()
     {
-        var a = anim; if (a != null) a.Play("skill");
-        int pick = Random.Range(0, 3);
-        if (pick == 0) UseHammer();
-        else if (pick == 1) UseGlove();
-        else UseShovel();
+        switch (theStatus)
+        {
+            case 45:
+                UseHammer();
+                attributeCountDown = 3f;
+                break;
+            case 46:
+                UseGlove();
+                attributeCountDown = 4f;
+                break;
+            case 47:
+                UseShovel();
+                attributeCountDown = 5f;
+                break;
+            case 48:
+                UseShovel();
+                UseHammer();
+                UseGlove();
+                attributeCountDown = 5f;
+                break;
+            default:
+                return;
+        }
+        anim?.SetTrigger("skill");
     }
 
     public override void Buttered(float time = 4f, bool sprite = true) { }
@@ -55,19 +110,18 @@ public class UltimateSwordZombie : Zombie
 
     public virtual void Explode()
     {
-        if (board == null) return;
-        CreateParticle.SetParticle((int)ParticleType.Pow, transform.position, Mathf.Clamp(theZombieRow, 0, 5));
-        GameAPP.PlaySound((int)SoundType.Sword);
-        foreach (var p in Lawnf.GetAllPlants(board))
-        {
-            if (p != null && p.thePlantHealth > 0 && Vector2.Distance(p.transform.position, transform.position) <= 2.6f)
-                p.TakeDamage(450);
-        }
+        StartCoroutine(Exploding());
     }
 
-    public virtual void Exploding()
+    public virtual IEnumerator Exploding()
     {
-        Explode();
+        for (int i = 0; i < 8; i++)
+        {
+            Vector2 center = center1 != null ? (Vector2)center1.position : Position;
+            Vector2 pos = center + new Vector2(Random.Range(-0.2f, 0.2f), Random.Range(0f, 0.2f));
+            Lawnf.ZombieExplode(pos, 2.5f, 1800, true, false);
+            yield return new WaitForSeconds(0.2f);
+        }
     }
 
     public override void Garliced(bool playSound = false, bool certainRow = false) { }
@@ -86,7 +140,8 @@ public class UltimateSwordZombie : Zombie
 
     public override void SetMindControl(bool mustControl = false) { }
 
-    public override void Charred() => TakeDamage((int)DamageType.Explode, 1800);
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
@@ -94,113 +149,172 @@ public class UltimateSwordZombie : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage) =>
-        Lawnf.ToInt(GetDamage(damage, type));
 
     public override void SetFreeze(float time) { }
 
     public override void SetPoison(float time = 10f) { }
 
+    private DelayAction GetDelayAction()
+    {
+        if (board == null) return null;
+        return board.GetComponent<DelayAction>() ?? board.gameObject.AddComponent<DelayAction>();
+    }
+
     public virtual void UseGlove()
     {
-        GameAPP.PlaySound(23);
         if (board == null) return;
-        foreach (var z in Lawnf.GetZombiesByRow(theZombieRow))
+        var delay = GetDelayAction();
+        for (int row = 0; row < board.roadNum; row++)
         {
-            if (z != null && z != this && z.theStatus != 1 && !z.isMindControlled)
+            Zombie best = null;
+            float maxX = float.MinValue;
+            foreach (var z in Lawnf.GetZombiesByRow(row))
             {
-                z.transform.position += Vector3.left * 1.4f;
-                break;
+                if (z != null && !z.isMindControlled && z.theStatus != 1 &&
+                    !TypeMgr.IsBossZombie(z.theZombieType) && !TypeMgr.IsAirborneZombie(z) &&
+                    z.transform.position.x > maxX)
+                {
+                    maxX = z.transform.position.x;
+                    best = z;
+                }
             }
+            if (best == null) continue;
+            float targetX = Mathf.Max(-6f, best.transform.position.x - 2.5f);
+            Mouse.Instance?.MoveZombie(best, targetX, row, true);
+            if (glovePrefab != null)
+            {
+                var glove = Instantiate(glovePrefab, best.transform.position, Quaternion.identity, board.transform);
+                if (delay != null) delay.SetAction(() => { if (glove != null) Destroy(glove); }, 0.5f);
+                else Destroy(glove, 0.5f);
+            }
+            GameAPP.PlaySound(23, 0.5f, 1f);
         }
     }
 
     public virtual void UseHammer()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
-        Plant best = null;
-        float bestDist = float.MaxValue;
-        foreach (var p in Lawnf.GetAllPlants(board))
+        var delay = GetDelayAction();
+        for (int row = 0; row < board.roadNum; row++)
         {
-            if (p == null || p.thePlantHealth <= 0 || p.thePlantRow != theZombieRow) continue;
-            float d = Vector2.Distance(p.transform.position, transform.position);
-            if (d < bestDist) { bestDist = d; best = p; }
-        }
-        if (best != null)
-        {
-            best.TakeDamage(600);
-            CreateParticle.SetParticle((int)ParticleType.Pow, best.transform.position, Mathf.Clamp(theZombieRow, 0, 5));
+            Plant best = null;
+            int maxCol = int.MinValue;
+            foreach (var p in Lawnf.GetPlantsByRow(board, row))
+            {
+                if (p != null && p.thePlantHealth > 0 && p.thePlantColumn > maxCol)
+                {
+                    maxCol = p.thePlantColumn;
+                    best = p;
+                }
+            }
+            if (best == null) continue;
+            GameObject hammer = hammerPrefab != null
+                ? Instantiate(hammerPrefab, best.transform.position, Quaternion.identity, board.transform)
+                : null;
+            int damage = Mathf.Max(600, theAttackDamage);
+            Plant captured = best;
+            System.Action hit = () =>
+            {
+                if (hammer != null) Destroy(hammer);
+                if (captured != null)
+                {
+                    if (captured.TryGetPumpkin(out var pumpkin))
+                    {
+                        pumpkin.TakeDamage(damage);
+                        pumpkin.FlashOnce();
+                    }
+                    else
+                    {
+                        captured.TakeDamage(damage);
+                        captured.FlashOnce();
+                    }
+                    GameAPP.PlaySound(64, 0.5f, 1f);
+                }
+            };
+            if (delay != null) delay.SetAction(hit, 0.2f);
+            else hit();
         }
     }
 
     public virtual void UseShovel()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
-        Plant target = null;
-        float bestScore = -1f;
+        Plant best = null;
+        float bestCost = -1f;
         foreach (var p in Lawnf.GetAllPlants(board))
         {
             if (p == null || p.thePlantHealth <= 0) continue;
-            float score = p.thePlantMaxHealth - Vector2.Distance(p.transform.position, transform.position) * 50f;
-            if (score > bestScore) { bestScore = score; target = p; }
-        }
-        if (target != null)
-        {
-            GameAPP.PlaySound((int)SoundType.Shovel);
-            target.TakeDamage(Mathf.Max(900, target.thePlantHealth / 2));
-        }
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
+            float cost = PlantDataManager.GetPlantData(p.thePlantType).cardPrice;
+            if (cost > bestCost)
             {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
+                bestCost = cost;
+                best = p;
             }
         }
-        GameAPP.PlaySound(74);
+        if (best == null) return;
+        GameObject shovel = shovelPrefab != null
+            ? Instantiate(shovelPrefab, best.transform.position, Quaternion.identity, board.transform)
+            : null;
+        var delay = GetDelayAction();
+        Plant captured = best;
+        System.Action hit = () =>
+        {
+            if (shovel != null) Destroy(shovel);
+            if (captured != null)
+            {
+                shovelPlants.Add((PlantType)captured.thePlantType);
+                captured.Die(7);
+                GameAPP.PlaySound(23, 0.5f, 1f);
+            }
+        };
+        if (delay != null) delay.SetAction(hit, 0.2f);
+        else hit();
     }
 
     protected override void Start()
     {
         base.Start();
-        if (anim != null) anim.Play("walk");
-        AdjustPosition();
+        if (anim != null) anim.Play("enter");
+        theStatus = 45;
+        if (board != null && Mouse.Instance != null)
+        {
+            float x = Mouse.Instance.GetBoxXFromColumn(Mathf.Max(0, board.columnNum - 3));
+            float y = Mouse.Instance.GetLandY(x, theZombieRow);
+            AdjustPosition(new Vector3(x, y, 0f));
+        }
+        if (Hammer.Instance != null) Hammer.Instance.gameObject.SetActive(false);
     }
 
     protected override void DieEvent()
     {
         if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
         Explode();
-        Lawnf.SetDroppedCard(transform.position, 0);
+        foreach (var pt in shovelPlants)
+            Lawnf.SetDroppedCard(Position, (MixData.PlantType)pt, 0);
+        if (Hammer.Instance != null) Hammer.Instance.gameObject.SetActive(true);
     }
 
     protected override void BodyTakeDamage(int theDamage)
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
+        if (this == null || wudi) return;
         base.BodyTakeDamage(theDamage);
-        Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        if (changeSprites != null && changeSprites.Count > 0)
+        {
+            foreach (var part in changeSprites)
+                if (part != null) Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), part.gameObject);
+        }
+        else
+        {
+            Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        }
+    }
+
+    protected virtual void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (collision != null && collision.TryGetComponent<Zombie>(out var z) &&
+            z.isMindControlled && z.theZombieRow == theZombieRow && z.theStatus != 10)
+        {
+            z.Die();
+        }
     }
 }

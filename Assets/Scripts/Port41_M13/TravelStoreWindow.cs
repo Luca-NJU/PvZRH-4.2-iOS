@@ -62,7 +62,6 @@ public class TravelStoreWindow : BaseWindow
     public bool set;
     public List<TextMeshProUGUI> buttonText = new List<TextMeshProUGUI>();
     public Image background;
-    private bool hasFallbackPortrait;
 
     public TravelStoreWindow()
     {
@@ -74,22 +73,9 @@ public class TravelStoreWindow : BaseWindow
         sold = false;
         canBuy = false;
         cost = 0;
-        ClearPreview();
+        SetPreviewSprite(null);
         SetDescription(string.Empty);
         UpdateButtonText("无", Color.white);
-    }
-    private void ClearPreview()
-    {
-        if (hasFallbackPortrait)
-        {
-            SetPreviewSprite(null);
-            hasFallbackPortrait = false;
-        }
-        if (show == null) return;
-        show.SetActive(false);
-        if (Application.isPlaying) Destroy(show);
-        else DestroyImmediate(show);
-        show = null;
     }
     private void SetBackground(BgType bgType)
     {
@@ -118,7 +104,6 @@ public class TravelStoreWindow : BaseWindow
             Clear();
             return;
         }
-        ClearPreview();
         string desc = TravelMgr.Instance != null ? TravelMgr.Instance.GetText(buff) : buff.ToString();
         SetDescription(desc);
 
@@ -134,18 +119,7 @@ public class TravelStoreWindow : BaseWindow
         }
 
         PlantType pt = TravelMgr.GetPlantTypeByAdvBuff(buff);
-        if (pt != PlantType.Nothing)
-        {
-            if (ResetPlant(pt) == null)
-            {
-                var portrait = Round17MenuBindings.GetPlantPortrait((int)pt);
-                if (portrait != null && axis != null)
-                {
-                    SetPreviewSprite(portrait);
-                    hasFallbackPortrait = true;
-                }
-            }
-        }
+        SetPreviewSprite(Round17MenuBindings.GetPlantPortrait((int)pt, 0, composite: true));
         int pts = Board.Instance != null ? Mathf.RoundToInt(Board.Instance.thePoints) : 0;
         canBuy = pts >= cost;
         UpdateButtonText($"{cost} 积分", canBuy ? Color.white : new Color32(255, 110, 110, 255));

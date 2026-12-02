@@ -42,9 +42,13 @@ namespace GameLevel.RogueShooting
 {
     public class Firecracker : BaseConfig
     {
-        public override PlantType PlantType => (PlantType)222;
+        public override PlantType PlantType => PlantType.Firecracker;
         public override string Role => "输出";
-        public override List<BaseBuff> Buffs => new List<BaseBuff> { new UpgradeBuff((PlantType)222, (PlantType)979) };
+        public override List<BaseBuff> Buffs => new List<BaseBuff>
+        {
+            new UpgradeBuff(PlantType, (PlantType)979),
+            new UpgradeBuff(PlantType, PlantType.FearlessCattail),
+        };
 
         public Firecracker() { }
 

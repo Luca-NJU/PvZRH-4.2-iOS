@@ -138,6 +138,7 @@ public enum ZombieType
 	SqualourZombie = 133,
 	TallNutFootballDolphin = 134,
 	UltimateChomperZombie = 135,
+	BucketPolevaulterZombie = 136,
 	SuperSubmarine = 200,
 	JacksonDriver = 201,
 	FootballDrown = 202,
@@ -241,4 +242,7 @@ public enum ZombieType
 	ElephantZombie_b = 337,
 	ElephantZombie_c = 338,
 	UltimateFootballDrownBoss = 339,
+	JacksonDriver_bossSummoned = 340,
+	DolphinGargantuar = 400,
+	GargantuarDolphin = 401,
 }

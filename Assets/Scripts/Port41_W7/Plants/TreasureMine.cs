@@ -49,12 +49,25 @@ public class TreasureMine : Plant
     private void DropCard()
     {
         var candidates = GameAPP.plantPrefab.GetRegisteredIds();
-        candidates.RemoveAll(id => id == 918 || !GameAPP.unlockMixPlant[id] || !GameAPP.plantPrefab[id]);
-        if (candidates.Count == 0) return;
-        var seed = (MixData.PlantType)candidates[Random.Range(0, candidates.Count)];
-        Lawnf.SetDroppedCard(shadow.transform.position + Vector3.up, seed);
-        GameAPP.PlaySound(125, .5f, 1f);
-        if (--restPlant == 0) Die();
+        bool allowTravelPlants = board.boardTag.enableAllTravelPlant;
+        candidates.RemoveAll(id => TypeMgr.IsWaterPlant(id) || TypeMgr.FlyingPlants(id) || TypeMgr.IsPot(id) || TypeMgr.IsPumpkin(id)
+            || (id >= 350 && id < 500) || (id >= 244 && id <= 247)
+            || id is 219 or 227 or 233 or 250 or 256 or 1169
+            || (!allowTravelPlants && (id == 918 || Lawnf.IsUltiPlant(id))));
+        while (candidates.Count > 0)
+        {
+            int index = Random.Range(0, candidates.Count);
+            int seed = candidates[index];
+            if (!GameAPP.plantPrefab[seed])
+            {
+                candidates.RemoveAt(index);
+                continue;
+            }
+            Lawnf.SetDroppedCard(shadow.transform.position + Vector3.up, (MixData.PlantType)seed);
+            GameAPP.PlaySound(125, .5f, 1f);
+            if (--restPlant == 0) Die();
+            return;
+        }
     }
 
     private void DropResources()

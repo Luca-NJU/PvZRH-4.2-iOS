@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_业火Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13037;
+        public override AdvBuff BuffType => AdvBuff.Shooting_业火Max;
         public override string Description => "业火-燃尽此生：业火可对植物造成伤害，击杀植物后后在全场释放火爆辣椒效果并刷新冷却，伤害基于该植物拿的总词条数而提高";
 
         public Shooting_业火Max()

@@ -42,9 +42,17 @@ namespace GameLevel.RogueShooting
 {
     public class WallNut : BaseConfig
     {
-        public override PlantType PlantType => (PlantType)3;
+        public override PlantType PlantType => PlantType.WallNut;
         public override string Role => "输出/防御";
-        public override List<BaseBuff> Buffs => new List<BaseBuff> { new UpgradeBuff((PlantType)3, (PlantType)1013), new UpgradeBuff((PlantType)3, (PlantType)1027), new UpgradeBuff((PlantType)3, (PlantType)1262), new UpgradeBuff((PlantType)3, (PlantType)1279) };
+        public override List<BaseBuff> Buffs => new List<BaseBuff>
+        {
+            new UpgradeBuff(PlantType, (PlantType)1013),
+            new UpgradeBuff(PlantType, (PlantType)1027),
+            new UpgradeBuff(PlantType, (PlantType)1262),
+            new UpgradeBuff(PlantType, (PlantType)1279),
+            new UpgradeBuff(PlantType, PlantType.MachineNut),
+            new UpgradeBuff(PlantType, PlantType.DoomNut),
+        };
 
         public WallNut() { }
 

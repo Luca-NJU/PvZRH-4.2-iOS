@@ -149,10 +149,18 @@ public partial class CreateZombie : MonoBehaviour
 		zombie.theZombieRow = row;
 		if (fromBlindBox || zombie is RandomZombie)
 			Port41ContentBootstrap.InitializeBlindBoxStats(zombie);
+		else
+			Port41ContentBootstrap.InitializeZombieDefaults(zombie);
+		if (!mindControlled) ApplySpawnStats(zombie);
 		// At a 5-unit 16:9 half-height, x=9.9 can be just beyond the right
 		// edge. Explicit scripted spawn positions still keep their authored X.
 		zombie.AwaitVisibleEntrance = wideEntrance || (view != null && view.WorldToViewportPoint(position).x > 1f);
-		zombie.theOriginSpeed = Random.Range(0.9f, 1.8f);
+		var config = board.config;
+		float speedMultiplier = config == null || config.zombieSpeedMultiplier == 0f ? 1f : config.zombieSpeedMultiplier;
+		zombie.theOriginSpeed = mindControlled ? Random.Range(1f, 1.4f)
+			: Random.Range(config?.minOriginalSpeed ?? 1f, config?.maxOriginalSpeed ?? 1.4f) * speedMultiplier;
+		if (!mindControlled && (id == (int)ZombieType.UltimateImpKing || zombie.CheckExist(ZombieType.UltimateImpKing)))
+			zombie.theOriginSpeed *= 1.2f;
 		if (!mindControlled && zombie is BalloonZombie)
 			zombie.theStatus = TypeMgr.AirborneZombieStatus;
 		if (mindControlled)
@@ -170,7 +178,6 @@ public partial class CreateZombie : MonoBehaviour
 		int slot = board.zombieArray.FindIndex(obj => obj == null);
 		if (slot >= 0) board.zombieArray[slot] = unit;
 		else board.zombieArray.Add(unit);
-		PlayWalkAnimation(zombie);
 		if (withEffect)
 		{
 			GameAPP.PlaySound(62);
@@ -180,7 +187,14 @@ public partial class CreateZombie : MonoBehaviour
 		}
 		if (unit != null && GameLevel.LevelManager.TryGetLevelData(out var ld) && ld != null)
 		{
-			ld.ReinforceZombie(unit.GetComponent<Zombie>());
+			ld.ReinforceZombie(zombie);
+		}
+		PlayWalkAnimation(zombie);
+		if (zombie != null)
+		{
+			TravelMgr.Instance?.ReinforceZombie(zombie);
+			if (board.isTravel || board.boardTag.isTravel || board.isEndless || board.boardTag.isEndless || board.boardTag.ultimateEndless)
+				ApplyTravelHealth(zombie);
 		}
 		if (unit != null)
 		{
@@ -188,6 +202,41 @@ public partial class CreateZombie : MonoBehaviour
 			EventManager.TriggerEvent(GameEvent.OnZombieSpawn, zombie);
 		}
 		return unit;
+	}
+
+	private static void ApplySpawnStats(Zombie zombie)
+	{
+		var board = zombie.board;
+		var config = board.config;
+		zombie.level = zombie.theZombieType is 105 or 110 or 215
+			? 1 : Mathf.Max(1, board.boardData?.GetZombieLevel() ?? 1);
+		float health = (config != null && config.zombieHealthMultiplier > 0f ? config.zombieHealthMultiplier : 1f) * zombie.level;
+		float attack = Mathf.Max(1f, config?.zombieDamageMultiplier ?? 1f) * zombie.level;
+		if (board.boardTag.isBigMap) health *= 2f;
+		else if (board.boardTag.isMidMap && !board.boardTag.isChess) health *= 1.5f;
+		if (Lawnf.TravelDebuff(TravelDebuff.精英部队))
+		{
+			health *= 2f;
+			attack *= 2f;
+		}
+		if (board.boardTag.smallZombie) health *= 0.33f;
+
+		if (health != 1f) Lawnf.SetZombieHealth(zombie, health);
+		zombie.theAttackDamage = Lawnf.ToInt((long)(zombie.theAttackDamage * attack));
+	}
+
+	private static void ApplyTravelHealth(Zombie zombie)
+	{
+		if (zombie.isMindControlled || zombie.travelHealthApplied || zombie.theZombieType is 44 or 46) return;
+		zombie.travelHealthApplied = true;
+		var board = zombie.board;
+		float bonus = board.theCurrentSurvivalRound * (Lawnf.TravelDebuff(1004) ? 0.3f : 0.2f);
+		if (GameAPP.difficulty == 5) bonus *= 1.5f;
+		if (board.boardTag.isEndless) bonus = board.theCurrentSurvivalRound * 0.2f;
+		if (Lawnf.TravelCurse()) bonus *= 2f;
+		bool leader = TypeMgr.IsLeaderZombie(zombie.theZombieType);
+		if (Lawnf.TravelInvest(leader ? 7 : 6)) bonus *= 0.9f;
+		Lawnf.SetZombieHealth(zombie, Mathf.Min(1f + bonus, 100f));
 	}
 
 	public static float GetDefaultEntranceX(Board board) =>
@@ -207,7 +256,7 @@ public partial class CreateZombie : MonoBehaviour
 		case 8:
 		case 105:
 		case 110:
-			if (component.theOriginSpeed > 1.35f)
+			if (component.theOriginSpeed > 1.2f)
 			{
 				component.anim.Play("walk2");
 			}

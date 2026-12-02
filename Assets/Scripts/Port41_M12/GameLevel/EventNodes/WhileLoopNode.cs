@@ -11,10 +11,10 @@ namespace GameLevel.EventNodes
     private string conditionPort;
     private List<EventNodeBase> bodyTargets = new List<EventNodeBase>();
 
-        public string trigger_PortName = "trigger";
-        public string condition_PortName = "condition";
-        public string output_PortName = "body";
-        public string index_PortName = "index";
+        public string trigger_PortName = "触发";
+        public string condition_PortName = "条件";
+        public string output_PortName = "循环体";
+        public string index_PortName = "当前索引";
         public string exit_PortName = "done";
         private int currentIndex;
 
@@ -38,9 +38,9 @@ namespace GameLevel.EventNodes
         }
 
         public override PortDefinition[] GetInputPorts() =>
-            new[] { InputPort(trigger_PortName), InputPort(condition_PortName, PortType.Bool) };
+            new[] { InputPort(trigger_PortName, legacyName: "trigger"), InputPort(condition_PortName, PortType.Bool, legacyName: "condition") };
         public override PortDefinition[] GetOutputPorts() =>
-            new[] { OutputPort(output_PortName), OutputPort(index_PortName, PortType.Int), OutputPort(exit_PortName) };
+            new[] { OutputPort(output_PortName, legacyName: "body"), OutputPort(index_PortName, PortType.Int, legacyName: "index") };
         public override T GetPortValue<T>(string portName, T fallback) =>
             portName == index_PortName ? ConvertValue(currentIndex, fallback) : fallback;
     

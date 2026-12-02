@@ -286,6 +286,22 @@ public static class Port41Round27LiveMenuPlayModeTests
 
     private static IEnumerator VerifyTowerMenu(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
+        string directory = Port41VerificationPaths.Scratch("port41-r27-tower-" + Guid.NewGuid().ToString("N"));
+        using var profile = EvolutionSaveProfiles.UseTestDirectory(directory);
+        try
+        {
+            Require(EvolutionModeSaves.Current.SaveTower(new TowerData { towerLevel = 19 }),
+                "R27 the isolated Tower profile has reached level 19.");
+            yield return VerifyTowerCampaignAndEndless(camera, input, capture);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
+    private static IEnumerator VerifyTowerCampaignAndEndless(Camera camera, Port41Round20TouchInput input, Action<string> capture)
+    {
         yield return ReturnToTitle();
         Object.FindObjectOfType<MainMenu>().PushMenuUp("TowerMenu");
         yield return WaitFor(() => GameObject.Find("TowerMenu") != null, "TowerMenu opens");

@@ -17,7 +17,7 @@ MonoBehaviour:
     thePlantType: CacstusStar
     attackInterval: 1.5
     produceInterval: 0
-    attackDamage: 20
+    attackDamage: 30
     maxHealth: 300
     cd: 7.5
     cost: 250

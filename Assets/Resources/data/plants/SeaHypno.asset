@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 300
     cd: 7.5
-    cost: 75
+    cost: 25
   notes: 水母魅惑菇
   layer: Default
   categories:

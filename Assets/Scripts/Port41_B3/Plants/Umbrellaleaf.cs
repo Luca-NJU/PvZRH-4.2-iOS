@@ -61,7 +61,10 @@ public class Umbrellaleaf : Plant
         for (int i = Board.Instance.bulletArray.Count - 1; i >= 0; i--)
         {
             Bullet b = Board.Instance.bulletArray[i];
-            if (b != null && b.isZombieBullet && Mathf.Abs(b.theBulletRow - thePlantRow) <= 1 && Vector2.Distance(b.transform.position, transform.position) <= 2.4f)
+            if (b != null && b.isZombieBullet
+                && !((this is RedEmeraldUmbrella or MelonUmbrella) && b.HitMoveWay != BulletMoveWay.Throw && b.theBulletType != 256)
+                && Mathf.Abs(b.theBulletRow - thePlantRow) <= 1
+                && Vector2.Distance(b.transform.position, transform.position) <= 2.4f)
             {
                 bullet = b;
                 b.Die();
@@ -85,7 +88,11 @@ public class Umbrellaleaf : Plant
     public virtual void Block(Bullet bullet)
     {
         this.bullet = bullet;
-        if (bullet != null) bullet.Die();
+        if (bullet != null)
+        {
+            AdvantureMission.TryAddCount(AdvantureLevel.Roof5);
+            bullet.Die();
+        }
         Block();
     }
 

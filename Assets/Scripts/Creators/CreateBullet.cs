@@ -63,6 +63,18 @@ public class CreateBullet : MonoBehaviour
 		bullet.theBulletType = theBulletType;
 		bullet.theBulletRow = theRow;
 		bullet.theMovingWay = theMovingWay;
+		if (theBulletType is 264 or 266)
+			bullet.Damage = 40;
+		else if (theBulletType == 267)
+			bullet.Damage = 80;
+		else if (Port41ContentBootstrap.TryGetBulletDefaultDamage(theBulletType, out int defaultDamage) && defaultDamage > 0)
+			bullet.theBulletDamage = defaultDamage;
+		if (bullet is Bullet_winterMelon_ultimate winterMelon && theMovingWay == (int)BulletMoveWay.Throw
+			&& UltimateWinterCloud.Instance != null && Lawnf.TravelAdvanced(AdvBuff.永寂新星))
+		{
+			winterMelon.theStatus = BulletStatus.Raised;
+			winterMelon.existBlackHole = true;
+		}
 		SetLayer(theRow, gameObject);
 		AddToList(bullet);
 		return gameObject;

@@ -21,10 +21,10 @@ public static class Port41Round15ShootingTests
 
     public static void Run()
     {
-        var catalog = M13AlmanacBrowser.Read<ShootingAlmanacIndexFile>("ui/data/shootingalmanacindex");
-        Require(catalog?.entries?.Length == 79 && catalog.roots?.Length == 20
+        var catalog = M13AlmanacBrowser.Read<ShootingAlmanacIndexFile>("ui/data/ShootingAlmanacIndex");
+        Require(catalog?.entries?.Length == 88 && catalog.roots?.Length == 21
             && catalog.entries.All(entry => entry != null && !string.IsNullOrWhiteSpace(entry.title)),
-            "E18 real shooting catalog contains all 79 entries and 20 roots.");
+            "E18 real shooting catalog contains all 88 entries and 21 roots.");
         Require(Mathf.Approximately(UISafeAreaAdapter.TouchTargetPixels(264f), 88f),
             "E18 iPad Retina hit targets are at least 88 px.");
 
@@ -44,7 +44,7 @@ public static class Port41Round15ShootingTests
             && player.weaponTransforms.Count > 0, "E18 the authored Player has its aim origin and rig.");
         CheckAsset(Resources.Load<GameObject>("playerprefabs/ShootingPlayer"), "ShootingPlayer");
         CheckAsset(Resources.Load<GameObject>("playerprefabs/HealthSlider"), "HealthSlider");
-        Debug.Log("[E18 SHOOTING ASSETS PASS] Five real menus, three player prefabs, 79 entries and three safe areas.");
+        Debug.Log("[E18 SHOOTING ASSETS PASS] Five real menus, three player prefabs, 88 entries and three safe areas.");
     }
 
     private static void CheckAsset(GameObject prefab, string name)

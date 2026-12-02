@@ -2,6 +2,8 @@ using UnityEngine;
 
 public partial class Bullet : MonoBehaviour
 {
+    public BulletStatus bulletStatus = BulletStatus.Default;
+    public bool TargetOnly { get; set; }
     public Vector2 targetPosition;
     public bool UmbrellaRedirected { get; set; }
     protected float flightTimer = 1f;
@@ -10,18 +12,74 @@ public partial class Bullet : MonoBehaviour
     protected bool throwing;
     protected Zombie throwTargetZombie;
     protected Plant throwTargetPlant;
+    private BulletMoveWay? configuredMoveWay;
+    private bool continuingLob;
+    private Vector2 lobAcceleration;
+    private bool usesJumpArc;
+    private float lastJumpStep = float.NegativeInfinity;
+
+    internal BulletMoveWay HitMoveWay
+    {
+        get
+        {
+            var movement = (BulletMoveWay)theMovingWay;
+            if (movement == configuredMoveWay) return movement;
+            if (theMovingWay == -1 && TryGetComponent<Port41LobbedBulletMover>(out _))
+                return BulletMoveWay.Throw;
+            // The original iOS project used 3 for short shots and 6 for homing shots.
+            if (movement == BulletMoveWay.Track && isShort)
+                return BulletMoveWay.Puff;
+            if (movement == BulletMoveWay.Free && !FreeAim && !TryGetComponent<Port41DirectionalBulletMover>(out _))
+                return BulletMoveWay.MoveRight;
+            if (movement == BulletMoveWay.Left && !isZombieBullet
+                && (this is TrackBullet || this is Bullet_ultimateStar || FreeAim))
+                return BulletMoveWay.Track;
+            return movement;
+        }
+    }
 
     public virtual void InitData()
     {
         if (theBulletDamage <= 0) theBulletDamage = 20;
+        trackSpeed = 5f;
         if (TryGetComponent<Rigidbody2D>(out var rb)) rb.velocity = Vector2.zero;
         gameObject.layer = LayerMask.NameToLayer("Default");
         hasHitTarget = false;
         isLand = false;
+        bulletStatus = BulletStatus.Default;
+        TargetOnly = false;
     }
 
-    public virtual void HitLand() => Die();
-    public virtual void JumpLand() => HitLand();
+    private bool eventScaleChanged;
+    private Vector3 scaleBeforeEvent;
+    private bool relayedToCabbageFume;
+
+    public virtual void HitLand()
+    {
+        GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
+        Die();
+    }
+
+    public virtual void JumpLand()
+    {
+        if (Board.Instance != null && Board.Instance.GetBoxType(Lawnf.GetColumnFromX(transform.position.x), theBulletRow) == BoxType.Water)
+            ParticleManager.Instance?.Spawn(ParticleType.WaterSplats, transform.position, theBulletRow);
+    }
+
+    public virtual void KeepHiting(Zombie zombie)
+    {
+        if (zombie != null)
+            zombie.TakeSourcedDamage(HitDamageType, theBulletDamage, fromType);
+    }
+
+    public void LeftUpdate()
+    {
+        Vx = -StraightSpeed;
+        Vy = 0f;
+        currentDireciton = Vector2.left;
+        transform.Translate(StraightSpeed * Time.fixedDeltaTime * Vector3.left);
+        MoveDieUpdate(transform.position);
+    }
 
     protected virtual bool Blocked(Plant plant)
     {
@@ -97,26 +155,52 @@ public partial class Bullet : MonoBehaviour
 
     public void JumpUpdate()
     {
-        if (!throwing) return;
-        flightTimer += Time.fixedDeltaTime;
-        float t = flightDuration > 0.01f ? Mathf.Clamp01(flightTimer / flightDuration) : 1f;
-        Vector2 linear = Vector2.Lerp(startThrowPos, targetPosition, t);
-        transform.position = new Vector3(linear.x, linear.y + Mathf.Sin(t * Mathf.PI) * 2.2f, transform.position.z);
-        if (shadow != null) shadow.transform.position = new Vector3(linear.x, linear.y, shadow.transform.position.z);
-        if (t >= 1f) { throwing = false; OnThrowHit(); }
+        if (throwing)
+        {
+            if (Time.inFixedTimeStep)
+            {
+                if (lastJumpStep == Time.fixedTime) return;
+                lastJumpStep = Time.fixedTime;
+            }
+            flightTimer += Time.fixedDeltaTime;
+            float t = flightDuration > 0.01f ? Mathf.Clamp01(flightTimer / flightDuration) : 1f;
+            Vector2 linear = Vector2.Lerp(startThrowPos, targetPosition, t);
+            transform.position = new Vector3(linear.x, linear.y + Mathf.Sin(t * Mathf.PI) * 2.2f, transform.position.z);
+            if (shadow != null) shadow.transform.position = new Vector3(linear.x, linear.y, shadow.transform.position.z);
+            if (t >= 1f) { throwing = false; OnThrowHit(); }
+            return;
+        }
+        if (shadow != null && transform.position.y <= shadow.transform.position.y && Vy < 0f)
+        {
+            transform.position = shadow.transform.position;
+            Vy = 4f;
+            JumpLand();
+        }
     }
 
     public void OnMoveWayChanged(BulletMoveWay moveWay)
     {
+        configuredMoveWay = moveWay;
         theMovingWay = (int)moveWay;
-        if (moveWay == BulletMoveWay.Free || moveWay == BulletMoveWay.Track)
-            FreeAim = true;
-        else
-            FreeAim = false;
+        FreeAim = moveWay is BulletMoveWay.Free or BulletMoveWay.Track or BulletMoveWay.SmoothTrack;
     }
 
-    private void OnThrowHit()
+    public void OnThrowHit()
     {
+        if (!relayedToCabbageFume && Board.Instance != null && !isZombieBullet)
+        {
+            int col = Mouse.Instance != null ? Mouse.Instance.GetColumnFromX(transform.position.x) : Lawnf.GetColumnFromX(transform.position.x);
+            foreach (var p in Lawnf.GetPlants((int)MixData.PlantType.CabbageFume, Board.Instance))
+            {
+                if (p is CabbageFume fume && fume.thePlantRow == theBulletRow && fume.thePlantColumn < col
+                    && fume.GetPlantStatus() == PlantStatus.Default && fume.isActiveAndEnabled && fume.IsPlantActive())
+                {
+                    relayedToCabbageFume = true;
+                    CabbageFume.RelayLobImpact(this, Board.Instance);
+                    break;
+                }
+            }
+        }
         ResolveLobbedImpact(throwTargetZombie, throwTargetPlant);
     }
 
@@ -124,10 +208,14 @@ public partial class Bullet : MonoBehaviour
     {
         if (destructionRequested || hasHitTarget) return;
 
+        if (BulletHitFilter.CanHit(this, target, BulletMoveWay.Throw))
+        {
+            HitResolvedZombie(target);
+            if (destructionRequested || hasHitTarget || continuingLob || throwing) return;
+        }
+        if (CheckPlant(plant, landing: true)) return;
         hasHitTarget = true;
-        if (BulletHitFilter.CanHitZombie(this, target, sameLane: false, allowAirborne: true))
-            HitZombie(target.gameObject);
-        else if (plant != null && plant.thePlantHealth > 0)
+        if (!isZombieBullet && plant != null && plant.thePlantHealth > 0)
             HitPlant(plant.gameObject);
         else
             HitLand();
@@ -135,10 +223,124 @@ public partial class Bullet : MonoBehaviour
 
     private void Rebound(Plant plant)
     {
-        if (Blocked(plant)) return;
-        isZombieBullet = !isZombieBullet;
-        currentDireciton = -currentDireciton;
-        transform.Rotate(0f, 0f, 180f);
+        ResetRebound();
+        int damageToPlant = 0;
+        switch (theBulletType)
+        {
+            case 3:
+            case 194:
+                Damage = 1000;
+                damageToPlant = 200;
+                break;
+            case 23:
+            case 101:
+                damageToPlant = 50;
+                break;
+            case 126:
+                damageToPlant = 600;
+                break;
+        }
+        if (damageToPlant > 0)
+        {
+            plant.TakeDamage(damageToPlant);
+            plant.FlashOnce();
+        }
+        if (plant is MelonUmbrella melon)
+            melon.storgedDamage += Damage;
+        if (plant is Umbrellaleaf umbrella)
+        {
+            if (umbrella.UmbrellaPot != null) Damage *= 2;
+            if (!umbrella.blocking && plant.TryGetComponent<Animator>(out var animator))
+            {
+                animator.SetTrigger("block2");
+                umbrella.blocking = true;
+            }
+        }
+    }
+
+    private void ReboundFromShield(Plant plant)
+    {
+        ResetRebound();
+        int damageToPlant;
+        if (theBulletType is 3 or 23 or 194)
+        {
+            Damage = 1000;
+            damageToPlant = 500;
+        }
+        else
+        {
+            damageToPlant = Damage / 2;
+        }
+        plant.TakeDamage(damageToPlant);
+        plant.FlashOnce();
+    }
+
+    private void ResetRebound()
+    {
+        isZombieBullet = false;
+        OnMoveWayChanged(BulletMoveWay.MoveRight);
+        hitTimes = 0;
+        hasHitTarget = false;
+        currentDireciton = Vector2.right;
+        transform.rotation = Quaternion.identity;
+        int layer = LayerMask.NameToLayer("Bullet");
+        if (layer >= 0) gameObject.layer = layer;
+        if (TryGetComponent<Port41DirectionalBulletMover>(out var directionMover))
+            directionMover.enabled = false;
+        if (TryGetComponent<Rigidbody2D>(out var body))
+            body.velocity = Vector2.zero;
+    }
+
+    protected Vector2 GetLobVelocity()
+    {
+        if (continuingLob) return new Vector2(Vx, Vy);
+        if (TryGetComponent<Port41LobbedBulletMover>(out var mover) && mover.enabled)
+        {
+            mover.GetArcKinematics(out Vector2 velocity, out lobAcceleration);
+            return velocity;
+        }
+        if (usesJumpArc)
+        {
+            float phase = Mathf.Clamp01(flightTimer / flightDuration) * Mathf.PI;
+            float frequency = Mathf.PI / flightDuration;
+            lobAcceleration = Vector2.down * (2.2f * frequency * frequency);
+            return (targetPosition - startThrowPos) / flightDuration
+                + Vector2.up * (2.2f * frequency * Mathf.Cos(phase));
+        }
+        if (Vx != 0f || Vy != 0f) return new Vector2(Vx, Vy);
+        return TryGetComponent<Rigidbody2D>(out var body) ? body.velocity : Vector2.zero;
+    }
+
+    protected void ContinueLob(Vector2 velocity)
+    {
+        continuingLob = true;
+        throwing = false;
+        Vx = velocity.x;
+        Vy = velocity.y;
+        if (lobAcceleration.y >= 0f) lobAcceleration = Vector2.down * 10f;
+        OnMoveWayChanged(BulletMoveWay.Throw);
+        if (TryGetComponent<Port41LobbedBulletMover>(out var mover)) mover.enabled = false;
+        if (TryGetComponent<Collider2D>(out var collider)) collider.enabled = true;
+        if (TryGetComponent<Rigidbody2D>(out var body)) body.velocity = Vector2.zero;
+    }
+
+    private bool AdvanceLob()
+    {
+        float dt = Time.fixedDeltaTime;
+        Vector2 velocity = new Vector2(Vx, Vy);
+        Vector3 position = transform.position + (Vector3)((velocity + lobAcceleration * (0.5f * dt)) * dt);
+        velocity += lobAcceleration * dt;
+        Vx = velocity.x;
+        Vy = velocity.y;
+        transform.position = position;
+        float ground = Mouse.Instance != null ? Mouse.Instance.GetLandY(position.x, theBulletRow) : Lawnf.GetBoxYFromRow(theBulletRow);
+        if (shadow != null) shadow.transform.position = new Vector3(position.x, ground, shadow.transform.position.z);
+        if (Vy >= 0f || position.y >= ground + 0.5f) return false;
+
+        continuingLob = false;
+        hasHitTarget = true;
+        HitLand();
+        return true;
     }
 
     private void Rebound2(Plant plant)
@@ -158,7 +360,15 @@ public partial class Bullet : MonoBehaviour
         MoveDieUpdate(transform.position);
     }
 
-    public void SetEventScale(float multiplier) => transform.localScale = Vector3.one * Mathf.Clamp(multiplier, 0.1f, 5f);
+    public void SetEventScale(float multiplier)
+    {
+        if (!eventScaleChanged)
+        {
+            scaleBeforeEvent = transform.localScale;
+            eventScaleChanged = true;
+        }
+        transform.localScale = scaleBeforeEvent * multiplier;
+    }
 
     public void SmoothTrackUpdate()
     {
@@ -181,6 +391,7 @@ public partial class Bullet : MonoBehaviour
         targetPosition = targetPos;
         flightDuration = Mathf.Max(0.25f, duration ?? 1.1f);
         flightTimer = 0f;
+        usesJumpArc = true;
         throwing = true;
         theMovingWay = (int)BulletMoveWay.Throw;
     }

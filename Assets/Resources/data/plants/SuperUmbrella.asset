@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 4000
     cd: 30
-    cost: 275
+    cost: 225
   notes: 超级保护伞
   layer: Default
   categories:

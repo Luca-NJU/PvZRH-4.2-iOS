@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 30
-    cost: 25
+    cost: 50
   notes: 毁灭小蘑菇
   layer: Default
   categories:

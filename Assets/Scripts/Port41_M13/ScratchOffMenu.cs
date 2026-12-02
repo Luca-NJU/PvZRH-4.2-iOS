@@ -79,7 +79,8 @@ public class ScratchOffMenu : BaseMenu
     private Rect lastSafeArea;
     private Vector2Int lastScreenSize;
     private float lastCanvasScale = -1f;
-    private float lastIncompleteWarnTime = -10f;
+    private const float RevealThreshold = 0.1f;
+    private bool Incomplete => cells.Any(cell => cell != null && cell.Unlocked && cell.scratchProgress < RevealThreshold);
     private bool settled;
     private float priorTimeScale;
 
@@ -149,17 +150,9 @@ public class ScratchOffMenu : BaseMenu
             if (cell != null) UISafeAreaAdapter.EnsureTouchTarget(cell.GetComponent<Image>());
     }
 
-    private void OnEnable()
-    {
-        lastCanvasScale = -1f;
-        Application.lowMemory += ReleaseMasks;
-    }
+    private void OnEnable() => lastCanvasScale = -1f;
 
-    private void OnDisable()
-    {
-        Application.lowMemory -= ReleaseMasks;
-        ReleaseMasks();
-    }
+    private void OnDisable() => ReleaseMasks();
 
     protected override void OnDestroy()
     {
@@ -187,12 +180,9 @@ public class ScratchOffMenu : BaseMenu
     public void CloseMenu()
     {
         if (!UIModalInput.CanReceive(this)) return;
-        int scratchedCount = cells.Count(c => c != null && c.scratchProgress >= 0.45f);
-        if (board != null && firstCost > 0 && !settled && scratchedCount < cells.Count
-            && Time.unscaledTime - lastIncompleteWarnTime > 2.5f)
+        if (!settled && Incomplete)
         {
-            lastIncompleteWarnTime = Time.unscaledTime;
-            InGameText.Instance?.ShowText("你还没有全部刮出（再次点击可提前结算）", 2.5f, -400f);
+            InGameText.Instance?.ShowText("请先刮开所有已解锁的格子", 2.5f, -400f);
             return;
         }
         OnEndScratch();
@@ -252,7 +242,7 @@ public class ScratchOffMenu : BaseMenu
         if (title != null)
         {
             string tier = this.level switch { 1 => "普通", 2 => "精良", 3 => "稀有", _ => "史诗" };
-            title.text = $"植物刮刮乐·{tier}";
+            title.text = $"植物刮刮乐 {tier}";
         }
 
         var plants = GetPlants();
@@ -331,7 +321,7 @@ public class ScratchOffMenu : BaseMenu
         ScratchData.Clear();
         foreach (var c in cells)
         {
-            if (c != null && c.scratchProgress >= 0.35f && c.thePlantType.HasValue)
+            if (c != null && c.Unlocked && c.scratchProgress >= RevealThreshold && c.thePlantType.HasValue)
             {
                 ScratchData.TryGetValue(c.thePlantType.Value, out int count);
                 ScratchData[c.thePlantType.Value] = count + 1;
@@ -345,7 +335,7 @@ public class ScratchOffMenu : BaseMenu
         ScratchData2.Clear();
         foreach (var c in cells)
         {
-            if (c != null && c.scratchProgress >= 0.35f && c.theZombieType.HasValue)
+            if (c != null && c.Unlocked && c.scratchProgress >= RevealThreshold && c.theZombieType.HasValue)
             {
                 ScratchData2.TryGetValue(c.theZombieType.Value, out int count);
                 ScratchData2[c.theZombieType.Value] = count + 1;
@@ -366,22 +356,8 @@ public class ScratchOffMenu : BaseMenu
             BigAward(null);
             return "恭喜你刮出大奖，获得全部植物卡牌！";
         }
-        if (maxMatch == 3)
-        {
-            foreach (var kv in data.Where(p => p.Value >= 3))
-            {
-                for (int i = 0; i < 3; i++)
-                    Lawnf.SetDroppedCard(new Vector2(UnityEngine.Random.Range(-1.5f, 1.5f), 0f), kv.Key, 0);
-            }
-            return "恭喜你刮出大奖（3连）！";
-        }
-        if (maxMatch == 2)
-        {
-            foreach (var kv in data.Where(p => p.Value >= 2))
-                Lawnf.SetDroppedCard(new Vector2(UnityEngine.Random.Range(-1.5f, 1.5f), 0f), kv.Key, 0);
-            NormalAward();
-            return "你开到了普通奖励";
-        }
+        if (NormalAward())
+            return maxMatch >= 3 ? "恭喜你刮出大奖（3连）！" : "你开到了普通奖励";
         if (data.Count == 0)
             return "一无所有";
         PumpinerAward(activeBoard);
@@ -398,7 +374,7 @@ public class ScratchOffMenu : BaseMenu
 
     public void OnEndScratch()
     {
-        if (settled || board == null || Board.Instance != board || board.over || board.droppedAwardOrOver) return;
+        if (settled || Incomplete || board == null || Board.Instance != board || board.over || board.droppedAwardOrOver) return;
         settled = true;
         string pMsg = ScratchDataSettle();
         string zMsg = ScratchData2Settle();
@@ -414,9 +390,22 @@ public class ScratchOffMenu : BaseMenu
 
     public bool NormalAward()
     {
-        var b = board != null ? board : Board.Instance;
-        if (b != null) b.GetSun(150 * Mathf.Max(1, level));
-        return true;
+        bool awarded = false;
+        foreach (var kv in GetScratchData())
+        {
+            if (kv.Value >= 3)
+            {
+                for (int i = 0; i < 3; i++)
+                    Lawnf.SetDroppedCard(new Vector2(UnityEngine.Random.Range(-1.5f, 1.5f), 0f), kv.Key, 0);
+                awarded = true;
+            }
+            else if (kv.Value == 2)
+            {
+                Lawnf.SetDroppedCard(new Vector2(UnityEngine.Random.Range(-1.5f, 1.5f), 0f), kv.Key, 0);
+                awarded = true;
+            }
+        }
+        return awarded;
     }
 
     public void ZombieAward(Board activeBoard)
@@ -433,26 +422,46 @@ public class ScratchOffMenu : BaseMenu
     public void PumpinerAward(Board activeBoard)
     {
         if (activeBoard == null) return;
-        int roll = UnityEngine.Random.Range(0, 4);
+        int roll = UnityEngine.Random.Range(0, 3);
         if (roll == 0)
         {
-            activeBoard.GetSun(500);
-            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了500阳光", 3f, -400f);
+            if (TravelMgr.Instance != null)
+            {
+                var pool = TravelMgr.Instance.GetAdvancedBuffPool();
+                if (pool != null && pool.Count > 0)
+                    TravelMgr.Instance.GetNormalBuff(pool[UnityEngine.Random.Range(0, pool.Count)]);
+                else
+                    TravelMgr.Instance.GetNormalBuff(UnityEngine.Random.Range(0, 10));
+            }
+            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了随机词条", 3f, -400f);
         }
         else if (roll == 1)
         {
-            Lawnf.SetDroppedCard(Vector2.zero, (PlantType)256, 0);
-            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了一个好运礼盒", 3f, -400f);
-        }
-        else if (roll == 2)
-        {
-            Lawnf.SetDroppedCard(Vector2.zero, (PlantType)901, 0);
-            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了一株三级植物", 3f, -400f);
+            var plants = Lawnf.GetAllPlants(activeBoard);
+            if (plants == null || plants.Count == 0)
+            {
+                Lawnf.SetDroppedCard(Vector2.zero, (PlantType)256, 0);
+                Lawnf.SetDroppedCard(Vector2.zero, (PlantType)229, 0);
+                InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了一个好运礼盒", 3f, -400f);
+            }
+            else
+            {
+                plants[UnityEngine.Random.Range(0, plants.Count)]?.Upgrade(3, true, true);
+                InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了一株三级植物", 3f, -400f);
+            }
         }
         else
         {
-            TravelMgr.Instance?.GetNormalBuff(UnityEngine.Random.Range(0, 10));
-            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了随机词条", 3f, -400f);
+            if (CreateItem.Instance != null)
+            {
+                for (int i = 0; i < 100; i++)
+                    CreateItem.Instance.SetCoin(0, 0, (int)ItemType.NormalSun, 1, Vector3.zero);
+            }
+            else
+            {
+                activeBoard.GetSun(5000);
+            }
+            InGameText.Instance?.ShowText("你开到了南瓜箱子，爆出了5000阳光", 3f, -400f);
         }
     }
 

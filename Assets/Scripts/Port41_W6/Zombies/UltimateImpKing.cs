@@ -10,11 +10,7 @@ public class UltimateImpKing : BoatImp
         base.Awake();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public override void AnimPop()
     {
@@ -40,10 +36,10 @@ public class UltimateImpKing : BoatImp
     {
         GetReason(0);
     }
-    protected virtual void OnDodge()
+    protected override void OnDodge()
     {
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        if (Lawnf.TravelDebuff(1012))
+        if (Lawnf.TravelDebuff(3003))
         {
             Recover(500f);
         }
@@ -56,15 +52,9 @@ public class UltimateImpKing : BoatImp
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage)
-    {
-        return (int)System.Math.Min(int.MaxValue, GetDamage(damage, type));
-    }
 
-    public override void Charred()
-    {
-        TakeDamage((int)DamageType.Explode, 1800);
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     protected override void Start()
     {

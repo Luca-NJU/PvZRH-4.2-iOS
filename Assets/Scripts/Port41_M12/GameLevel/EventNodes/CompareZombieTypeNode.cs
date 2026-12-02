@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class CompareZombieTypeNode : EventNodeBase
     {
-        public string zombieTypeA_PortName;
-        public string zombieTypeB_PortName;
-        public string equal_PortName;
+        public string zombieTypeA_PortName = "僵尸类型A";
+        public string zombieTypeB_PortName = "僵尸类型B";
+        public string equal_PortName = "相同";
         private EventNodeBase zombieTypeASourceNode;
         private string zombieTypeASourcePort;
         private EventNodeBase zombieTypeBSourceNode;
@@ -44,18 +44,18 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(zombieTypeA_PortName) ? "zombieTypeA" : zombieTypeA_PortName, PortType.ZombieType),
-                InputPort(string.IsNullOrEmpty(zombieTypeB_PortName) ? "zombieTypeB" : zombieTypeB_PortName, PortType.ZombieType)
+                InputPort(string.IsNullOrEmpty(zombieTypeA_PortName) ? "僵尸类型A" : zombieTypeA_PortName, PortType.ZombieType, legacyName: "zombieTypeA"),
+                InputPort(string.IsNullOrEmpty(zombieTypeB_PortName) ? "僵尸类型B" : zombieTypeB_PortName, PortType.ZombieType, legacyName: "zombieTypeB")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(equal_PortName) ? "equal" : equal_PortName, PortType.Bool) };
+            return new[] { OutputPort(string.IsNullOrEmpty(equal_PortName) ? "相同" : equal_PortName, PortType.Bool, legacyName: "equal") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            var a = zombieTypeASourceNode != null ? zombieTypeASourceNode.ReadPortValue(zombieTypeASourcePort, (ZombieType)0) : ReadInput(string.IsNullOrEmpty(zombieTypeA_PortName) ? "zombieTypeA" : zombieTypeA_PortName, (ZombieType)0);
-            var b = zombieTypeBSourceNode != null ? zombieTypeBSourceNode.ReadPortValue(zombieTypeBSourcePort, (ZombieType)0) : ReadInput(string.IsNullOrEmpty(zombieTypeB_PortName) ? "zombieTypeB" : zombieTypeB_PortName, (ZombieType)0);
+            var a = zombieTypeASourceNode != null ? zombieTypeASourceNode.ReadPortValue(zombieTypeASourcePort, (ZombieType)0) : ReadInput(string.IsNullOrEmpty(zombieTypeA_PortName) ? "僵尸类型A" : zombieTypeA_PortName, (ZombieType)0);
+            var b = zombieTypeBSourceNode != null ? zombieTypeBSourceNode.ReadPortValue(zombieTypeBSourcePort, (ZombieType)0) : ReadInput(string.IsNullOrEmpty(zombieTypeB_PortName) ? "僵尸类型B" : zombieTypeB_PortName, (ZombieType)0);
             return ConvertValue(a == b, defaultValue);
         }
         public override void InitializeConnections(EventNodeGraph graph)

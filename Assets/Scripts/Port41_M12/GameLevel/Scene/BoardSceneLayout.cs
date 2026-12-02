@@ -66,6 +66,7 @@ namespace GameLevel.Scene
         public bool ContainsCell(int column, int row) => column >= 0 && column < Columns && row >= 0 && row < Rows;
 
         public BoxType TerrainAt(int column, int row) => terrain[column, row];
+        internal void SetTerrain(int column, int row, BoxType type) => terrain[column, row] = type;
 
         public float WorldX(int column) => firstX + column * ColumnWidth;
 

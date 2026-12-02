@@ -29,7 +29,7 @@ namespace GameLevel.EventNodes
 {
     public class GetSunAmountNode : EventNodeBase
     {
-        public string sunAmount_PortName;
+        public string sunAmount_PortName = "阳光数量";
 
         public GetSunAmountNode()
         {
@@ -40,7 +40,7 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(sunAmount_PortName) ? "sunAmount" : sunAmount_PortName, PortType.Int) };
+            return new[] { OutputPort(string.IsNullOrEmpty(sunAmount_PortName) ? "阳光数量" : sunAmount_PortName, PortType.Int, legacyName: "sunAmount") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {

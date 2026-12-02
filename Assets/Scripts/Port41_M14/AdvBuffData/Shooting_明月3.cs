@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_明月3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13020;
+        public override AdvBuff BuffType => AdvBuff.Shooting_明月3;
         public override string Description => "铁幕-明月：月光反应器生效时为全场植物赋予1000护盾";
 
         public Shooting_明月3()

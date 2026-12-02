@@ -72,47 +72,35 @@ public partial class InitZombieList : MonoBehaviour
         return candidates;
     }
 
-    private static void TryAddBoss(ZombieType zombieType, int currentWave, int minWave)
+    private static void TryAddBoss(Board board, int zombieType, int currentWave, int minWave)
     {
-        if (currentWave >= minWave)
-        {
-            AllowZombieIfReady((int)zombieType);
-        }
+        if (!allowZombieTypeSpawn[zombieType] || !IsZombiePrefabReady(zombieType)) return;
+        if (board.boardTag.isUltimateSuperRandom && currentWave < minWave) return;
+        if (!board.boardTag.isUltimateSuperRandom && board.boardTag.ultimateEndless && currentWave < minWave / 2 + 15) return;
+        AddZombieToList(zombieType, currentWave);
     }
 
     private static void UltimateBoss(int currentWave)
     {
         var board = Board.Instance;
-        if (currentWave < 30 || board == null) return;
-        if (GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == (int)ChallengeLevel.MaLiang)
-            return;
+        if (board == null) return;
         var tag = board.boardTag;
-        if (tag.isRoof || board.sceneType == SceneType.Snow || tag.ultimateEndless || !tag.enableAllTravelPlant)
-        {
-            return;
-        }
+        if (currentWave < 30 && !tag.waveLeaders && !tag.isTravel && !tag.ultimateEndless) return;
         for (int i = 0; i < UltimateBossSchedule.Length; i++)
         {
             var (id, minWave) = UltimateBossSchedule[i];
-            TryAddBoss((ZombieType)id, currentWave, minWave);
+            TryAddBoss(board, id, currentWave, minWave);
         }
     }
 
     private static void SnowHard()
     {
-        int[] snowIds = { 47, 49, 50, 51, 53 };
-        var available = new List<int>(snowIds.Length);
-        for (int i = 0; i < snowIds.Length; i++)
-        {
-            if (IsZombiePrefabReady(snowIds[i])) available.Add(snowIds[i]);
-        }
-        int take = Mathf.Min(4, available.Count);
-        for (int i = 0; i < take; i++)
-        {
-            int pick = Random.Range(i, available.Count);
-            (available[i], available[pick]) = (available[pick], available[i]);
-            AllowZombieIfReady(available[i]);
-        }
+        var snowIds = new List<int> { 47, 49, 50, 51, 53 };
+        while (snowIds.Count > 2)
+            snowIds.RemoveAt(Random.Range(0, snowIds.Count));
+
+        foreach (int id in snowIds)
+            AllowZombieIfReady(id);
     }
 
     private static void RoofHard()

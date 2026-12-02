@@ -1,124 +1,142 @@
-using System.Collections.Generic;
 using UnityEngine;
 
-public class CherryLittleFly : MonoBehaviour
+public class CherryLittleFly : UltimateLittleFly
 {
-    public Transform shoot;
     public int dmg = 300;
-    public int row;
-
-    private Animator _anim;
-    private Board _board;
+    private bool cherryAttached;
     private bool _retired;
-    private float _lifeTimer;
-    private float _shootCooldown = 1.2f;
+    private Board _board;
 
-    private void Awake()
+    public int row
     {
-        _anim = GetComponent<Animator>();
-        _board = GetComponentInParent<Board>();
-        if (_board == null) _board = Board.Instance;
-        if (shoot == null)
-        {
-            shoot = Port41BulletHelper.FindChildRecursive(transform, "Shoot");
-        }
+        get => theFlyRow;
+        set => theFlyRow = value;
     }
 
-    private void Update()
+    protected override void Awake()
+    {
+        base.Awake();
+        _board = GetComponentInParent<Board>() ?? Board.Instance;
+    }
+
+    protected override void Update()
     {
         if (_retired) return;
-        if (_board == null || _board != Board.Instance)
+        if (_board == null) _board = Board.Instance;
+        if (Board.Instance == null || _board != Board.Instance)
         {
             Die();
             return;
         }
         if (GameAPP.theGameStatus != 0) return;
-        _lifeTimer += Time.deltaTime;
-        Zombie target = FindTargetZombie();
+
+        if (target == null || !CheckZombie(target))
+        {
+            target = GetZombie();
+            onTarget = false;
+        }
+
         if (target != null)
         {
-            Vector3 targetPos = target.transform.position + new Vector3(0f, 1.0f, 0f);
-            transform.position = Vector3.MoveTowards(transform.position, targetPos, 3.5f * Time.deltaTime);
-            _shootCooldown -= Time.deltaTime;
-            if (_shootCooldown <= 0f)
+            Vector3 targetPos = target.TryGetComponent<Collider2D>(out var col)
+                ? col.bounds.center
+                : target.transform.position;
+            FollowingTarget(targetPos);
+            if (shoot != null)
             {
-                _shootCooldown = 1.5f;
-                if (_anim != null && _anim.isActiveAndEnabled && _anim.runtimeAnimatorController != null)
-                    _anim.SetTrigger("shoot");
-                else AnimShoot();
+                shoot.transform.SetPositionAndRotation(
+                    new Vector3(transform.position.x, transform.position.y - 0.15f, 0f),
+                    Quaternion.identity);
             }
-            if (Vector2.Distance(transform.position, targetPos) <= 0.6f)
+
+            if (onTarget || Vector2.Distance(transform.position, targetPos) <= 0.6f)
             {
-                ExplodeAndDie(target);
+                DetonateOnTarget(target);
                 return;
             }
         }
-        if (_lifeTimer >= 12f)
+        else if (parentPlant != null)
         {
-            Die();
-        }
-    }
-
-    public void AnimShoot()
-    {
-        if (_retired || _board == null || _board != Board.Instance || GameAPP.theGameStatus != 0) return;
-        Vector3 origin = shoot != null ? shoot.position : transform.position;
-        Port41BulletHelper.SpawnBullet(origin.x, origin.y, row, 1, 0, Mathf.Max(40, dmg / 4));
-    }
-
-    private Zombie FindTargetZombie()
-    {
-        if (_board == null || _board.zombieArray == null) return null;
-        float best = float.MaxValue;
-        Zombie bestZ = null;
-        foreach (GameObject zGo in _board.zombieArray)
-        {
-            if (zGo == null) continue;
-            if (!zGo.TryGetComponent<Zombie>(out var z) || z.board != _board || !Lawnf.InLandStatus(z)) continue;
-            float d = Vector2.Distance(transform.position, z.transform.position);
-            if (d < best)
+            Vector3 anchor = parentPlant.shadow != null
+                ? parentPlant.shadow.transform.position
+                : parentPlant.transform.position;
+            Vector3 dest = new Vector3(anchor.x + positionOffset - 0.5f, anchor.y + 0.85f, transform.position.z);
+            float spd = moveSpeed > 0f ? moveSpeed : 5f;
+            float rotSpd = rotationSpeed > 0f ? rotationSpeed : 6f;
+            Vector3 nextPos = Vector3.MoveTowards(transform.position, dest, spd * Time.deltaTime);
+            Quaternion nextRot = Quaternion.Slerp(transform.rotation, Quaternion.identity, rotSpd * Time.deltaTime);
+            transform.SetPositionAndRotation(nextPos, nextRot);
+            if (shoot != null)
             {
-                best = d;
-                bestZ = z;
+                shoot.transform.SetPositionAndRotation(
+                    new Vector3(transform.position.x, transform.position.y - 0.15f, 0f),
+                    Quaternion.identity);
             }
         }
-        return bestZ;
     }
 
-    private void ExplodeAndDie(Zombie z)
+    private void DetonateOnTarget(Zombie hitTarget)
     {
         if (_retired) return;
+        int explodeRow = hitTarget != null ? hitTarget.theZombieRow : theFlyRow;
+        Board board = Board.Instance;
         Die();
-        if (z != null)
+
+        if (board == null || board.boardAction == null) return;
+        if (small)
         {
-            row = z.theZombieRow;
+            int damage = dmg > 0 ? dmg : 300;
+            board.boardAction.CreateCherryExplode(
+                transform.position, explodeRow, CherryBombType.Bullet, damage, (int)fromType, null, true);
         }
-        if (GameAPP.particlePrefab[14] != null && _board != null)
+        else
         {
-            GameObject fx = Object.Instantiate(GameAPP.particlePrefab[14], transform.position, Quaternion.identity, _board.transform);
-            if (fx.TryGetComponent<BombCherry>(out var bc))
-            {
-                bc.bombRow = row;
-                bc.bombType = 2;
-            }
+            var blast = board.boardAction.CreateCherryExplode(transform.position, explodeRow, CherryBombType.Normal,
+                1800, (int)fromType, immediately: false);
+            if (blast == null) return;
+            blast.hitsAirborne = true;
+            if (Lawnf.TravelUltimate(UltiBuff.镭射激光)) blast.zombieAction = AttachCherry;
+            blast.Detonate();
         }
-        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, 1.6f);
-        var seen = new HashSet<Zombie>();
-        foreach (Collider2D col in hits)
-        {
-            if (BulletHitFilter.TryResolveZombie(col, out var hz) && hz.CompareTag("Zombie") && hz.board == _board
-                && Lawnf.InLandStatus(hz) && seen.Add(hz))
-            {
-                hz.TakeDamage(10, Mathf.Max(300, dmg));
-            }
-        }
-        GameAPP.PlaySound(40, 0.45f);
     }
 
-    public virtual void Die()
+    private void AttachCherry(Zombie zombie)
+    {
+        if (cherryAttached || zombie == null || zombie.theStatus == 1) return;
+        if (zombie.timeBomb != null || zombie.GetComponentInChildren<TimeBomb>() != null) return;
+
+        Board board = zombie.board != null ? zombie.board : Board.Instance;
+        if (board == null) return;
+
+        GameObject prefab = Resources.Load<GameObject>("items/timebomb/TimeBomb");
+        if (prefab == null) return;
+
+        Vector3 spawnPos = zombie.TryGetComponent<Collider2D>(out var col)
+            ? col.bounds.center
+            : zombie.transform.position;
+        GameObject go = Instantiate(prefab, spawnPos, Quaternion.identity, board.transform);
+        if (go == null || !go.TryGetComponent<TimeBomb>(out var tb))
+        {
+            if (go != null) Destroy(go);
+            return;
+        }
+
+        tb.transform.SetParent(zombie.transform, true);
+        tb.zombie = zombie;
+        tb.damage = 1800;
+        tb.fromType = (int)fromType;
+        zombie.timeBomb = tb;
+        cherryAttached = true;
+    }
+
+    public override void Die()
     {
         if (_retired) return;
         _retired = true;
-        Destroy(gameObject);
+        if (!small && parentPlant != null && parentPlant.TryGetComponent<SuperPumpkin>(out var sp) && Board.Instance != null)
+        {
+            sp.DelaySummon(Board.Instance.boardTag.isTravel ? 3f : 30f);
+        }
+        base.Die();
     }
 }

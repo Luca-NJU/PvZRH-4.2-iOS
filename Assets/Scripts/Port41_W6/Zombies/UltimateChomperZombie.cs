@@ -16,19 +16,36 @@ public class UltimateChomperZombie : Zombie
         }
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public virtual void AnimBite()
     {
+        if (!Alive) return;
+        int damage = Lawnf.ToInt(20L * theAttackDamage);
+        var targets = new HashSet<GameObject>();
         foreach (var col in Lawnf.GetBoxCollidersFromOrigin(transform.position + Vector3.left * 0.6f, new Vector2(1.4f, 1.2f)))
         {
-            if (col != null && col.TryGetComponent<Plant>(out var p) && p.thePlantRow == theZombieRow)
-                p.TakeDamage(600);
+            if (col == null) continue;
+            if (!isMindControlled && col.TryGetComponent<Plant>(out var plant)
+                && plant.thePlantRow == theZombieRow && plant.thePlantHealth > 0 && targets.Add(plant.gameObject))
+            {
+                plant.TakeDamage(damage, (int)DamageType.NormalAll);
+                plant.FlashOnce();
+            }
+            else if (isMindControlled && BulletHitFilter.TryResolveZombie(col, out var zombie)
+                && zombie.Alive && !zombie.isMindControlled && zombie.theZombieRow == theZombieRow
+                && targets.Add(zombie.gameObject))
+            {
+                zombie.TakeDamage((int)DamageType.NormalAll, damage);
+            }
         }
+        if (attributeCount < 132)
+        {
+            theMaxHealth = Lawnf.ToInt((long)theMaxHealth + theAttackDamage);
+            attributeCount++;
+        }
+        Recover(10f * theAttackDamage);
+        GameAPP.PlaySound(49, 0.5f, 1f);
     }
     public virtual void AnimShoot()
     {
@@ -47,35 +64,9 @@ public class UltimateChomperZombie : Zombie
     {
         AdjustPosition();
     }
-
-    protected void SpawnBossReinforcement()
+    protected override void MoveUpdate(float dt)
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    protected virtual void MoveUpdate()
-    {
+        base.MoveUpdate(dt);
         if (GameAPP.theGameStatus == 0 && theStatus != 1) AdjustPosition();
     }
 

@@ -81,7 +81,6 @@ namespace GameLevel
                 while (!await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow())
                 {
                     if (!IsCurrentRun()) return;
-                    if (!M16WorldPointer.CanPlay) continue;
 
                     remainingTime -= Time.unscaledDeltaTime;
                     if (remainingTime <= 0f)

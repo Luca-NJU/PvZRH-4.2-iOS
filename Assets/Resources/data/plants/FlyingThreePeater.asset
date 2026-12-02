@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 160
     maxHealth: 300
     cd: 90
-    cost: 650
+    cost: 750
   notes: 飞火三线射手
   layer: Fly
   categories:

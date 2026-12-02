@@ -65,6 +65,13 @@ public class AnimUIOver : MonoBehaviour
 
 		AdvantureManager.Instance?.OnGameStart();
 		SeedLibrary.Instance?.OnStartGame();
+		if (GameAPP.theBoardType == (int)LevelType.Challenge)
+		{
+			var challenge = (ChallengeLevel)GameAPP.theBoardLevel;
+			if (challenge is ChallengeLevel.Shooting6 or ChallengeLevel.Shooting7 or ChallengeLevel.Shooting8)
+				ShootingData.PrepareUpgradeCards(board, challenge);
+			else Mouse.PrepareShootingCards(challenge);
+		}
 
 		if (GameAPP.theBoardType != 1 || GameAPP.theBoardLevel != 114)
 		{
@@ -330,7 +337,7 @@ public class AnimUIOver : MonoBehaviour
 				text = "让窝瓜砸空可以获得奖励！";
 				break;
 			case 145:
-				text = "WASD控制移动，按空格切换锁定视角";
+				text = "用左侧摇杆移动，双击摇杆中心切换镜头跟随";
 				break;
 			case 148:
 				text = "让魅惑僵尸走到旗帜附近以夺取旗帜\n赚取1000分或坚持到100波胜利";
@@ -408,6 +415,14 @@ public class AnimUIOver : MonoBehaviour
 			}
 		}
 
+		if (board.boardTag.isTowerDefence)
+			text = string.IsNullOrEmpty(text) ? "拿起炮塔后长按草坪可转向" : text + "\n拿起炮塔后长按草坪可转向";
+		if (board.boardTag.rogueShooting)
+		{
+			string moveHint = GameAPP.config?.shootingWithoutGlove == true
+				? "长按可移动植物，切换连续移动" : "用手套拿起植物后长按草坪，切换连续移动";
+			text = string.IsNullOrEmpty(text) ? moveHint : text + "\n" + moveHint;
+		}
 		if (!string.IsNullOrEmpty(text))
 		{
 			if (InGameText.Instance != null)

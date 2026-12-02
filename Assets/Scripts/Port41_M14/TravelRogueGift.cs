@@ -39,8 +39,6 @@ using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 
 public class TravelRogueGift : MonoBehaviour
 {
-    private TravelRogueGiftData data;
-    private TravelRogueManager manager;
     private float elapsed;
     private SpriteRenderer image;
     private Color color;
@@ -56,8 +54,6 @@ public class TravelRogueGift : MonoBehaviour
         if (root != null) go.transform.SetParent(root, false);
         go.transform.position = new Vector3(data.x, data.y, 0f);
         var gift = go.AddComponent<TravelRogueGift>();
-        gift.manager = manager;
-        gift.data = data;
         gift.color = TravelRoguePlant.QualityColor(Mathf.Clamp(data.quality, 1, 6));
         gift.image = go.AddComponent<SpriteRenderer>();
         var present = GameAPP.prePlantPrefab[(int)PlantType.Present];
@@ -71,10 +67,6 @@ public class TravelRogueGift : MonoBehaviour
     {
         elapsed += Time.deltaTime;
         if (elapsed >= 0.45f)
-        {
-            if (manager != null && data != null)
-                manager.OpenGift(data);
             Destroy(gameObject);
-        }
     }
 }

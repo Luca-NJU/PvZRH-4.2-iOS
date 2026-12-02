@@ -113,9 +113,25 @@ public class AlmanacMgr : MonoBehaviour
 		return evolutionEntries.TryGetValue(seedType, out entry);
 	}
 
+	public static bool TryGetLatestPlantInfo(int seedType, out PlantInfo entry)
+	{
+		evolutionEntries ??= ParseEntries(Resources.Load<TextAsset>("Port41Data/LawnStrings_Port41")?.text);
+		if (evolutionEntries.TryGetValue(seedType, out entry))
+		{
+			return true;
+		}
+		return TryGetPlantInfo(seedType, out entry);
+	}
+
 	public static string GetPlantName(int seedType)
 	{
 		return TryGetPlantInfo(seedType, out PlantInfo entry) && !string.IsNullOrEmpty(entry.name)
+			? entry.name : $"ID {seedType}";
+	}
+
+	public static string GetLatestPlantName(int seedType)
+	{
+		return TryGetLatestPlantInfo(seedType, out PlantInfo entry) && !string.IsNullOrEmpty(entry.name)
 			? entry.name : $"ID {seedType}";
 	}
 
@@ -123,11 +139,17 @@ public class AlmanacMgr : MonoBehaviour
 		new Regex(@"(?:^|\n)(?:[ \t]|<[^>]+>)*(?:融合父株|融合配方|转换配方|合成配方|配方|融合公式|合成公式|融合方式)(?:[ \t]|<[^>]+>)*[:：]");
 
 	public static string GetDisplayDescription(PlantInfo entry)
+		=> BuildDisplayDescription(entry, GetPlantName);
+
+	public static string GetLatestDisplayDescription(PlantInfo entry)
+		=> BuildDisplayDescription(entry, GetLatestPlantName);
+
+	private static string BuildDisplayDescription(PlantInfo entry, Func<int, string> resolveName)
 	{
 		string description = (entry.info ?? "") + "\n\n" + (entry.introduce ?? "");
 		if (!RecipeHeading.IsMatch(entry.info ?? "") && MixData.data.TryGetParents(entry.seedType, out int a, out int b))
 		{
-			string parents = "融合父株：" + GetPlantName(a) + " + " + GetPlantName(b);
+			string parents = "融合父株：" + resolveName(a) + " + " + resolveName(b);
 			description = string.IsNullOrWhiteSpace(description) ? parents : description.TrimEnd() + "\n\n" + parents;
 		}
 		return description;
@@ -135,11 +157,11 @@ public class AlmanacMgr : MonoBehaviour
 
 	private void InitNameAndInfoFromJson()
 	{
-		if (!TryGetPlantInfo(theSeedType, out PlantInfo entry))
+		if (!TryGetLatestPlantInfo(theSeedType, out PlantInfo entry))
 		{
 			return;
 		}
-		info.GetComponent<TextMeshPro>().text = GetDisplayDescription(entry);
+		info.GetComponent<TextMeshPro>().text = GetLatestDisplayDescription(entry);
 		plantName.GetComponent<TextMeshPro>().text = entry.name;
 		plantName.transform.GetChild(0).GetComponent<TextMeshPro>().text = entry.name;
 		cost.GetComponent<TextMeshPro>().text = entry.cost;

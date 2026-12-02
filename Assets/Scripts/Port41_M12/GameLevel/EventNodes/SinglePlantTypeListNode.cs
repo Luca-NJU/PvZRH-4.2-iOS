@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class SinglePlantTypeListNode : EventNodeBase
     {
-        public PlantType plantType;
-        public string plantTypeList_PortName;
+        public PlantType plantType = (PlantType)(-1);
+        public string plantTypeList_PortName = "植物类型列表";
         private List<PlantType> cachedList = new List<PlantType>();
 
         public SinglePlantTypeListNode()
@@ -38,16 +38,19 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(plantTypeList_PortName) ? "plantTypeList" : plantTypeList_PortName, PortType.Trigger, PortDirection.Input) };
+            return Array.Empty<PortDefinition>();
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(plantTypeList_PortName) ? "植物类型列表" : plantTypeList_PortName,
+                PortType.PlantTypeList, legacyName: "plantTypeList") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
+            if (portName != (string.IsNullOrEmpty(plantTypeList_PortName) ? "植物类型列表" : plantTypeList_PortName)
+                && portName != "plantTypeList") return defaultValue;
             cachedList ??= new List<PlantType>();
-            if (plantType == PlantType.Nothing)
+            if ((int)plantType == -1)
                 cachedList.Clear();
             else if (cachedList.Count != 1 || cachedList[0] != plantType)
             {

@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class GameOverNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string reason_PortName;
+        public string trigger_PortName = "触发";
+        public string reason_PortName = "失败原因";
         private EventNodeBase reasonSourceNode;
         private string reasonSourcePort;
 
@@ -39,19 +39,19 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            string reason = reasonSourceNode != null ? reasonSourceNode.ReadPortValue(reasonSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(reason_PortName) ? "reason" : reason_PortName, string.Empty);
+            string reason = reasonSourceNode != null ? reasonSourceNode.ReadPortValue(reasonSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(reason_PortName) ? "失败原因" : reason_PortName, string.Empty);
             if (string.IsNullOrEmpty(reason)) UIMgr.EnterLoseMenu();
             else UIMgr.EnterLoseMenu(reason);
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(reason_PortName) ? "reason" : reason_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(reason_PortName) ? "失败原因" : reason_PortName, PortType.String, legacyName: "reason")
+            };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

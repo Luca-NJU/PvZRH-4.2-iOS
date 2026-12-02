@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
+using System.Linq;
 using System.Threading.Tasks;
+using PvZ_Fusion_Evolution.MaLiang;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -237,14 +239,18 @@ public class MaLiangMenu : BaseMenu
             OnParsed?.Invoke(parsedResult);
             return;
         }
-        ShowCandidates(parsedResult, resultRevision);
+        ShowCandidates(parsedResult, resultRevision, request);
     }
 
-    private void ShowCandidates(MaLiangRecognitionResult result, int revision)
+    private void ShowCandidates(MaLiangRecognitionResult result, int revision, MaLiangLocalRequest request)
     {
+        var top = result.candidates
+            .Where(candidate => candidate != null && (candidate.isZombie || MaLiangCoreMLEngine.IsPlayablePlant(candidate.type)))
+            .Take(3)
+            .ToArray();
+        if (top.Length == 0) return;
         var prefab = Resources.Load<GameObject>("ui/prefabs/MultipleChoiceMenu");
         if (!(PushPrefab(prefab) is MultipleChoiceMenu menu)) return;
-        var top = result.GetTopCandidates(3);
         menu.RegisterWindow(top.Length);
         menu.CenterWindows();
         menu.SetCancelable(true);
@@ -252,8 +258,10 @@ public class MaLiangMenu : BaseMenu
         foreach (var candidate in top)
         {
             Sprite portrait = candidate.isZombie
-                ? EvolutionZombieIndex.GetPortrait(candidate.type)
-                : Round17MenuBindings.GetPlantPortrait(candidate.type);
+                ? Round17MenuBindings.GetZombiePortrait(candidate.type)
+                : Round17MenuBindings.GetPlantPortrait(candidate.type, request.GetSkinIndex(candidate), composite: true);
+            if (portrait == null)
+                portrait = Resources.Load<Sprite>(candidate.isZombie ? "image/brain" : "plants/peashooter/PeaShooter");
             menu.RegisterOption(candidate.name,
                 $"相似度 {candidate.similarity:P0}\n{(candidate.isZombie ? "魅惑僵尸" : "植物")}",
                 () =>

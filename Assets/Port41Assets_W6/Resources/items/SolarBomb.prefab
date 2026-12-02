@@ -2318,7 +2318,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: c844e8b17ce4ca4478c0e5a163cba604, type: 2}
+  - {fileID: 2100000, guid: 50a9313a146f463846fb0cf31d657e65, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

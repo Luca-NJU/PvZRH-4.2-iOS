@@ -32,7 +32,8 @@ namespace GameLevel.EventNodes
         public virtual void OnRuntimeStopped() { }
         public virtual void OnStageExited() { }
         public T ReadInput<T>(string portName, T defaultValue) => Runtime != null ? Runtime.Read(this, portName, defaultValue) : defaultValue;
-        public T ReadPortValue<T>(string portName, T defaultValue) => GetPortValue(portName, defaultValue);
+        public T ReadPortValue<T>(string portName, T defaultValue) =>
+            GetPortValue(ownerGraph != null ? ownerGraph.OutputPortName(nodeId, portName) : portName, defaultValue);
         public void Run() => Runtime?.Execute(this);
         public virtual int ShowEditorUI(RuntimeNodeUI ui) => 0;
         protected void TriggerConnectedNodes(string portName)
@@ -47,10 +48,11 @@ namespace GameLevel.EventNodes
             }
         }
 
-        protected static PortDefinition InputPort(string name, PortType type = PortType.Trigger) =>
-            new PortDefinition(name, type, PortDirection.Input);
-        protected static PortDefinition OutputPort(string name, PortType type = PortType.Trigger) =>
-            new PortDefinition(name, type, PortDirection.Output);
+        protected static PortDefinition InputPort(string name, PortType type = PortType.Trigger, string legacyName = null) =>
+            new PortDefinition(name, type, PortDirection.Input) { legacyName = legacyName };
+        protected static PortDefinition OutputPort(string name, PortType type = PortType.Trigger,
+            string legacyName = null, string alternateName = null) =>
+            new PortDefinition(name, type, PortDirection.Output) { legacyName = legacyName, alternateName = alternateName };
 
         internal static T ConvertValue<T>(object value, T fallback)
         {

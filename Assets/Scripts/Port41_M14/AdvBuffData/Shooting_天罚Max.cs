@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_天罚Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13045;
+        public override AdvBuff BuffType => AdvBuff.Shooting_天罚Max;
         public override string Description => "天罚-闪电风暴：闪电风暴将不间断的发动攻击";
 
         public Shooting_天罚Max()

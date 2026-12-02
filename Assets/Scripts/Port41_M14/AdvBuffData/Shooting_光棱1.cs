@@ -29,7 +29,7 @@ namespace AdvBuffData
     {
         private readonly List<EndoflameShip> ships = new List<EndoflameShip>();
 
-        public override AdvBuff BuffType => (AdvBuff)13038;
+        public override AdvBuff BuffType => AdvBuff.Shooting_光棱1;
         public override string Description => "支援-光棱：获得一艘机械飞船，持续锁定并攻击最靠左的僵尸";
 
         public Shooting_光棱1()

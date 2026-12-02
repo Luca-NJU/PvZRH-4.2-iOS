@@ -41,34 +41,38 @@ namespace GameLevel.EventNodes
         {
             removed = false;
             var mgr = TravelMgr.Instance;
-            string val = Input("词条", string.Empty);
+            string val = Input("名称或编号", string.Empty);
             if (mgr?.data != null)
             {
-                if (kind == EventTravelEntryKind.普通词条 && TryParseEntry<AdvBuff>(mgr, val, out var ab))
-                    removed = mgr.data.advBuffs != null && mgr.data.advBuffs.Remove(ab);
-                else if (kind == EventTravelEntryKind.究极词条 && TryParseEntry<UltiBuff>(mgr, val, out var ub))
-                    removed = mgr.data.ultiBuffs != null && mgr.data.ultiBuffs.Remove(ub);
-                else if (kind == EventTravelEntryKind.僵尸词条 && TryParseEntry<TravelDebuff>(mgr, val, out var db))
-                    removed = mgr.data.travelDebuffs != null && mgr.data.travelDebuffs.Remove(db);
+                if (kind == EventTravelEntryKind.普通词条 && TryParseEntry(mgr, val, mgr.data.advBuffs, out var ab))
+                    removed = mgr.RemoveNormalBuff(ab);
+                else if (kind == EventTravelEntryKind.究极词条 && TryParseEntry(mgr, val, mgr.data.ultiBuffs, out var ub))
+                {
+                    removed = mgr.data.ultiBuffs.Remove(ub);
+                    if (removed) mgr.UpdateSynergies();
+                }
+                else if (kind == EventTravelEntryKind.僵尸词条 && TryParseEntry(mgr, val, mgr.data.travelDebuffs, out var db))
+                    removed = mgr.RemoveDebuff(db);
             }
             Complete(removed);
         }
-        public override PortDefinition[] GetInputPorts() => new[] { InputPort("触发"), InputPort("词条", PortType.String) };
+        public override PortDefinition[] GetInputPorts() => new[]
+        {
+            InputPort("触发"), InputPort("名称或编号", PortType.String, legacyName: "词条")
+        };
         public override PortDefinition[] GetOutputPorts() => new[] { OutputPort("完成"), OutputPort("失败"), OutputPort("已移除", PortType.Bool) };
         public override T GetPortValue<T>(string port, T fallback) => port == "已移除" ? Result(removed, fallback) : fallback;
         public override int ShowEditorUI(RuntimeNodeUI ui) => NodeEditorControls.Enum(ui, kind, value => kind = value);
-        private static bool TryParseEntry<T>(TravelMgr manager, string value, out T entry)
+        private static bool TryParseEntry<T>(TravelMgr manager, string value, IEnumerable<T> entries, out T entry) where T : struct, Enum
         {
             entry = default;
-            if (string.IsNullOrWhiteSpace(value)) return false;
-            if (int.TryParse(value, out int id))
+            if (entries == null || string.IsNullOrWhiteSpace(value)) return false;
+            string name = value.Trim();
+            if (Enum.TryParse<T>(name, true, out entry)) return true;
+            foreach (var candidate in entries)
             {
-                entry = (T)Enum.ToObject(typeof(T), id);
-                return true;
-            }
-            if (Enum.TryParse(typeof(T), value, true, out var parsed))
-            {
-                entry = (T)parsed;
+                if (!string.Equals(manager.GetText(candidate), name, StringComparison.Ordinal)) continue;
+                entry = candidate;
                 return true;
             }
             return false;

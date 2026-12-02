@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 120
     maxHealth: 300
     cd: 7.5
-    cost: 525
+    cost: 475
   notes: 金西瓜投手
   layer: Default
   categories: []

@@ -46,7 +46,7 @@ public class UltimateLanternSplit : LanternPea
     public override void ActionOnZombie()
     {
         var nz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 12f);
-        if (nz != null) ActionOnZombie(nz, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 90));
+        if (nz != null) ActionOnZombie(nz, Port41ContentBootstrap.GetPlantAttackDamage(this, 90));
     }
     public virtual void CreateLineAndUpdateIt()
     {
@@ -64,8 +64,8 @@ public class UltimateLanternSplit : LanternPea
     }
     public override bool OnClicked(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        if (mouse == null || board == null) return false;
+        CreateCannonTarget(mouse);
         return true;
     }
     protected override void OnFixedUpdate()
@@ -77,14 +77,21 @@ public class UltimateLanternSplit : LanternPea
             if (Lawnf.TravelAdvanced(0x2EEA)) Explode();
         }
     }
-    public virtual void SetTargetByMouse()
+    public override void SetTargetByMouse(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        if (mouse == null) return;
+        foreach (Plant p in Lawnf.Get1x1Plants(mouse.theMouseColumn, mouse.theMouseRow))
+        {
+            if (CheckPlant(p) && p != null && (p.thePlantType == 949 || p.thePlantType == 982 || p.thePlantType == 984))
+            {
+                targetPlant = p;
+                base.OnClicked(mouse);
+            }
+        }
     }
     public virtual void StartShoot()
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
     }
 
     protected virtual void ActionOnZombie(Zombie zombie, int damage)
@@ -106,7 +113,7 @@ public class UltimateLanternSplit : LanternPea
 
     private void SimpleDamage()
     {
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 60);
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
         {
             if (z != null && Lawnf.InLandStatus(z)) z.TakeDamage(0, dmg);
@@ -116,6 +123,6 @@ public class UltimateLanternSplit : LanternPea
     private void Explode()
     {
         if (board == null) return;
-        new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+        new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: Port41ContentBootstrap.GetPlantAttackDamage(this, 300));
     }
 }

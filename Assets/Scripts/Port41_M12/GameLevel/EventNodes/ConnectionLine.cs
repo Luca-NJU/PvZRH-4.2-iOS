@@ -30,7 +30,7 @@ namespace GameLevel.EventNodes
     public class ConnectionLine : MaskableGraphic
     {
         [Header("设置")]
-        public float lineThickness;
+        public float lineThickness = 3f;
         private RuntimePortUI sourcePortUI;
         private RuntimePortUI targetPortUI;
         public Vector2 startPos;

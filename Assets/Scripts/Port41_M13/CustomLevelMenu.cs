@@ -54,7 +54,22 @@ public class CustomLevelMenu : BaseMenu
     public CustomButton_enterGame sampleLevel;
     public GameObject samplePage;
     public Transform pageHead;
+    private int requestVersion;
     private bool loading;
+    internal CustomButton_enterGame SelectedOnlineLevel { get; set; }
+
+    [Serializable]
+    private sealed class Catalog
+    {
+        public Entry[] levels;
+        [Serializable]
+        public sealed class Entry
+        {
+            public string levelId;
+            public string levelName;
+        }
+    }
+
     private List<CustomButton_enterGame> levels = new List<CustomButton_enterGame>();
     public List<Transform> containers = new List<Transform>();
     private readonly List<CustomLevelData> localLevels = new List<CustomLevelData>();
@@ -70,6 +85,7 @@ public class CustomLevelMenu : BaseMenu
 
     private void InitLocalWindows()
     {
+        ResetPendingSelection();
         LevelManager.ReLoad();
         localLevels.Clear();
         var list = LevelManager.GetAllDynamicLevels();
@@ -77,7 +93,7 @@ public class CustomLevelMenu : BaseMenu
             localLevels.AddRange(list.Where(level => level != null).OrderBy(level => level.LevelNumber));
         RebuildPages();
     }
-    private void RebuildPages(Func<SerializedLevelData, bool> filter = null)
+    private void RebuildPages(Func<SerializedLevelData, bool> filter = null, Catalog catalog = null)
     {
         if (sampleLevel == null || pageHead == null) return;
         sampleLevel.gameObject.SetActive(false);
@@ -103,9 +119,8 @@ public class CustomLevelMenu : BaseMenu
 
         int capacity = PageCapacity();
         Transform container = pageHead;
-        foreach (var data in localLevels)
+        CustomButton_enterGame AddTile()
         {
-            if (filter != null && (data.SerializedLevelData == null || !filter(data.SerializedLevelData))) continue;
             if (samplePage != null && levels.Count % capacity == 0)
             {
                 var page = Instantiate(samplePage, pageHead, false);
@@ -114,13 +129,32 @@ public class CustomLevelMenu : BaseMenu
                 containers.Add(container);
             }
             var button = Instantiate(sampleLevel, container, false);
+            levels.Add(button);
+            return button;
+        }
+
+        if (catalog != null)
+        {
+            foreach (var item in catalog.levels)
+            {
+                if (string.IsNullOrWhiteSpace(item?.levelId)) continue;
+                var button = AddTile();
+                button.useOriginalAction = false;
+                button.SetOnlineLevelInfo(new OnlineLevelInfo { levelId = item.levelId, levelName = item.levelName });
+                button.Init(item.levelName ?? item.levelId, PlantType.Peashooter);
+                button.gameObject.SetActive(true);
+            }
+        }
+        else foreach (var data in localLevels)
+        {
+            if (filter != null && (data.SerializedLevelData == null || !filter(data.SerializedLevelData))) continue;
+            var button = AddTile();
             button.levelData = data;
             button._levelData = data;
             button.serializedLevel = data.SerializedLevelData;
             button.useOriginalAction = false;
             button.Init(string.IsNullOrEmpty(data.Name) ? $"自定义关卡 {data.LevelNumber}" : data.Name, PlantType.Peashooter);
             button.gameObject.SetActive(true);
-            levels.Add(button);
         }
         if (pageHead.TryGetComponent<Page>(out var pager)) pager.Show(0);
         else if (containers.Count > 0) containers[0].gameObject.SetActive(true);
@@ -159,25 +193,147 @@ public class CustomLevelMenu : BaseMenu
     {
         this.needCheck = needCheck;
     }
-    public void IZ() => RebuildPages(metadata => metadata.boardTag.isIZ);
-    public void LoadOnlineFiles()
+    private void ResetPendingSelection()
     {
-        InGameText.Instance?.ShowText("离线模式：已显示全部本地自定义关卡", 2.5f, -400f);
+        requestVersion++;
+        loading = false;
+        SelectedOnlineLevel = null;
+    }
+
+    public override void OnHide()
+    {
+        base.OnHide();
+        ResetPendingSelection();
+    }
+
+    public override void OnBackEnter()
+    {
+        base.OnBackEnter();
         InitLocalWindows();
     }
-    public void LookAll() => RebuildPages();
+
+    private void ShowLocalCategory(Func<SerializedLevelData, bool> filter)
+    {
+        ResetPendingSelection();
+        RebuildPages(filter);
+    }
+
+    public void IZ() => ShowLocalCategory(metadata => metadata.boardTag.isIZ);
+    public void LoadOnlineFiles() => LoadCatalog().Forget();
+
+    internal static async UniTask<string> ReadPublicLevel(string path, CancellationToken token)
+    {
+        using var request = UnityWebRequest.Get(OnlineLevelLoader.ServerBaseUrl + "/" + path);
+        request.timeout = OnlineLevelLoader.TimeoutSeconds;
+        await request.SendWebRequest().ToUniTask(cancellationToken: token);
+        return request.downloadHandler.text;
+    }
+
+    private async UniTask LoadCatalog()
+    {
+        if (loading) return;
+        int version = ++requestVersion;
+        loading = true;
+        try
+        {
+            var json = await ReadPublicLevel("user-levels", this.GetCancellationTokenOnDestroy());
+            if (this == null || !isActiveAndEnabled || version != requestVersion) return;
+            var catalog = JsonUtility.FromJson<Catalog>(json);
+            if (catalog?.levels == null) throw new FormatException("无效的关卡列表");
+            SelectedOnlineLevel = null;
+            RebuildPages(catalog: catalog);
+            if (levels.Count == 0) InGameText.Instance?.ShowText("暂无在线关卡", 2.5f, -400f);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (this != null && isActiveAndEnabled && version == requestVersion)
+                InGameText.Instance?.ShowText("在线列表加载失败：" + error.Message, 3f, -400f);
+        }
+        finally { if (version == requestVersion) loading = false; }
+    }
+
+    public void LookAll() => InitLocalWindows();
     public void OpenFile()
     {
+        ResetPendingSelection();
         string folder = LevelConstants.LevelFolderPath;
-        if (!Directory.Exists(folder)) Directory.CreateDirectory(folder);
-        Debug.Log($"[CustomLevelMenu] CustomLevels folder: {folder}");
-        InGameText.Instance?.ShowText($"本地关卡目录：{folder}", 3f, -400f);
+        try
+        {
+            Directory.CreateDirectory(folder);
+            ShowDirectory(folder);
+        }
+        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+        {
+            InGameText.Instance?.ShowText(ex.Message, 3f, -400f);
+        }
     }
+
+    private RectTransform filesPanel;
+
+    private void ShowDirectory(string folder)
+    {
+        string[] directories = Directory.GetDirectories(folder);
+        string[] files = Directory.GetFiles(folder, "*.json");
+        if (filesPanel != null)
+        {
+            filesPanel.gameObject.SetActive(false);
+            Destroy(filesPanel.gameObject);
+        }
+        var panel = EvolutionCardPanel.MakeRect("LevelFiles", transform);
+        filesPanel = panel;
+        panel.anchorMin = new Vector2(0.15f, 0.10f);
+        panel.anchorMax = new Vector2(0.85f, 0.90f);
+        panel.offsetMin = panel.offsetMax = Vector2.zero;
+        panel.gameObject.AddComponent<Image>().color = new Color32(47, 40, 32, 255);
+        var view = EvolutionCardPanel.MakeRect("Files", panel);
+        InGameHudControls.Stretch(view);
+        view.offsetMin = new Vector2(12f, 12f);
+        view.offsetMax = new Vector2(-12f, -12f);
+        view.gameObject.AddComponent<RectMask2D>();
+        var scroll = view.gameObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.viewport = view;
+        var content = scroll.content = EvolutionCardPanel.MakeRect("Contents", view);
+        content.anchorMin = new Vector2(0f, 1f);
+        content.anchorMax = content.pivot = Vector2.one;
+        content.sizeDelta = Vector2.zero;
+        var layout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+        layout.spacing = 4f;
+        layout.childForceExpandHeight = false;
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        void Row(string title, Action click)
+        {
+            var row = EvolutionCardPanel.MakeRect(title, content);
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 48f;
+            EvolutionCardPanel.StyleButton(row.gameObject.AddComponent<Button>(), title, () =>
+            {
+                try { click(); }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is FormatException)
+                { InGameText.Instance?.ShowText(ex.Message, 3f, -400f); }
+            });
+        }
+        Row("关闭 " + Path.GetFileName(folder), () => Destroy(panel.gameObject));
+        if (folder != LevelConstants.LevelFolderPath)
+            Row("上一级", () => ShowDirectory(Path.GetDirectoryName(folder)));
+        foreach (var path in directories.OrderBy(path => path))
+            Row(Path.GetFileName(path) + "/", () => ShowDirectory(path));
+        foreach (var path in files.OrderBy(path => path))
+            Row(Path.GetFileName(path), () =>
+            {
+                if (!LevelLoader.TryRead(File.ReadAllText(path), Path.GetFileName(path), LevelSource.Custom,
+                    out var entry, out var error) || !(entry.Data is CustomLevelData level))
+                    throw new FormatException(error);
+                Destroy(panel.gameObject);
+                CustomMenu.OpenSavedDraft(this, level.SerializedLevelData);
+            });
+    }
+
     public void ReloadFiles()
     {
         InitLocalWindows();
     }
-    public void ScaryPot() => RebuildPages(metadata => metadata.boardTag.isScaryPot);
-    public void Shooting() => RebuildPages(metadata => metadata.boardTag.isShooting);
-    public void SuperRandom() => RebuildPages(metadata => metadata.boardTag.isSuperRandom || metadata.boardConfig?.applyRandomData == true);
+    public void ScaryPot() => ShowLocalCategory(metadata => metadata.boardTag.isScaryPot);
+    public void Shooting() => ShowLocalCategory(metadata => metadata.boardTag.isShooting);
+    public void SuperRandom() => ShowLocalCategory(metadata => metadata.boardTag.isSuperRandom || metadata.boardConfig?.applyRandomData == true);
 }

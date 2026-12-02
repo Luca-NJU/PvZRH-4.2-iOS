@@ -64,6 +64,13 @@ public class TreasureManager : MonoBehaviour
         Instance = this;
         board = GetComponent<Board>();
         TreasureData.LoadLocalProgress();
+        maxTimer = TreasureData.difficulty switch
+        {
+            TreasureDifficulty.Hard => 900f,
+            TreasureDifficulty.Hell => 1200f,
+            TreasureDifficulty.Upgrade or TreasureDifficulty.Fate => 1500f,
+            _ => 600f
+        };
         EventManager.AddListener_obj(GameEvent.ZombieDeath, OnZombieDeath, this);
     }
 
@@ -119,22 +126,31 @@ public class TreasureManager : MonoBehaviour
         foreach (var card in previousInventory)
             RememberCard(card);
 
+        var hand = new HashSet<TreasureCardData>();
         if (InGameUI.Instance != null)
         {
             foreach (var slot in InGameUI.Instance.Cards)
             {
                 if (slot == null || slot.data == null) continue;
+                hand.Add(slot.data);
                 RememberCard(slot.data);
                 slot.data.durability = Mathf.Clamp(slot.Durability, 0, slot.data.maxDurability);
             }
         }
         if (escaped)
         {
-            foreach (var loot in cardData)
+            var incoming = cardData.Where(loot => loot != null && loot.durability > 0
+                && (taskType != TaskType.LoseBagEvacuate || hand.Contains(loot)))
+                .OrderByDescending(loot => TreasureData.GetCardLevel(loot.thePlantType)).ToList();
+            cardData.Clear();
+            foreach (var loot in incoming)
             {
-                if (loot != null && loot.durability > 0 && TreasureData.WareHouseUnfull)
-                    TreasureData.GetCard(loot);
+                if (!TreasureData.WareHouseUnfull) break;
+                TreasureData.GetCard(loot);
+                cardData.Add(loot);
             }
+            if (cardData.Count < incoming.Count)
+                InGameText.Instance?.ShowText("仓库已满，已优先保留高品质卡牌", 5f, -400f);
             int bonus = TreasureData.difficulty == TreasureDifficulty.Hard ? 1000
                 : TreasureData.difficulty == TreasureDifficulty.Hell ? 3000
                 : TreasureData.difficulty >= TreasureDifficulty.Upgrade ? 10000 : 0;
@@ -231,13 +247,19 @@ public class TreasureManager : MonoBehaviour
 
     private void Update()
     {
-        if (Settled || board == null || Board.Instance != board || GameAPP.theGameStatus != 0
-            || !tasks.TryPeek(out var task)) return;
+        if (Settled || board == null || Board.Instance != board || GameAPP.theGameStatus != 0) return;
+        if (board.theWave == 95) board.theWave = 85;
+        if (board.time > maxTimer)
+        {
+            InGameText.Instance?.ShowText("撤离超时", 5f, -400f);
+            Settle(false);
+            return;
+        }
+        if (!tasks.TryPeek(out var task)) return;
         foreach (var label in evaText)
             if (label != null) label.text = $"即将撤离（{Mathf.CeilToInt(Mathf.Max(0f, task.timer))}）";
         if (!task.Check()) return;
         tasks.Dequeue();
-        if (taskType == TaskType.LoseBagEvacuate) cardData.Clear();
         Settle(true);
     }
 }

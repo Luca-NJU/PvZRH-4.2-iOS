@@ -46,6 +46,9 @@ public partial class CardUI : MonoBehaviour, IPointerClickHandler, IPointerUpHan
 	private bool libraryRequiresUnlock;
 	private bool pendingLibraryPortrait;
 	private bool daytimePenaltyApplied;
+	private bool progressionApplied;
+	private bool greedyPriceApplied;
+	private bool investChallengePriceApplied;
 	private static readonly Color ExtraCardTint = new Color(0.72f, 0.72f, 0.72f, 1f);
 
 	public bool isPickUp;
@@ -97,6 +100,9 @@ public partial class CardUI : MonoBehaviour, IPointerClickHandler, IPointerUpHan
 		thisUI = owner;
 		parent = null;
 		theSeedType = id;
+		progressionApplied = false;
+		greedyPriceApplied = false;
+		investChallengePriceApplied = false;
 		TryGetEvolutionStats(id, out theSeedCost, out fullCD);
 		if (GameLevel.LevelManager.TryGetLevelData(out var ld) && ld?.PlantCostOverrides != null && ld.PlantCostOverrides.TryGetValue(id, out int overrideCost))
 		{
@@ -238,7 +244,75 @@ public partial class CardUI : MonoBehaviour, IPointerClickHandler, IPointerUpHan
 				daytimePenaltyApplied = true;
 			}
 		}
+		ApplyProgressionModifiers();
+
 		RefreshCost();
+	}
+
+	private void ApplyProgressionModifiers()
+	{
+		if (progressionApplied) return;
+		progressionApplied = true;
+		int baseCost = theSeedCost;
+		float oldCooldown = fullCD;
+		var adventure = AdvantureConfig.data;
+		if (GameAPP.theBoardType == (int)LevelType.StarAdvanture && adventure != null)
+		{
+			if (adventure.CheckTalent((TalentType)3)) theSeedCost -= 2;
+			if (adventure.CheckTalent((TalentType)15)) theSeedCost -= 3;
+			if (adventure.CheckTalent((TalentType)16)) theSeedCost -= Mathf.Max(5, (int)(baseCost * 0.05f));
+			if (adventure.CheckTalent((TalentType)11)) fullCD *= 0.9f;
+			if (adventure.CheckTalent((TalentType)25)) fullCD *= 0.9f;
+			if (adventure.CheckTalent((TalentType)26)) fullCD *= 0.8f;
+			switch (theSeedType)
+			{
+			case 1: if (AdvantureData.GetResult(13, 1)) theSeedCost -= 5; break;
+			case 12: if (AdvantureData.GetResult(25, 2)) theSeedCost = 0; break;
+			case 27: if (AdvantureData.GetResult(50, 2)) theSeedCost = 0; break;
+			case 35: if (AdvantureData.GetResult(61, 2)) theSeedCost = 0; break;
+			case 36: if (AdvantureData.GetResult(62, 1)) theSeedCost -= 50; break;
+			case 38: if (AdvantureData.GetResult(65, 1)) theSeedCost -= 50; break;
+			case 20:
+				if (AdvantureData.GetResult(38, 1)) { theSeedCost -= 10; fullCD *= 0.7f; }
+				break;
+			case 14: if (AdvantureData.GetResult(27, 2)) theSeedCost -= 75; break;
+			case 6: if (AdvantureData.GetResult(13, 2)) fullCD *= 0.8f; break;
+			case 11: if (AdvantureData.GetResult(18, 2)) fullCD *= 0.9f; break;
+			case 15: if (AdvantureData.GetResult(28, 2)) fullCD *= 0.8f; break;
+			}
+			theSeedCost = baseCost > 0 ? Mathf.Max(0, theSeedCost) : baseCost;
+		}
+		ApplyGreedyPrice();
+		ApplyInvestChallengePrice();
+		if (CD >= oldCooldown) CD = fullCD;
+		else CD = Mathf.Min(CD, fullCD);
+	}
+
+	private void ApplyGreedyPrice()
+	{
+		if (greedyPriceApplied || Board.Instance == null || !Board.Instance.boardTag.isTravel
+			|| !Lawnf.TravelAdvanced(AdvBuff.Curse_贪婪诅咒)) return;
+		greedyPriceApplied = true;
+		fullCD = CD = 0f;
+		theSeedCost = (int)System.Math.Min(int.MaxValue, (long)theSeedCost * 15);
+	}
+
+	internal void ApplyInvestChallengePrice()
+	{
+		// Inactive library cards will finish their authored price and daytime adjustments in Start.
+		if (!progressionApplied || investChallengePriceApplied || Board.Instance == null
+			|| !Board.Instance.boardTag.isTravel || TravelMgr.Instance?.data?.invest_challenge != true) return;
+		investChallengePriceApplied = true;
+		long price = (long)theSeedCost * 5 / 2;
+		theSeedCost = (int)System.Math.Min(int.MaxValue, (price + 4) / 5 * 5);
+		RefreshCost();
+	}
+
+	private void MarkCursePurchase(Plant plant)
+	{
+		var board = Board.Instance;
+		if (plant != null && board != null && Mouse.Instance?.theCardOnMouse == this)
+			board.pendingCurseCard = this;
 	}
 
 	private void OnMouseEnter()
@@ -292,12 +366,18 @@ public partial class CardUI : MonoBehaviour, IPointerClickHandler, IPointerUpHan
 
 	public virtual void PickUp()
 	{
+		// Dropped packets have their own Start. Every planted packet passes through PickUp.
+		plantAction -= MarkCursePurchase;
+		if (Board.Instance != null && Board.Instance.boardTag.isTravel && Lawnf.TravelAdvanced(AdvBuff.Curse_贪婪诅咒))
+			plantAction += MarkCursePurchase;
 		SetMask(true);
 		isPickUp = true;
 	}
 
 	public void PutDown()
 	{
+		if (Board.Instance != null && Board.Instance.pendingCurseCard == this)
+			Board.Instance.pendingCurseCard = null;
 		SetMask(false);
 		isPickUp = false;
 	}
@@ -306,6 +386,8 @@ public partial class CardUI : MonoBehaviour, IPointerClickHandler, IPointerUpHan
 	{
 		Board board = Board.Instance;
 		if (board == null) return;
+		if (!progressionApplied) ApplyProgressionModifiers();
+		else if (!greedyPriceApplied && board.boardTag.isTravel) ApplyGreedyPrice();
 
 		if (board.freeCD && !disabled)
 			CD = fullCD;

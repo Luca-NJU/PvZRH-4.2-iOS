@@ -13,7 +13,14 @@ public partial class Board : MonoBehaviour
     private float _compatPresentTimer;
     private float _compatRandomMixTimer;
     private readonly List<int> _compatSeedPool = new List<int>();
-    private readonly List<JigsawType> _savedJigsaws = new List<JigsawType>();
+    [System.Serializable]
+    internal struct SavedJigsaw
+    {
+        public int column;
+        public int row;
+        public JigsawType type;
+    }
+    private readonly List<SavedJigsaw> _savedJigsaws = new List<SavedJigsaw>();
     private readonly List<Vector2Int> _graveCandidates = new List<Vector2Int>();
 
     private void ControledPlantUpdate()
@@ -141,7 +148,6 @@ public partial class Board : MonoBehaviour
     {
         EnsureGridSystem();
         if (gridSystem == null) return;
-        int idx = 0;
         for (int c = 0; c < gridSystem.ColumnCount; c++)
         {
             for (int r = 0; r < gridSystem.RowCount; r++)
@@ -149,9 +155,10 @@ public partial class Board : MonoBehaviour
                 var g = gridSystem.GetGrid(c, r);
                 if (g == null) continue;
                 g.jigsaws.Clear();
-                if (idx < _savedJigsaws.Count) g.jigsaws.Add(_savedJigsaws[idx++]);
             }
         }
+        foreach (var saved in _savedJigsaws)
+            gridSystem.GetGrid(saved.column, saved.row)?.jigsaws.Add(saved.type);
     }
 
     public void SaveJiasawToList()
@@ -165,9 +172,24 @@ public partial class Board : MonoBehaviour
             {
                 var g = gridSystem.GetGrid(c, r);
                 if (g?.jigsaws == null) continue;
-                foreach (var jt in g.jigsaws) _savedJigsaws.Add(jt);
+                foreach (var jt in g.jigsaws)
+                    _savedJigsaws.Add(new SavedJigsaw { column = c, row = r, type = jt });
             }
         }
+    }
+
+    internal SavedJigsaw[] CaptureJigsaws()
+    {
+        SaveJiasawToList();
+        return _savedJigsaws.ToArray();
+    }
+
+    internal void RestoreJigsaws(SavedJigsaw[] saved)
+    {
+        if (saved == null || saved.Length == 0) return;
+        _savedJigsaws.Clear();
+        _savedJigsaws.AddRange(saved);
+        GetJigsawFromList();
     }
 
     private void GetPlane()
@@ -185,18 +207,23 @@ public partial class Board : MonoBehaviour
         }
     }
 
-    private void HammerSummonZombie()
+    private bool HammerSummonZombie()
     {
-        bool summoned = false;
-        foreach (var g in FindObjectsByType<Grave>(FindObjectsSortMode.None))
-        {
-            if (g != null) { g.SetZombie(); summoned = true; break; }
-        }
-        if (!summoned && createZombie != null)
+        var graves = new List<Grave>(GetComponentsInChildren<Grave>());
+        graves.RemoveAll(grave => grave == null || grave.health <= 0f);
+        if (graves.Count == 0)
         {
             SupplyGrave();
-            createZombie.SetZombie(0, Random.Range(0, Mathf.Max(5, roadNum)), 0, 9.5f, false);
+            return false;
         }
+        int count = Mathf.Max(1, (int)((theWave / 2) * Mathf.Max(1f, config.zombieCountMultiplier)));
+        for (int i = 0; i < count && graves.Count > 0; i++)
+        {
+            int index = Random.Range(0, graves.Count);
+            graves[index].SetZombie();
+            graves.RemoveAt(index);
+        }
+        return true;
     }
 
     private void InitIZSettings()
@@ -364,20 +391,22 @@ public partial class Board : MonoBehaviour
 
     public void StartNextWave()
     {
+        if (eventWaveCountdownPaused) return;
         theWave = Mathf.Min(Mathf.Max(1, theMaxWave), theWave + 1);
         newZombieWaveCountDown = 0.05f;
         EventManager.TriggerEvent(GameEvent.BoardWaveAdd);
     }
 
+    private float survivalPunishTime = 180f;
+
     private void SurvivalPunish()
     {
-        if (!isEndless || theCurrentSurvivalRound <= 0) return;
-        theCurrentNumOfZombieUncontroled = Mathf.Max(0, theCurrentNumOfZombieUncontroled);
-        foreach (var go in zombieArray)
-        {
-            if (go != null && go.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-                z.theOriginSpeed = Mathf.Min(3f, z.theOriginSpeed + Time.deltaTime * 0.01f);
-        }
+        if (survivalPunishTime <= 0f) return;
+        survivalPunishTime -= Time.deltaTime;
+        if (survivalPunishTime > 0f) return;
+        foreach (var unit in zombieArray.ToArray())
+            if (unit != null && unit.TryGetComponent<Zombie>(out var zombie) && zombie.Alive)
+                zombie.Die(1);
     }
 
     public void UpdateBox(int theColumn, int theRow)

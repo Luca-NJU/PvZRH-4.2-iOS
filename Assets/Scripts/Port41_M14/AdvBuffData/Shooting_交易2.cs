@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_交易2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13027;
+        public override AdvBuff BuffType => AdvBuff.Shooting_交易2;
         public override string Description => "幸运-交易：获得一次1000幸运的词条抽取机会，随后扣除你50幸运";
 
         public Shooting_交易2()

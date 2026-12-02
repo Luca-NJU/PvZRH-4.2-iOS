@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 3240
     maxHealth: 300
     cd: 50
-    cost: 425
+    cost: 625
   notes: 火焰加农炮
   layer: Default
   categories:

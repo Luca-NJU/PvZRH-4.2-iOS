@@ -306,5 +306,39 @@ public class SaveInfo : MonoBehaviour
 	{
 		return Application.persistentDataPath;
 	}
+
+	public string GetPath(int level, int id = -1)
+	{
+		string fileName = GetSurvivalFileName(level, id);
+		if (store != null) return store.FilePath(fileName);
+		return System.IO.Path.Combine(GetDataPath(), fileName);
+	}
+
+	internal static void WriteJsonAtomically(string path, string jsonData)
+	{
+		if (string.IsNullOrEmpty(path)) return;
+		string dir = System.IO.Path.GetDirectoryName(path);
+		if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+		string tmp = path + ".tmp";
+		System.IO.File.WriteAllText(tmp, jsonData ?? string.Empty);
+		if (System.IO.File.Exists(path))
+		{
+			string bak = path + ".bak";
+			try
+			{
+				System.IO.File.Replace(tmp, path, bak);
+			}
+			catch
+			{
+				try { System.IO.File.Copy(path, bak, true); } catch { }
+				if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+				System.IO.File.Move(tmp, path);
+			}
+		}
+		else
+		{
+			System.IO.File.Move(tmp, path);
+		}
+	}
 }
 

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 50
-    cost: 525
+    cost: 450
   notes: 毁灭机枪胆小菇
   layer: Default
   categories: []

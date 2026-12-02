@@ -1,169 +1,194 @@
-using System.Collections.Generic;
-using UnityEngine;
 using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Rendering;
 
 public class SuperLevatation : Zombie
 {
-    private LineRenderer lineRenderer;
-
+    private const float ShotInterval = 2f;
+    private const int ContactDamage = 10;
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
     public GameObject LinePrefab;
     public ParticleSystem attrackParticle;
+
+    private LineRenderer lineRenderer;
 
     protected override void Awake()
     {
         base.Awake();
-        theStatus = 10;
-        attributeCountDown = 2.0f;
+        theStatus = (int)ZombieStatus.Flying;
+        attributeCountDown = ShotInterval;
         if (shoot != null) shoot.gameObject.SetActive(false);
-        if (attrackParticle != null) attrackParticle.Stop();
+        SetAttackEmission(false);
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        if (lineRenderer != null && shoot != null)
+        base.Tick(dt);
+        if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying)
+            return;
+
+        if (theSpeed != 0f && !IsAwaitingVisibleEntrance && attributeCountDown > 0f)
         {
-            lineRenderer.SetPosition(0, shoot.position);
+            attributeCountDown -= dt;
+            if (attributeCountDown <= 0f) AttributeEvent();
         }
+
+        if (lineRenderer != null && shoot != null)
+            lineRenderer.SetPosition(0, shoot.position);
+    }
+
+    public virtual void AttributeEvent()
+    {
+        attributeCountDown = ShotInterval;
+        if (GetPlant() == null)
+            return;
+
+        if (shoot != null) shoot.gameObject.SetActive(true);
+        if (anim != null && anim.runtimeAnimatorController != null)
+            anim.SetTrigger("shoot");
+        else
+            AnimShoot();
+        GameAPP.PlaySound(127, 0.4f, 1f);
     }
 
     public virtual void AnimShoot()
     {
-        if (CreateBullet.Instance != null && Board.Instance != null)
+        if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying)
+            return;
+
+        Plant target = GetPlant();
+        if (target == null)
         {
-            var bGo = CreateBullet.Instance.SetBullet(transform.position.x - 0.5f, transform.position.y + 0.4f, theZombieRow, 0, 0);
-            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) { b.isZombieBullet = true; b.theBulletDamage = Mathf.Max(20, theAttackDamage); }
+            if (shoot != null) shoot.gameObject.SetActive(false);
+            return;
         }
-    }
-    public virtual void AttributeEvent()
-    {
-        Plant p = GetPlant();
-        if (p != null)
+
+        if (LinePrefab != null && shoot != null && board != null)
         {
-            p.TakeDamage(150);
-            p.FlashOnce();
-            GameAPP.PlaySound(127, 0.4f, 1f);
-            if (LinePrefab != null)
+            GameObject beam = Instantiate(LinePrefab, transform);
+            var sorting = beam.GetComponentInChildren<SortingGroup>() ?? beam.AddComponent<SortingGroup>();
+            sorting.sortAtRoot = true;
+            sorting.sortingLayerName = $"particle{board.VisualRow(Mathf.Min(target.thePlantRow, theZombieRow))}";
+            lineRenderer = beam.GetComponentInChildren<LineRenderer>();
+            if (lineRenderer != null)
             {
-                var go = Instantiate(LinePrefab, transform.position, Quaternion.identity);
-                if (go != null && go.TryGetComponent<LineRenderer>(out var lr))
-                {
-                    lr.SetPosition(0, transform.position + new Vector3(0f, 0.6f, 0f));
-                    lr.SetPosition(1, p.transform.position);
-                    StartCoroutine(LaserFade(lr));
-                }
+                lineRenderer.SetPosition(0, shoot.position);
+                lineRenderer.SetPosition(1, target.shadow != null ? target.shadow.transform.position : target.transform.position);
+                StartCoroutine(LaserFade(lineRenderer, beam));
+            }
+            else
+            {
+                Destroy(beam);
             }
         }
+
+        GameAPP.PlaySound(128, 0.3f, 1f);
+        AffectPlant(target, theAttackDamage);
     }
+
     public override bool CanAttack(IDamageable target) => false;
 
     protected override void OnTriggerStay2D(Collider2D collision) { }
 
-    public virtual void CanAttack()
-    {
-        var a = anim; if (a != null) a.SetBool("isAttacking", false); // 4.1 non-biting guard
-    }
     public virtual Plant GetPlant()
     {
-        if (this == null) return default;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
-        foreach (var p in Lawnf.GetAllPlants(board))
+        Vector2 origin = Position + Vector2.up * 0.5f;
+        var candidates = new List<Plant>();
+        foreach (Collider2D contact in Physics2D.OverlapCircleAll(origin, 4f, LayerMask.GetMask("Plant", "TorchWood")))
         {
-        if (p != null && !TypeMgr.IsPickaxeStar(p.thePlantType)) return p;
+            if (contact.TryGetComponent<Plant>(out var plant) && IsTarget(plant))
+                candidates.Add(plant);
         }
-        return null;
+
+        var layers = candidates.OrderBy(plant => plant.isPumpkin)
+            .ThenBy(plant => plant.isFly)
+            .ThenBy(plant => TypeMgr.IsPot(plant));
+        return (Lawnf.TravelDebuff(22)
+            ? layers.ThenBy(TargetDistanceSquared)
+            : layers.ThenByDescending(TargetDistanceSquared))
+            .FirstOrDefault();
     }
-    private IEnumerator LaserFade(LineRenderer lr)
+
+    private float TargetDistanceSquared(Plant plant)
     {
-        float timer = 0.4f;
-        while (timer > 0f && lr != null)
+        Vector2 target = plant.shadow != null ? plant.shadow.transform.position : plant.transform.position;
+        return (target - Position).sqrMagnitude;
+    }
+
+    private bool IsTarget(Plant plant) =>
+        plant != null && plant.board == board && plant.thePlantHealth > 0 && !TypeMgr.IsPickaxeStar(plant.thePlantType);
+
+    private IEnumerator LaserFade(LineRenderer beam, GameObject beamObject)
+    {
+        yield return new WaitForSeconds(0.2f);
+        float alpha = 1f;
+        while (alpha > 0f && beam != null)
         {
-            timer -= Time.deltaTime;
-            Color c = new Color(1f, 0.3f, 0.8f, Mathf.Clamp01(timer / 0.4f));
-            lr.startColor = c;
-            lr.endColor = c;
+            alpha = Mathf.Max(0f, alpha - 5f * Time.deltaTime);
+            beam.startColor = beam.endColor = new Color(1f, 1f, 1f, alpha);
             yield return null;
         }
-        if (lr != null) Destroy(lr.gameObject);
-    }
-
-
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
+        if (lineRenderer == beam)
         {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
+            lineRenderer = null;
+            if (shoot != null) shoot.gameObject.SetActive(false);
         }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
+        if (beamObject != null) Destroy(beamObject);
     }
 
     protected override void FixedUpdate()
     {
         base.FixedUpdate();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        var cellPlants = Lawnf.Get1x1Plants(Column, theZombieRow);
-        cellPlants.RemoveAll(p => p == null || TypeMgr.IsPickaxeStar(p.thePlantType));
+        if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying || IsAwaitingVisibleEntrance)
+            return;
+
+        int column = Column;
+        var targets = Lawnf.Get1x1Plants(column, theZombieRow);
+        targets.RemoveAll(p => !IsTarget(p));
+        SetAttackEmission(targets.Count != 0);
+        if (targets.Count == 0)
+            return;
+
         if (Lawnf.TravelDebuff(23))
-        {
-            foreach (var p in Lawnf.Get3x3Plants(Column, theZombieRow))
-                if (p != null) p.FlashOnce();
-        }
-        AdjustPosition();
+            targets = Lawnf.Get3x3Plants(column, theZombieRow);
+        foreach (Plant target in targets)
+            if (target != null && target.thePlantHealth > 0) AffectPlant(target, ContactDamage);
+
+        Vector2 current = Position;
+        Vector2 center = new Vector2(Lawnf.GetBoxXFromColumn(column), current.y);
+        Vector2 next = Vector2.MoveTowards(current, center, theSpeed * 0.6f * Time.fixedDeltaTime);
+        AdjustPosition(new Vector3(next.x, next.y, shadow != null ? shadow.transform.position.z : transform.position.z));
+    }
+
+    private void AffectPlant(Plant target, int amount)
+    {
+        if (isMindControlled)
+            target.Recover(amount);
+        else
+            target.TakeDamage(amount, (int)DamageType.Normal);
+        target.FlashOnce();
+    }
+
+    private void SetAttackEmission(bool active)
+    {
+        if (attrackParticle == null) return;
+        var emission = attrackParticle.emission;
+        emission.enabled = active;
     }
 
     protected override void BodyTakeDamage(int theDamage)
     {
-        base.BodyTakeDamage(theDamage);
-        float maxHp = Mathf.Max(1f, theMaxHealth);
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.67f))
-        {
-            for (int i = 0; i < Mathf.Min(transform.childCount, 2); i++)
-            {
-                var c = transform.GetChild(i);
-                if (c != null && c.TryGetComponent<Renderer>(out var r) && c.name.Contains("arm"))
-                    r.enabled = false;
-            }
-        }
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.33f))
-        {
-            for (int i = 0; i < transform.childCount; i++)
-            {
-                var c = transform.GetChild(i);
-                if (c != null && c.name.Contains("outer"))
-                    c.gameObject.SetActive(false);
-            }
-        }
+        theHealth -= theDamage;
+        foreach (Transform part in changeSprites)
+            if (part != null) Lawnf.ChangeSprite(theHealth, theMaxHealth, part.gameObject);
     }
 
     public override void DestoryZombie()
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
         GameAPP.PlaySound(43, 0.5f, 1f);
-        CreateParticle.SetParticle(34, transform.position, theZombieRow);
+        ParticleManager.Instance?.Spawn(ParticleType.MachineExplode, (Vector3)Position + Vector3.up * 0.5f, 11);
         Destroy(gameObject);
     }
 }

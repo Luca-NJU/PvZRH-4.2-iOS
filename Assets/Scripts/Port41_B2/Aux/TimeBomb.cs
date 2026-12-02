@@ -65,6 +65,7 @@ public class TimeBomb : MonoBehaviour
         if (blast != null)
         {
             blast.projectileRadius = radius;
+            blast.hitsAirborne = zombie != null && TypeMgr.IsAirborneZombie(zombie);
             if (zombie == null) blast.projectileMaxRow = int.MaxValue;
             blast.Detonate();
         }

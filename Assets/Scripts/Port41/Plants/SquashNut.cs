@@ -56,14 +56,16 @@ public class SquashNut : WallNut
     {
         FinishJump();
         Vector2 center = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-        Collider2D[] hits = Physics2D.OverlapBoxAll(center, new Vector2(1.8f, 1.4f), 0f);
+        var damaged = new HashSet<Zombie>();
+        Collider2D[] hits = Physics2D.OverlapCircleAll(center, 1f, zombieLayer);
         foreach (Collider2D col in hits)
         {
-            if (col.CompareTag("Zombie") && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && !z.isMindControlled && z.theStatus != 1)
-            {
-                z.TakeDamage(0, 160);
-                z.transform.Translate(0.25f, 0f, 0f);
-            }
+            if (!BulletHitFilter.TryResolveZombie(col, out var zombie) || zombie.board != board
+                || zombie.theZombieRow != thePlantRow || !BulletHitFilter.CanHitGroundZombie(zombie)
+                || !damaged.Add(zombie)) continue;
+
+            zombie.TakeSourcedDamage(DamageType.Squash, attackDamage, (MixData.PlantType)thePlantType);
+            zombie.Launch();
         }
         GameAPP.PlaySound(74, 0.5f);
     }

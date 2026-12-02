@@ -71,7 +71,11 @@ public static partial class Port41Round25GrandUnificationTests
     private static IEnumerator NightSnow(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
         bool prevAdv45 = GameAPP.advLevelCompleted[45];
+        var config = GameAPP.config;
+        var previousCompletion = config.levelComplete;
         GameAPP.advLevelCompleted[45] = true;
+        config.levelComplete = new LevelComplete();
+        config.levelComplete.LevelVictory(LevelType.NewAdvanture, 9);
         try
         {
             yield return ReturnToTitle();
@@ -120,6 +124,7 @@ public static partial class Port41Round25GrandUnificationTests
         finally
         {
             GameAPP.advLevelCompleted[45] = prevAdv45;
+            config.levelComplete = previousCompletion;
         }
     }
 

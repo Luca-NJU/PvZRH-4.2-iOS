@@ -47,7 +47,7 @@ public static class Port41Batch1Tests
             Port41Manifest manifest = Port41ContentBootstrap.GetLoadedManifest();
             if (manifest == null)
             {
-                throw new InvalidOperationException("Failed to load Port41Data/port41_batch1_manifest.");
+                throw new InvalidOperationException("Failed to load the merged Port41Data manifest.");
             }
 
             foreach (Port41PlantManifestEntry p in manifest.plants)
@@ -244,12 +244,11 @@ public static class Port41Batch1Tests
             exitCode = 1;
         }
 
-        string logDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../logs"));
-        Directory.CreateDirectory(logDir);
-        string reportPath = Path.Combine(logDir, "m2_batch1_verification.json");
+        string reportPath = Port41VerificationPaths.Artifact("m2_batch1_verification.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(reportPath));
         var report = new VerificationReport
         {
-            passed = exitCode == 0 && loadedPlants.Count >= 633 && loadedBullets.Count >= 231 && loadedZombies.Count >= 199,
+            passed = exitCode == 0 && loadedPlants.Count >= 653 && loadedBullets.Count >= 231 && loadedZombies.Count >= 203,
             plantsLoaded = loadedPlants.Count,
             bulletsLoaded = loadedBullets.Count,
             zombiesLoaded = loadedZombies.Count,

@@ -22,7 +22,12 @@ public class OptionBtn : UIBtn, IPointerClickHandler, IPointerUpHandler
     protected override void Awake()
     {
         base.Awake();
-        if (optionType == 4)
+        if (optionType == 0 && Application.isMobilePlatform)
+        {
+            foreach (var label in GetComponentsInChildren<TextMeshProUGUI>(true))
+                label.text = "已自动适配全屏";
+        }
+        else if (optionType == 4)
         {
             float sz = Camera.main != null ? Camera.main.orthographicSize : (GameAPP.config != null && GameAPP.config.cameraSize > 0f ? GameAPP.config.cameraSize : 5f);
             SetChildZeroText($"当前大小：{Mathf.RoundToInt(sz)}");

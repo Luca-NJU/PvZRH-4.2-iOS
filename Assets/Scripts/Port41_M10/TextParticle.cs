@@ -22,9 +22,9 @@ public class TextParticle : Particle
         else if (legacyText != null) legacyText.text = value;
     }
 
-    protected override void Update()
+    protected override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (animatedText == null) return;
         float scale = existTimer < 0.2f
             ? Mathf.Lerp(0.3f, 1f, existTimer / 0.2f)

@@ -112,24 +112,44 @@ public class BigGardenPlant : MonoBehaviour
     }
     public void Cultivated(ToolType tool)
     {
-        if (satisfied || tool != needTool || DateTimeOffset.UtcNow.ToUnixTimeSeconds() < nextTime) return;
-        GameAPP.PlaySound(20, 0.5f);
-        cultivateLevel++;
-        waterLevel++;
-        if (stage < 3 && cultivateLevel >= stage * 2)
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (tool != needTool || now < nextTime) return;
+        satisfied = true;
+        nextTime = now + UnityEngine.Random.Range(600, 1200);
+        switch (tool)
         {
-            stage++;
-            GiveAward(stage >= 3 ? ItemType.DiamondCoin : ItemType.GoldCoin);
-            StartCoroutine(Grow());
+            case ToolType.WaterCan:
+                waterLevel += UnityEngine.Random.Range(20, 30);
+                if (waterLevel >= 100)
+                {
+                    waterLevel = 0;
+                    needTool = stage < 3 ? ToolType.Fertilize : (ToolType)UnityEngine.Random.Range(2, 4);
+                }
+                nextTime = now + UnityEngine.Random.Range(10, 20);
+                if (data != null) data.durability = Mathf.Min(data.durability + 1, data.maxDurability);
+                GiveAward(ItemType.SilverCoin);
+                break;
+            case ToolType.Fertilize:
+                stage = Mathf.Min(3, stage + 1);
+                needTool = ToolType.WaterCan;
+                StartCoroutine(Grow());
+                if (data != null && data.maxDurability != 1)
+                {
+                    data.maxDurability += 20;
+                    data.durability += 20;
+                }
+                GiveAward(ItemType.DiamondCoin);
+                break;
+            case ToolType.BugSpray:
+            case ToolType.Phonograph:
+                cultivateLevel += UnityEngine.Random.Range(10, 20);
+                needTool = ToolType.WaterCan;
+                if (data != null) data.durability = data.maxDurability;
+                GiveAward(ItemType.GoldCoin);
+                GiveAward(ItemType.GoldCoin);
+                break;
         }
-        else
-        {
-            GiveAward(ItemType.SilverCoin);
-        }
-
-        satisfied = cultivateLevel >= 6;
-        nextTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30;
-        needTool = (ToolType)UnityEngine.Random.Range(0, 4);
+        GameAPP.PlaySound(tool == ToolType.Fertilize ? 117 : 97, .5f);
         if (data != null)
         {
             data.SaveFromGarden(this);
@@ -139,7 +159,8 @@ public class BigGardenPlant : MonoBehaviour
     }
     private void DemandUpdae()
     {
-        bool show = !satisfied && DateTimeOffset.UtcNow.ToUnixTimeSeconds() >= nextTime;
+        satisfied = DateTimeOffset.UtcNow.ToUnixTimeSeconds() < nextTime;
+        bool show = !satisfied;
         if (bubble != null && bubble.activeSelf != show)
             bubble.SetActive(show);
         if (show && needTool == ToolType.WaterCan && TypeData.WaterPlants.Contains((int)thePlantType))
@@ -208,7 +229,7 @@ public class BigGardenPlant : MonoBehaviour
     }
     private void Start()
     {
-        satisfied = cultivateLevel >= 6;
+        satisfied = DateTimeOffset.UtcNow.ToUnixTimeSeconds() < nextTime;
         GetSpriteRenderers(gameObject);
         var bubblePrefab = Resources.Load<GameObject>("garden/GeneralBubble");
         if (bubblePrefab != null)

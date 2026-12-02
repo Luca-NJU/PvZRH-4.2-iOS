@@ -72,11 +72,18 @@ public class PlayerShootingManager : MonoBehaviour
     }
     public void Evolution(bool zombie = true)
     {
-        if (player != null)
+        if (player == null) return;
+        if (zombie && board?.config != null) board.config.zombieHealthMultiplier += 0.3f;
+        var eligible = player.playerWeapons?.Where(weapon => weapon != null && weapon.evolution == 0).ToList();
+        if (eligible != null && eligible.Count > 0)
         {
-            player.basicDamage = Mathf.Max(1f, player.basicDamage) * 1.1f;
-            player.Upgrade();
+            var weapon = eligible[UnityEngine.Random.Range(0, eligible.Count)];
+            weapon.OnEvoluted();
+            if (PlayerShootingData.EvolutionDescription.TryGetValue(weapon.theWeaponType, out var description))
+                InGameText.Instance?.ShowText(description, 5f);
+            return;
         }
+        player.basicDamage += 0.1f;
         InGameText.Instance?.ShowText("全体伤害+10%", 5f);
     }
     public void GetBuff(PlayerWeaponBuff playerBuff, PlayerWeaponType playerWeaponType)

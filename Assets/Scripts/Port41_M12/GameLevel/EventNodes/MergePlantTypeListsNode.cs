@@ -8,26 +8,26 @@ namespace GameLevel.EventNodes
     {
         public MergePlantTypeListsNode() { }
 
-        public string listA_PortName;
-        public string listB_PortName;
-        public string mergedList_PortName;
-        public string count_PortName;
+        public string listA_PortName = "列表A";
+        public string listB_PortName = "列表B";
+        public string mergedList_PortName = "合并列表";
+        public string count_PortName = "列表长度";
 
-        private string FirstPort => string.IsNullOrEmpty(listA_PortName) ? "listA" : listA_PortName;
-        private string SecondPort => string.IsNullOrEmpty(listB_PortName) ? "listB" : listB_PortName;
-        private string MergedPort => string.IsNullOrEmpty(mergedList_PortName) ? "mergedList" : mergedList_PortName;
-        private string CountPort => string.IsNullOrEmpty(count_PortName) ? "count" : count_PortName;
+        private string FirstPort => string.IsNullOrEmpty(listA_PortName) ? "列表A" : listA_PortName;
+        private string SecondPort => string.IsNullOrEmpty(listB_PortName) ? "列表B" : listB_PortName;
+        private string MergedPort => string.IsNullOrEmpty(mergedList_PortName) ? "合并列表" : mergedList_PortName;
+        private string CountPort => string.IsNullOrEmpty(count_PortName) ? "列表长度" : count_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(FirstPort, PortType.PlantTypeList),
-            InputPort(SecondPort, PortType.PlantTypeList)
+            InputPort(FirstPort, PortType.PlantTypeList, legacyName: "listA"),
+            InputPort(SecondPort, PortType.PlantTypeList, legacyName: "listB")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(MergedPort, PortType.PlantTypeList),
-            OutputPort(CountPort, PortType.Int)
+            OutputPort(MergedPort, PortType.PlantTypeList, legacyName: "mergedList"),
+            OutputPort(CountPort, PortType.Int, legacyName: "count")
         };
 
         public override T GetPortValue<T>(string portName, T defaultValue)

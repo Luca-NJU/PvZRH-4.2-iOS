@@ -8,10 +8,10 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class IntValueNode : EventNodeBase
     {
-        public int value;
-        public string value_PortName = "value";
+        public int value = 1;
+        public string value_PortName = "值";
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
-        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(value_PortName, PortType.Int) };
+        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(value_PortName, PortType.Int, legacyName: "value") };
         public override T GetPortValue<T>(string portName, T fallback) =>
             portName == value_PortName ? ConvertValue(value, fallback) : fallback;
     

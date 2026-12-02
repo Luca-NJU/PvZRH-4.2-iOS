@@ -11,12 +11,42 @@ public partial class Zombie
     // The shared runtime timer must not shadow the serialized timers in legacy shooters.
     [NonSerialized] public float theZombieAttackCountDown;
     [NonSerialized] public Vector2 centerPosition;
+    [NonSerialized] public List<SpriteRenderer> changeSprites2 = new List<SpriteRenderer>();
+    [NonSerialized] public int level = 1;
+    [NonSerialized] protected CrackStatus lastCraskStatus;
+    [NonSerialized] public float ladderTime;
+    [NonSerialized] public bool isSmall;
+    [NonSerialized] public Corner targetCorner;
+    [NonSerialized] public float theArmor;
+    [NonSerialized] private float _baseArmor;
+    [NonSerialized] public TimeBomb timeBomb;
+    [NonSerialized] public bool isBlowed;
+    [NonSerialized] public int towards;
+    [NonSerialized] public int theAttackCount = 1;
+    [NonSerialized] protected Vector3 _accumulatedRootMotionDelta;
+    public LayerMask zombieLayer => LayerMask.GetMask("Zombie", "MindControlledZombie");
+    public Collider2D col => GetComponent<Collider2D>();
+    public Rigidbody2D rb => GetComponent<Rigidbody2D>();
+    public Renderer[] changeSprites => GetComponentsInChildren<Renderer>(true);
+    public void SetDoom() { isDoom = true; }
+    public virtual void CancelAttack()
+    {
+        isAttacking = false;
+        theAttackTarget = null;
+        if (anim != null) anim.SetBool("isAttacking", false);
+    }
+    private long? bigDoomNutRollDamage;
+    private const float goldCaltropPullDuration = 0.45f;
+    private GoldCaltrop goldCaltropPullSource;
+    private float goldCaltropPullRemaining;
+    private float goldCaltropPullHeight;
     public Action<Zombie> onDeath;
     private readonly HashSet<int> zombieBuffs = new HashSet<int>();
     private float poisonTime;
     private float poisonTick;
     private bool ultiEmbered;
     private PlantType damageReportSource = (PlantType)(-1);
+    private bool damageIsFixed;
     private int sourcedDamageForEvent;
     internal int PoisonLevel { get; set; }
     internal float PoisonTime => poisonTime;
@@ -26,7 +56,16 @@ public partial class Zombie
     public void ChangeStatus(int status) => EvoCompatExtensions.ChangeStatus(this, status);
     public void ModifyArmor(float mult) => EvoCompatExtensions.ModifyArmor(this, mult);
     public int GetColumn() => Column;
-    public virtual void SetMindControl(int flag) => SetMindControl(flag != 0);
+    private bool CanBeMindControlled => !isMindControlled && Alive && !isDying && !HasBuff(EffectType.ZombieCurse);
+
+    public virtual void SetMindControl(int flag)
+    {
+        if (!CanBeMindControlled) return;
+        if (flag >= 2) SetDoom();
+        SetMindControl(flag != 0);
+        var tmp = GetComponentInChildren<TMPro.TextMeshPro>(true);
+        if (tmp != null) tmp.transform.rotation = Quaternion.identity;
+    }
 
     public bool HasBuff(EffectType buffType) => HasBuff((int)buffType);
 
@@ -66,7 +105,7 @@ public partial class Zombie
         }
     }
 
-    public float CurrentFirstHealth => theHealth;
+    public float CurrentFirstHealth => theHealth + theFirstArmorHealth;
 
     public virtual void SetGold()
     {
@@ -89,7 +128,7 @@ public partial class Zombie
         ? new Vector2(shadow.transform.position.x, shadow.transform.position.y)
         : new Vector2(transform.position.x, transform.position.y);
 
-    public int Column => Lawnf.GetColumnFromX(transform.position.x);
+    public int Column => Lawnf.GetColumnFromX(Position.x);
 
     public void Recover(float amount)
     {
@@ -127,7 +166,7 @@ public partial class Zombie
         }
     }
 
-    protected bool CheckExist(ZombieType zombieType) => CheckExist((int)zombieType);
+    protected internal bool CheckExist(ZombieType zombieType) => CheckExist((int)zombieType);
 
     protected bool CheckExist(int zombieType)
     {
@@ -135,7 +174,7 @@ public partial class Zombie
         if (b == null || b.zombieArray == null) return false;
         foreach (GameObject go in b.zombieArray)
         {
-            if (go != null && go.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled && z.theZombieType == zombieType)
+            if (go != null && go.TryGetComponent<Zombie>(out var z) && z.Alive && !z.isMindControlled && z.theZombieType == zombieType)
                 return true;
         }
         return false;
@@ -150,13 +189,7 @@ public partial class Zombie
     public float GetTimer(ZombieTimer timer) =>
         _compatTimerDict.TryGetValue(timer, out float value) ? value : 0f;
 
-    public virtual void KnockBack(float distance = 1f, int reason = 0)
-    {
-        if (theStatus == 1 || theStatus == 3 || theStatus == 9) return;
-        float dir = isMindControlled ? -1f : 1f;
-        transform.position += new Vector3(dir * distance, 0f, 0f);
-        AdjustPosition();
-    }
+    public virtual void KnockBack(float distance = 1f, int reason = 0) => MoveForKnockBack(distance);
 
     public virtual void SetKelped(float time = 4f, bool land = false)
     {
@@ -284,9 +317,10 @@ public partial class Zombie
         TakeDamage((int)DamageType.Shieldless, (int)(20f * PoisonLevel * damageMultiplier));
     }
 
-    internal void TakeSourcedDamage(DamageType type, int damage, PlantType source)
+    internal void TakeSourcedDamage(DamageType type, int damage, PlantType source, bool fix = false)
     {
-        if (source == (PlantType)(-1) || board == null)
+        bool report = source != (PlantType)(-1) && board != null;
+        if (!report && !fix)
         {
             TakeDamage((int)type, damage);
             return;
@@ -294,9 +328,11 @@ public partial class Zombie
 
         long healthBefore = CurrentAllHealth;
         PlantType previousSource = damageReportSource;
+        bool previousFix = damageIsFixed;
         int previousEventDamage = sourcedDamageForEvent;
         int eventDamage;
-        damageReportSource = source;
+        damageReportSource = report ? source : (PlantType)(-1);
+        damageIsFixed = fix;
         sourcedDamageForEvent = 0;
         try
         {
@@ -306,37 +342,113 @@ public partial class Zombie
         finally
         {
             damageReportSource = previousSource;
+            damageIsFixed = previousFix;
             sourcedDamageForEvent = previousEventDamage;
         }
 
-        long healthLost = healthBefore - CurrentAllHealth;
-        if (healthLost > 0)
+        if (!report || eventDamage <= 0) return;
+        var reporter = board.EnsureDamageReporter();
+        bool virtualPlant = TypeMgr.IsVirtualPlant(source);
+        reporter.Report(source, !virtualPlant && type == DamageType.MaxDamage ? 5000 : eventDamage, Position);
+        EventManager.TriggerEventOnZombieTakeDamage(new DamageInfo
         {
-            board.EnsureDamageReporter().Report(source, healthLost, Position);
-            if (TravelRogueManager.IsLevel && !isMindControlled)
-                TravelRogueManager.Run?.RecordDamage(source, healthLost);
-        }
-        if (eventDamage > 0)
+            zombie = this,
+            thePlantType = source,
+            damage = eventDamage
+        });
+
+        if (!isMindControlled && !virtualPlant && type != DamageType.MaxDamage)
         {
-            EventManager.TriggerEventOnZombieTakeDamage(new DamageInfo
-            {
-                zombie = this,
-                thePlantType = source,
-                damage = eventDamage
-            });
+            var adventure = AdvantureConfig.data;
+            if (source == reporter.maxDamageType && (adventure?.CheckTalent((TalentType)20) == true || Lawnf.TravelAdvanced(2003)))
+                ApplyTalentHit(damage * 3L / 10, source, reporter);
+            if (adventure?.CheckTalent((TalentType)18) == true && CurrentAllHealth < TotalAllHealth / 2)
+                ApplyTalentHit(damage / 5, source, reporter);
         }
+        if (TravelRogueManager.IsLevel && !isMindControlled)
+        {
+            long healthLost = healthBefore - CurrentAllHealth;
+            if (healthLost > 0) TravelRogueManager.Run?.RecordDamage(source, healthLost);
+        }
+    }
+
+    private void ApplyTalentHit(long bonus, PlantType source, DamageReporter reporter)
+    {
+        if (bonus <= 0) return;
+        ApplyDamage(DamageType.Shieldless, (int)bonus);
+        reporter.Report(source, bonus, Position);
+    }
+
+    public float DamageMultiplier
+    {
+        get
+        {
+            float armorPiercing = TravelMgr.Instance != null && TravelMgr.Instance.data != null
+                ? TravelMgr.Instance.data.ArmorPiercing
+                : 0f;
+            float effectiveArmor = Mathf.Max(0f, (1f - armorPiercing) * theArmor);
+            return 100f / (100f + effectiveArmor);
+        }
+    }
+
+    internal void SetBaseArmor(float baseArmor)
+    {
+        _baseArmor = baseArmor;
+        RecalculateArmor();
+    }
+
+    private void RecalculateArmor()
+    {
+        float total = _baseArmor;
+        foreach (var kv in _compatArmorBonuses)
+            total += kv.Value;
+        theArmor = Mathf.Max(0f, total);
+    }
+
+    internal void ResetArmorBonuses()
+    {
+        _baseArmor = 0f;
+        _compatArmorBonuses.Clear();
+        theArmor = 0f;
     }
 
     public virtual long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
+        if (theDamage <= 0) return 0L;
+        if (!isMindControlled && CheckExist(ZombieType.UltimateImpKing) && UnityEngine.Random.Range(0, 3) == 1)
+        {
+            OnDodge();
+            EventManager.TriggerEvent(GameEvent.OnZombieDoge, new DamageInfo
+            {
+                zombie = this,
+                thePlantType = fromType,
+                damage = (int)System.Math.Min(int.MaxValue, System.Math.Max(0L, theDamage))
+            });
+            return 1L;
+        }
         float dmg = theDamage;
-        if (!fix && _compatFragiles.Count > 0)
+        if (_compatFragiles.Count > 0)
         {
             float fMult = 1f;
             foreach (var kv in _compatFragiles) fMult += kv.Value;
             dmg *= Mathf.Max(0.1f, fMult);
         }
         if (EffectiveFreezeSpeed < 1f && theDamageType == DamageType.Ice) dmg *= 1.1f;
+        if (HasBuff(EffectType.Jala))
+        {
+            float warmthMultiplier = HasBuff(EffectType.Ember) ? (ultiEmbered ? 2f : 1.6f) : 1.5f;
+            if (Lawnf.TravelAdvanced(9)) warmthMultiplier += 1f;
+            dmg *= warmthMultiplier;
+        }
+        if (!fix)
+        {
+            dmg *= (board != null ? board.zombieDefenseMultiplier : 1f) * DamageMultiplier;
+            if (!isMindControlled)
+            {
+                if (GameAPP.difficulty == 4) dmg *= 0.7f;
+                else if (GameAPP.difficulty == 5) dmg *= 0.4f;
+            }
+        }
         return (long)Mathf.Max(0f, dmg);
     }
 
@@ -388,15 +500,141 @@ public partial class Zombie
     private readonly Dictionary<ZombieTimer, float> _compatTimerDict = new Dictionary<ZombieTimer, float>();
     private readonly Dictionary<ZombieFragile, float> _compatFragiles = new Dictionary<ZombieFragile, float>();
     private readonly Dictionary<ArmorBonus, float> _compatArmorBonuses = new Dictionary<ArmorBonus, float>();
-    private float _garlicExpireTime;
+    private bool eatingGarlic;
+    private float garlicSpeed = 1f;
     private float _kelpedTimer;
     private float _kelpedSpeed = 1f;
+    private readonly Dictionary<EffectType, ZombieEffect> _zombieEffects = new Dictionary<EffectType, ZombieEffect>();
+    private float _rwkrFreezeTimer;
+    private float _rwkrButterTimer;
+    private float _rwkrIceDoomTimer;
+    private float _rwkrPortalTimer;
+    private float _immuneRemainingTimer;
 
-    private float EffectiveFreezeSpeed => portalRemaining > 0f ? 0f : _kelpedTimer > 0f ? Mathf.Min(freezeSpeed, _kelpedSpeed) : freezeSpeed;
+    public Dictionary<EffectType, ZombieEffect> GetEffects() => _zombieEffects;
+
+    public void SetIceDoomFreeze(float duration = 5f)
+    {
+        if (!Alive || duration <= 0f || HasBuff(EffectType.Immune) || HasNearbyColdProtection()) return;
+        var eff = new IceDoomFreezeEffect(this, duration);
+        _zombieEffects[EffectType.IceDoomFreeze] = eff;
+        eff.OnStart();
+        SetColor(gameObject, 1);
+    }
+
+    internal void ClearIceDoomFreezeState()
+    {
+        RemoveBuff((int)EffectType.IceDoomFreeze);
+        _zombieEffects.Remove(EffectType.IceDoomFreeze);
+        RefreshControlTint();
+    }
+
+    internal void ApplyImmune(float duration = 3f)
+    {
+        if (theStatus == 1 || beforeDying || duration <= 0f) return;
+        AddBuff((int)EffectType.Immune);
+        _immuneRemainingTimer = Mathf.Max(_immuneRemainingTimer, duration);
+    }
+
+    internal void TriggerRwkrControlBreak()
+    {
+        _rwkrFreezeTimer = 0f;
+        _rwkrButterTimer = 0f;
+        _rwkrIceDoomTimer = 0f;
+        _rwkrPortalTimer = 0f;
+        if (_zombieEffects.Count > 0)
+        {
+            var snapshot = new List<ZombieEffect>(_zombieEffects.Values);
+            for (int i = 0; i < snapshot.Count; i++)
+            {
+                var eff = snapshot[i];
+                if (eff != null && (eff.HardControl || eff.SoftControl))
+                    eff.OnRemove();
+            }
+        }
+        ClearCold();
+        ClearFreeze();
+        theButterCountDown = 0f;
+        RemoveBuff((int)EffectType.Butter);
+        ClearIceDoomFreezeState();
+        portalRemaining = 0f;
+        portalElapsed = 0f;
+        RemoveBuff((int)EffectType.Portal);
+        if (portalGlow != null)
+        {
+            UnityEngine.Object.Destroy(portalGlow.gameObject);
+            portalGlow = null;
+        }
+        ClearKelp();
+        grapSpeed = 1f;
+        if (grap != null)
+        {
+            UnityEngine.Object.Destroy(grap);
+            grap = null;
+        }
+        ApplyImmune(3f);
+    }
+
+    internal void UpdateControlImmunity(float dt)
+    {
+        if (dt <= 0f || !Alive) return;
+        bool hadImmuneAtStart = _immuneRemainingTimer > 0f;
+        if (!hadImmuneAtStart && _zombieEffects.Count > 0 && GameAPP.theGameStatus == 0)
+        {
+            var activeEffects = new List<ZombieEffect>(_zombieEffects.Values);
+            for (int i = 0; i < activeEffects.Count; i++)
+            {
+                var eff = activeEffects[i];
+                if (eff != null && _zombieEffects.TryGetValue(eff.EffectType, out var current) && ReferenceEquals(current, eff))
+                    eff.OnUpdate(dt);
+            }
+        }
+        if (_immuneRemainingTimer > 0f)
+        {
+            if (hadImmuneAtStart)
+            {
+                _immuneRemainingTimer = Mathf.Max(0f, _immuneRemainingTimer - dt);
+                if (_immuneRemainingTimer <= 0f)
+                    RemoveBuff((int)EffectType.Immune);
+            }
+            return;
+        }
+        if (!Lawnf.TravelDebuff(5000))
+        {
+            _rwkrFreezeTimer = 0f;
+            _rwkrButterTimer = 0f;
+            _rwkrIceDoomTimer = 0f;
+            _rwkrPortalTimer = 0f;
+            return;
+        }
+        _rwkrFreezeTimer = (isFrozen || theFreezeCountDown > 0f || HasBuff(EffectType.Freeze)) ? _rwkrFreezeTimer + dt : 0f;
+        _rwkrButterTimer = (theButterCountDown > 0f || HasBuff(EffectType.Butter)) ? _rwkrButterTimer + dt : 0f;
+        _rwkrIceDoomTimer = (!_zombieEffects.ContainsKey(EffectType.IceDoomFreeze) && HasBuff(EffectType.IceDoomFreeze)) ? _rwkrIceDoomTimer + dt : 0f;
+        _rwkrPortalTimer = (portalRemaining > 0f || HasBuff(EffectType.Portal)) ? _rwkrPortalTimer + dt : 0f;
+        if (_rwkrFreezeTimer > 5f || _rwkrButterTimer > 5f || _rwkrIceDoomTimer > 5f || _rwkrPortalTimer > 5f)
+            TriggerRwkrControlBreak();
+    }
+
+    private float EffectiveFreezeSpeed => (portalRemaining > 0f || HasBuff(EffectType.IceDoomFreeze)) ? 0f : _kelpedTimer > 0f ? Mathf.Min(freezeSpeed, _kelpedSpeed) : freezeSpeed;
 
     public void AddTimer(ZombieTimer zombieTimer, float value)
     {
         _compatTimerDict[zombieTimer] = (_compatTimerDict.TryGetValue(zombieTimer, out float prev) ? prev : 0f) + value;
+    }
+
+    private void TickCompatTimers(float dt)
+    {
+        if (_compatTimerDict.Count == 0 || dt <= 0f) return;
+        var keys = new List<ZombieTimer>(_compatTimerDict.Keys);
+        for (int i = 0; i < keys.Count; i++)
+        {
+            var key = keys[i];
+            float val = _compatTimerDict[key];
+            if (val > 0f)
+            {
+                _compatTimerDict[key] = Mathf.Max(0f, val - dt);
+            }
+        }
     }
 
     protected virtual void AnimLoseActive(Transform obj)
@@ -436,9 +674,21 @@ public partial class Zombie
 
     public virtual void BeSmall(float scale = 0.7f)
     {
-        float s = Mathf.Clamp(scale, 0.2f, 2f);
-        transform.localScale = new Vector3(s, s, 1f);
-        AdjustPosition();
+        if (isSmall || TypeMgr.IsBossZombie(theZombieType)) return;
+        isSmall = true;
+        Lawnf.SetZombieHealth(this, scale);
+        Vector3 footPos = shadow != null ? shadow.transform.position : transform.position;
+        Vector3 s = transform.localScale;
+        transform.localScale = new Vector3(s.x * scale, s.y * scale, s.z * scale);
+        foreach (Transform child in transform)
+        {
+            if (child != null && child.TryGetComponent<ParticleSystem>(out var ps))
+            {
+                Vector3 psScale = ps.transform.localScale;
+                ps.transform.localScale = new Vector3(psScale.x * scale, psScale.y * scale, psScale.z * scale);
+            }
+        }
+        AdjustPosition(footPos);
     }
 
     public virtual bool CanAttack(IDamageable target)
@@ -511,16 +761,27 @@ public partial class Zombie
 
     private void DropCard()
     {
-        if (board == null || CreateCoin.Instance == null) return;
-        if (board.isTravel) DropCardInRandomTravel();
-        else if (board.boardTag.isGarden) DropGardenPlant();
-        else if (UnityEngine.Random.value < 0.08f) DropKilledAward();
-    }
+        int cards = InGameUI.Instance?.cards?.Count ?? 0;
+        int denominator = 1 << Mathf.Min(6, cards / 5);
+        if (board.boardTag.isSuperRandom)
+            denominator = board.theWave < 10 ? 1 : board.theWave < 20 ? 4 : board.theWave < 30 ? 9 : 49;
+        if (UnityEngine.Random.Range(0, denominator) != 0) return;
 
-    private void DropCardInRandomTravel()
-    {
-        if (board != null && CreateCoin.Instance != null)
-            CreateCoin.Instance.SetCoin(Lawnf.GetColumnFromX(transform.position.x), theZombieRow, 0, 0, transform.position);
+        var candidates = Lawnf.GetAllPlantTypes();
+        candidates.RemoveAll(type => TypeMgr.IsWaterPlant((int)type) || GameAPP.plantPrefab[(int)type] == null);
+        if (candidates.Count == 0) return;
+        var seed = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+        seed = (int)seed switch
+        {
+            1027 => (PlantType)3,
+            1060 => (PlantType)17,
+            1067 => (PlantType)12,
+            1070 => (PlantType)7,
+            1120 => (PlantType)28,
+            1247 => (PlantType)36,
+            _ => seed
+        };
+        Lawnf.SetDroppedCard(Position + new Vector2(-1f, 1f), seed);
     }
 
     private void DropGardenPlant()
@@ -548,8 +809,14 @@ public partial class Zombie
 
     private void DropWheat()
     {
-        if (CreateCoin.Instance != null && UnityEngine.Random.value < 0.15f)
-            CreateCoin.Instance.SetCoin(Lawnf.GetColumnFromX(transform.position.x), theZombieRow, 2, 0, transform.position);
+        if (board == null) return;
+        int round = board.theCurrentSurvivalRound;
+        int prob = round >= 35 ? 10 : round >= 30 ? 5 : round >= 25 ? 4 : round >= 20 ? 3 : round >= 15 ? 2 : 1;
+        if (board.boardTag.isDixMix && round > 10) prob *= 10;
+        if (UnityEngine.Random.Range(0, Mathf.Max(1, prob)) != 0) return;
+        Vector3 pos = shadow != null ? shadow.transform.position : transform.position;
+        int seedType = UnityEngine.Random.Range(0, 20) == 0 ? 240 : 253;
+        Lawnf.SetDroppedCard(pos + Vector3.up, (PlantType)seedType, 0);
     }
 
     private bool EatEffect(Plant plant)
@@ -562,14 +829,36 @@ public partial class Zombie
 
     public virtual void EatGarlic(Plant plant, float time = 1f, bool withSound = true)
     {
-        if (TypeMgr.IsDriverZombie((ZombieType)theZombieType) || TypeMgr.IsBossZombie(theZombieType)) return;
-        if (plant != null) plant.FlashOnce();
-        if (withSound) GameAPP.PlaySound((int)SoundType.Yuck, 0.5f, 1.0f);
-        if (board != null && !board.boardTag.isTowerDefence)
+        if (!isActiveAndEnabled || !Alive || eatingGarlic || isChangingRow || theStatus == (int)ZombieStatus.Polo_jump
+            || TypeMgr.IsDriverZombie((ZombieType)theZombieType)) return;
+
+        eatingGarlic = true;
+        garlicSpeed = 0f;
+        bool certainRow = plant != null && plant.thePlantType == (int)PlantType.GarlicPot;
+        if (plant != null)
         {
-            Garliced(withSound, false);
+            var grid = board?.gridSystem?.GetGrid(plant.thePlantColumn, plant.thePlantRow);
+            if (!certainRow && grid != null)
+                foreach (var item in grid.plants)
+                    if (item != null && item.thePlantType == (int)PlantType.GarlicPot)
+                    {
+                        certainRow = true;
+                        break;
+                    }
+            plant.FlashOnce();
+            GameAPP.PlaySound(UnityEngine.Random.Range(8, 10), 0.3f, 1f);
+            int damage = AdvantureData.GetResult(52, 2) ? 10 : 15;
+            plant.TakeDamage(certainRow ? damage - 5 : damage, (int)DamageType.Normal);
         }
-        _garlicExpireTime = Time.time + Mathf.Max(0.2f, time);
+        StartCoroutine(DeLayGarliced(time, withSound, certainRow));
+    }
+
+    private IEnumerator DeLayGarliced(float duration, bool playSound, bool certainRow)
+    {
+        yield return new WaitForSeconds(Mathf.Max(0f, duration));
+        eatingGarlic = false;
+        garlicSpeed = 1f;
+        Garliced(playSound, certainRow);
     }
 
     private void EmberExplode()
@@ -623,9 +912,15 @@ public partial class Zombie
     private void FindAndDestoryZombieHand(GameObject obj)
     {
         if (obj == null) return;
+        if (obj.CompareTag("ZombieHand"))
+        {
+            UnityEngine.Object.Destroy(obj);
+            return;
+        }
         foreach (Transform child in obj.transform)
-            if (child != null && child.name.IndexOf("hand", StringComparison.OrdinalIgnoreCase) >= 0)
-                ChangeArmSpirte(child.gameObject);
+        {
+            if (child != null) FindAndDestoryZombieHand(child.gameObject);
+        }
     }
 
     protected void FindAndDestoryZombieHead(GameObject obj)
@@ -699,18 +994,38 @@ public partial class Zombie
 
     public virtual void Garliced(bool playSound = false, bool certainRow = false)
     {
-        if (playSound) GameAPP.PlaySound((int)SoundType.Yuck, 0.5f, 1.0f);
-        int nextRow = GetAvaliableRow(theZombieRow);
+        garlicSpeed = 1f;
+        if (!Alive || eatingGarlic || isChangingRow || TypeMgr.IsDriverZombie((ZombieType)theZombieType)
+            || theStatus is (int)ZombieStatus.Imp_fly or (int)ZombieStatus.Imp_Land) return;
+        CancelAttack();
+        if (playSound) GameAPP.PlaySound(UnityEngine.Random.Range(102, 104), 0.5f, 1f);
+        int nextRow = certainRow ? GetCertainRow(theZombieRow) : GetAvaliableRow(theZombieRow);
         if (nextRow != theZombieRow) ChangeRow(nextRow);
     }
 
-    protected int GetAvaliableRow(int originalRow)
+    protected int GetAvaliableRow(int originalRow) => GetAdjacentRow(originalRow, useRoadType: false);
+
+    private int GetCertainRow(int originalRow) => GetAdjacentRow(originalRow, useRoadType: true);
+
+    private int GetAdjacentRow(int originalRow, bool useRoadType)
     {
-        int rows = board != null ? board.roadNum : 5;
-        if (rows <= 1) return originalRow;
-        if (originalRow <= 0) return 1;
-        if (originalRow >= rows - 1) return rows - 2;
-        return UnityEngine.Random.value < 0.5f ? originalRow - 1 : originalRow + 1;
+        if (board == null || board.roadNum <= 1 || originalRow < 0 || originalRow >= board.roadNum)
+            return originalRow;
+        int column = Column;
+        bool IsWater(int row) => useRoadType && board.roadType != null && row < board.roadType.Length
+            ? board.roadType[row] == (int)BoxType.Water
+            : board.GetBoxType(column, row) == BoxType.Water;
+
+        bool fromWater = IsWater(originalRow);
+        bool canMoveUp = originalRow > 0 && IsWater(originalRow - 1) == fromWater;
+        bool canMoveDown = originalRow + 1 < board.roadNum && IsWater(originalRow + 1) == fromWater;
+        if (!canMoveUp) return canMoveDown ? originalRow + 1 : originalRow;
+        if (!canMoveDown) return originalRow - 1;
+
+        int middleRow = (board.roadNum - 1) / 2;
+        if (useRoadType && originalRow != middleRow)
+            return originalRow + (originalRow < middleRow ? 1 : -1);
+        return originalRow + (UnityEngine.Random.Range(0, 2) == 0 ? -1 : 1);
     }
 
     private GameObject GetHealth(string name, int order)
@@ -727,12 +1042,14 @@ public partial class Zombie
 
     protected virtual bool GetLadder(Plant plant) => false;
 
-    private void InitArmor()
+    public void InitArmor()
     {
         theFirstArmorMaxHealth = Mathf.Max(theFirstArmorMaxHealth, theFirstArmorHealth);
         theSecondArmorMaxHealth = Mathf.Max(theSecondArmorMaxHealth, theSecondArmorHealth);
-        if (theFirstArmorHealth > 0 && theFirstArmor != null) theFirstArmor.SetActive(true);
-        if (theSecondArmorHealth > 0 && theSecondArmor != null) theSecondArmor.SetActive(true);
+        if (theFirstArmor != null) theFirstArmor.SetActive(theFirstArmorHealth > 0);
+        if (theSecondArmor != null) theSecondArmor.SetActive(theSecondArmorHealth > 0);
+        if (!isMindControlled && CheckExist(212))
+            ModifyArmor(ArmorBonus.UltimateGargantuar, 500f);
         UpdateHealthText();
     }
 
@@ -746,6 +1063,7 @@ public partial class Zombie
     public void JalaedExplode(bool jala = true, int damage = 100, bool ob = false)
     {
         if (board == null) return;
+        AdvantureMission.TryAddCount((AdvantureLevel)29);
         Vector3 pos = shadow != null ? shadow.transform.position : transform.position;
         Collider2D[] colliders = Physics2D.OverlapCircleAll(pos, 1.8f);
         foreach (Collider2D col in colliders)
@@ -764,16 +1082,16 @@ public partial class Zombie
 
     public void ModifyArmor(ArmorBonus bonusType, float value, bool add = false, float lim = 0f)
     {
-        _compatArmorBonuses[bonusType] = add && _compatArmorBonuses.TryGetValue(bonusType, out float prev) ? prev + value : value;
-        if (lim > 0f && _compatArmorBonuses[bonusType] > lim) _compatArmorBonuses[bonusType] = lim;
+        float next = add && _compatArmorBonuses.TryGetValue(bonusType, out float prev) ? prev + value : value;
+        if (lim > 0f && next > lim) next = lim;
+        _compatArmorBonuses[bonusType] = next;
+        RecalculateArmor();
     }
 
     public void ModifyFragile(ZombieFragile type, float value)
     {
         if (!_compatFragiles.TryGetValue(type, out float prev) || value > prev)
             _compatFragiles[type] = value;
-        float sum = 1f;
-        foreach (var kv in _compatFragiles) sum += kv.Value;
         UpdateHealthText();
     }
 
@@ -802,7 +1120,10 @@ public partial class Zombie
         {
             float step = diff * Mathf.Clamp01(Time.deltaTime * 8f);
             if (step == 0f) step = diff;
-            transform.position = new Vector3(transform.position.x, transform.position.y + step, transform.position.z);
+            if (TryGetComponent<Rigidbody2D>(out var rb) && !rb.isKinematic)
+                _accumulatedRootMotionDelta.y += step;
+            else
+                transform.position = new Vector3(transform.position.x, transform.position.y + step, transform.position.z);
         }
     }
 
@@ -813,18 +1134,46 @@ public partial class Zombie
             rep.Report(reportType, delta, transform.position);
     }
 
+    public void ClearLaunchRootMotion()
+    {
+        _accumulatedRootMotionDelta = Vector3.zero;
+    }
+
+    protected virtual void MoveXUpdate()
+    {
+        if (anim != null)
+        {
+            _accumulatedRootMotionDelta += anim.deltaPosition;
+        }
+    }
+
     protected virtual void OnAnimatorMove()
     {
-        if (GameAPP.theGameStatus != 0 || anim == null) return;
+        if (GameAPP.theGameStatus != 0 || anim == null || goldCaltropPullSource != null || HasBuff(EffectType.Launch)) return;
+        if (ladderTime > 0f)
+        {
+            float dt = Time.deltaTime;
+            ladderTime = Mathf.Max(0f, ladderTime - dt);
+            _accumulatedRootMotionDelta += new Vector3(-dt, dt, 0f);
+        }
         if (isMoving && !isStopped && !isFrozen)
         {
-            Vector3 delta = anim.deltaPosition;
-            if (Mathf.Abs(delta.x) > 0f)
-            {
-                // Rotate(0, 180, 0) already flips Animator.deltaPosition.x in world space.
-                transform.position += new Vector3(delta.x, 0f, 0f);
-            }
+            MoveXUpdate();
         }
+        if (targetCorner != null && targetCorner.HasLayoutCell)
+        {
+            // TowerRouteWalker consumes the horizontal stride in LateUpdate and follows
+            // the serialized corner chain, including segments that cross several rows.
+            transform.position += Vector3.right * _accumulatedRootMotionDelta.x;
+            _accumulatedRootMotionDelta = Vector3.zero;
+            return;
+        }
+        if (targetCorner != null && targetCorner.row != theZombieRow)
+        {
+            OnConerMove();
+            return;
+        }
+        targetCorner = null;
         MoveYUpdate();
     }
 
@@ -832,22 +1181,25 @@ public partial class Zombie
     {
         if (board == null || !board.boardTag.isTowerDefence) return;
         float step = (anim != null && anim.deltaPosition.magnitude > 0.001f) ? anim.deltaPosition.magnitude : theSpeed * Time.fixedDeltaTime;
-        if (TryGetComponent<Rigidbody2D>(out var rb) && !rb.isKinematic)
-            rb.MovePosition(rb.position + Vector2.left * step);
-        else
-            transform.Translate(Vector3.left * step);
+        _accumulatedRootMotionDelta += Vector3.left * step;
     }
 
     protected virtual void OnFixedUpdate()
     {
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        UpdateCenterPosition();
-        RecoverGarliced();
-        if (TryGetComponent<Rigidbody2D>(out var rb) && !rb.isKinematic && isMoving && !isStopped && !isAttacking)
+        if (_accumulatedRootMotionDelta != Vector3.zero && !HasBuff(EffectType.Launch))
         {
-            float dir = isMindControlled ? 1f : -1f;
-            rb.MovePosition(rb.position + new Vector2(dir * theSpeed * 0.45f * Time.fixedDeltaTime, 0f));
+            if (TryGetComponent<Rigidbody2D>(out var rb) && !rb.isKinematic)
+            {
+                rb.MovePosition(rb.position + new Vector2(_accumulatedRootMotionDelta.x, _accumulatedRootMotionDelta.y));
+            }
+            else
+            {
+                transform.position += _accumulatedRootMotionDelta;
+            }
+            _accumulatedRootMotionDelta = Vector3.zero;
         }
+        UpdateCenterPosition();
     }
 
     private void OnTakeDamage()
@@ -865,15 +1217,18 @@ public partial class Zombie
 
     protected virtual void PlayEatSound2() => PlayEatSound();
 
-    public virtual void RealKnockBack(float x)
-    {
-        transform.position += new Vector3(x, 0f, 0f);
-        UpdateCenterPosition();
-    }
+    public virtual void RealKnockBack(float x) => MoveForKnockBack(x);
 
-    private void RecoverGarliced()
+    private void MoveForKnockBack(float x)
     {
-        if (_garlicExpireTime > 0f && Time.time >= _garlicExpireTime) _garlicExpireTime = 0f;
+        float footX = Position.x;
+        float deadRight = (board?.SceneLayout?.Bounds.xMax ?? 8f) + 4f;
+        float limit = deadRight - 2.2f;
+        if (footX > limit) return;
+        float displacement = Mathf.Min(footX + x, limit) - footX;
+        transform.position += Vector3.right * displacement;
+        if (isChangingRow) rowStart.x += displacement;
+        UpdateCenterPosition();
     }
 
     private void RemoveFromLink()
@@ -924,6 +1279,12 @@ public partial class Zombie
         portalRemaining = Mathf.Max(portalRemaining, timer);
     }
 
+    public void AddPortaled(float extraDuration)
+    {
+        if (Alive && portalRemaining > 0f && extraDuration > 0f)
+            portalRemaining += extraDuration;
+    }
+
     private void UpdatePortal(float deltaTime)
     {
         if (portalRemaining <= 0f || GameAPP.theGameStatus != 0) return;
@@ -941,8 +1302,22 @@ public partial class Zombie
 
     private void ShootingDropSun()
     {
-        if (CreateCoin.Instance != null)
-            CreateCoin.Instance.SetCoin(Lawnf.GetColumnFromX(transform.position.x), theZombieRow, 0, 0, transform.position);
+        droppedSun = true;
+        var factory = CreateItem.Instance;
+        if (factory == null) return;
+        Vector3 drop = Position + Vector2.up * 0.5f;
+        long toughness = TotalAllHealth;
+        ItemType primary = toughness < 1000 ? ItemType.SmallSun
+            : toughness < 2000 ? ItemType.NormalSun : ItemType.BigSun;
+        if (toughness >= 20000) factory.SetCoin(0, 0, (int)ItemType.BigSun, 0, drop, true);
+        else if (toughness >= 2000 && toughness < 4000)
+        {
+            factory.SetCoin(0, 0, (int)ItemType.SmallSun, 0, drop, true);
+            primary = ItemType.NormalSun;
+        }
+        factory.SetCoin(0, 0, (int)primary, 0, drop, true);
+        if (board.boardTag.isHappyRandom)
+            factory.SetCoin(0, 0, (int)ItemType.SmallSun, 0, drop, true);
     }
 
     protected BoxCollider2D EnsureTriggerBoxCollider(Vector2 fallbackOffset, Vector2 fallbackSize)
@@ -1054,6 +1429,163 @@ public partial class Zombie
         {
             var go = board.zombieArray[i];
             if (go != null && go.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && z != this) z.UpdateSpeed();
+        }
+    }
+
+    protected void KillDebuff()
+    {
+        freezeLevel = 0;
+        PoisonLevel = 0;
+        poisonTime = 0f;
+        theFreezeCountDown = 0f;
+        theSlowCountDown = 0f;
+        RemoveBuff((int)EffectType.Poison);
+        RemoveBuff((int)EffectType.Ember);
+        RemoveBuff((int)EffectType.Jala);
+        RemoveBuff((int)EffectType.Freeze);
+        RemoveBuff((int)EffectType.Cold);
+        RemoveBuff((int)EffectType.IceDoomFreeze);
+        UpdateColor(ZombieColor.Default);
+    }
+
+    protected bool TryHandleRollingDoomNutCrush(Plant plant)
+    {
+        if (plant is BigDoomNutBall ball)
+        {
+            ball.gameObject.SendMessage("TakeCrushContactDamage", this, SendMessageOptions.DontRequireReceiver);
+            return true;
+        }
+        return false;
+    }
+
+    internal long TakeBigDoomNutRollDamage(int damage, BigDoomNutBall source)
+    {
+        long bodyBefore = Math.Max(0L, (long)theHealth);
+        int armor1Before = Math.Max(0, theFirstArmorHealth);
+        int armor2Before = Math.Max(0, theSecondArmorHealth);
+        bigDoomNutRollDamage = 0L;
+        try
+        {
+            TakeSourcedDamage(DamageType.Normal, damage, PlantType.BigDoomNut);
+            if (bigDoomNutRollDamage.HasValue && bigDoomNutRollDamage.Value > 0L)
+            {
+                return bigDoomNutRollDamage.Value;
+            }
+            long bodyLost = Math.Max(0L, bodyBefore - Math.Max(0L, (long)theHealth));
+            long a1Lost = Math.Max(0L, armor1Before - Math.Max(0, theFirstArmorHealth));
+            long a2Lost = Math.Max(0L, armor2Before - Math.Max(0, theSecondArmorHealth));
+            return bodyLost + a1Lost + a2Lost;
+        }
+        finally
+        {
+            bigDoomNutRollDamage = null;
+        }
+    }
+
+    public virtual bool Alive => !beforeDying && theStatus != 1 && theHealth > 0f;
+
+    private bool CanBePulledByGoldCaltrop
+    {
+        get
+        {
+            if (!isActiveAndEnabled || !Alive || isChangingRow || isMindControlled || isBlowed || shadow == null)
+                return false;
+            if (!TryGetComponent<Rigidbody2D>(out var body) || !body.simulated)
+                return false;
+            return !HasBuff(EffectType.Launch)
+                && Lawnf.InLandStatus(theStatus)
+                && !TypeMgr.IsAirZombie((ZombieType)theZombieType)
+                && !TypeMgr.WaterZombie((ZombieType)theZombieType)
+                && !ImmuneToGoldCaltropPull();
+        }
+    }
+
+    private bool ImmuneToGoldCaltropPull()
+    {
+        if (TypeMgr.IsBossZombie(theZombieType)) return true;
+        if (this is BedRockSnowZombie || this is BlackFootballZombie_c || this is BlackFootballZombie_c2 ||
+            this is BlackTrainZombie || this is BungiZombie || this is ElephantZombie ||
+            this is GatlingBlackFootball || this is GargantuarDolphin || this is GoldGargantuar ||
+            this is FootballBoss || this is HorseBoss || this is HorseZombie || this is ImpKing ||
+            this is JacksonDriverBoss || this is JacksonDriver_bossSummoned || this is LegionSniperZombie ||
+            this is ProjectileZombie || this is SummonedHorse || this is SuperGargantuar ||
+            this is SuperHorse || this is TallNutFootballDolphin || this is UltimateFootballDrownZombie ||
+            this is UltimateFootballDrownBoss || this is UltimateEndoflameZombie || this is UltimateChomperZombie ||
+            this is UltimateFootballZombie || this is TrainingDummy || this is UltimateHorse ||
+            this is UltimateHorse2 || this is UltimateJacksonDriver || this is UltimateKirovZombie ||
+            this is UltimatePaperZombie || this is UltimateSnowZombie || this is UltimateSwordZombie ||
+            this is VoodooDollZombie || this is ZombieBoss)
+            return true;
+        if (this is ArmedGargantuar ag && ag.IsKnockBackImmune) return true;
+        if (this is LegionZombie && theStatus == 27) return true;
+        return false;
+    }
+
+    internal bool IsPulledByGoldCaltrop(GoldCaltrop source) => goldCaltropPullSource == source;
+
+    internal bool TryStartGoldCaltropPull(GoldCaltrop source)
+    {
+        if (goldCaltropPullSource != null || !CanBePulledByGoldCaltrop) return false;
+        goldCaltropPullSource = source;
+        goldCaltropPullRemaining = goldCaltropPullDuration;
+        float footX = shadow.transform.position.x;
+        float footY = shadow.transform.position.y;
+        goldCaltropPullHeight = footY - Lawnf.GetZombieY(footX, theZombieRow);
+        CancelAttack();
+        ClearLaunchRootMotion();
+        if (TryGetComponent<Rigidbody2D>(out var body)) body.velocity = Vector2.zero;
+        return true;
+    }
+
+    internal void ReleaseGoldCaltropPull(GoldCaltrop source)
+    {
+        if (goldCaltropPullSource == source)
+        {
+            goldCaltropPullSource = null;
+            ClearLaunchRootMotion();
+        }
+    }
+
+    private void UpdateGoldCaltropPull()
+    {
+        if (!CanBePulledByGoldCaltrop || goldCaltropPullSource == null || goldCaltropPullSource.thePlantHealth <= 0 ||
+            goldCaltropPullSource.board != board || (board != null && board.over))
+        {
+            ReleaseGoldCaltropPull(goldCaltropPullSource);
+            return;
+        }
+        Vector3 foot = shadow.transform.position;
+        Vector3 targetFoot = goldCaltropPullSource.shadow != null ? goldCaltropPullSource.shadow.transform.position : goldCaltropPullSource.transform.position;
+        int targetRow = goldCaltropPullSource.thePlantRow;
+        float targetY = Lawnf.GetZombieY(targetFoot.x, targetRow) + (Lawnf.InLandStatus(theStatus) ? 0f : goldCaltropPullHeight);
+        float dt = Time.fixedDeltaTime;
+        float nextX = targetFoot.x;
+        float nextY = targetY;
+        if (goldCaltropPullRemaining <= dt)
+        {
+            if (theZombieRow != targetRow)
+            {
+                ChangeRow(targetRow);
+                if (TryGetComponent<UnityEngine.Rendering.SortingGroup>(out var sg))
+                {
+                    sg.sortingLayerName = $"zombie{targetRow}";
+                }
+                theZombieRow = targetRow;
+                SetMaskLayer();
+            }
+        }
+        else
+        {
+            float t = Mathf.Clamp01(dt / goldCaltropPullRemaining);
+            nextX = Mathf.Lerp(foot.x, targetFoot.x, t);
+            nextY = Mathf.Lerp(foot.y, targetY, t);
+        }
+        goldCaltropPullRemaining = Mathf.Max(0f, goldCaltropPullRemaining - dt);
+        if (TryGetComponent<Rigidbody2D>(out var body))
+        {
+            body.velocity = Vector2.zero;
+            Vector3 delta = new Vector3(nextX - foot.x, nextY - foot.y, 0f);
+            body.MovePosition((Vector2)transform.position + (Vector2)delta);
         }
     }
 }

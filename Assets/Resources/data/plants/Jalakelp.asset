@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 30
-    cost: 125
+    cost: 150
   notes: 火爆缠绕水草
   layer: Default
   categories:

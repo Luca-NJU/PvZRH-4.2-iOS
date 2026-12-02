@@ -4,7 +4,7 @@ public class Bullet_doom : Bullet
 {
     private Transform projectileSprite;
 
-    protected virtual bool IsBigDoom => theBulletType == 126;
+    protected virtual bool IsBigDoom => theBulletType == 126 || bulletStatus == BulletStatus.Doom_big;
 
     protected override void Awake()
     {

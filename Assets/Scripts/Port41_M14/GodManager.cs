@@ -132,7 +132,7 @@ public class GodManager : MonoBehaviour
             {
                 if (Lawnf.Get1x1Plants(c, r).Count == 0 && CreatePlant.Instance != null)
                 {
-                    var go = CreatePlant.Instance.SetPlant(c, r, (int)card.thePlantType);
+                    var go = CreatePlant.Instance.SetPlant(c, r, (int)card.thePlantType, isFreeSet: true);
                     var pl = go != null ? go.GetComponent<Plant>() : null;
                     if (pl != null)
                     {

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 30
     maxHealth: 300
     cd: 7.5
-    cost: 175
+    cost: 200
   notes: 水衣
   layer: Default
   categories: []

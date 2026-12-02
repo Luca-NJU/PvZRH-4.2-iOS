@@ -30,11 +30,26 @@ namespace GameLevel.EventNodes
     public sealed class EventBulletHandle
     {
         private readonly Bullet bullet;
-        public Bullet Value => bullet != null && bullet.gameObject.activeInHierarchy ? bullet : null;
+        private readonly EventBulletLifetime lifetime;
+        private readonly uint generation;
+
+        public Bullet Value => bullet != null && lifetime != null && lifetime.Generation == generation
+            && bullet.gameObject.activeInHierarchy ? bullet : null;
 
         public EventBulletHandle(Bullet bullet)
         {
             this.bullet = bullet;
+            if (bullet == null) return;
+            lifetime = bullet.GetComponent<EventBulletLifetime>();
+            if (lifetime == null) lifetime = bullet.gameObject.AddComponent<EventBulletLifetime>();
+            generation = lifetime.Generation;
         }
+    }
+
+    internal sealed class EventBulletLifetime : MonoBehaviour
+    {
+        internal uint Generation { get; private set; }
+
+        private void OnDisable() => Generation++;
     }
 }

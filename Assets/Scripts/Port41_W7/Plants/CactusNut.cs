@@ -31,7 +31,7 @@ public class CactusNut : WallNut
         {
             if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 20));
                 break;
             }
         }

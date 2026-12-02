@@ -8,6 +8,8 @@ public class PogoZombie : Zombie
     private bool pauseBeforePlant;
     private bool startedJump;
     [SerializeField] private int wait;
+    protected float Vx;
+    protected float Vy;
 
     private bool IsBasicPogo => theZombieType == (int)ZombieType.PogoZombie;
 
@@ -22,8 +24,6 @@ public class PogoZombie : Zombie
         base.FixedUpdate();
         if (IsBasicPogo)
         {
-            if (GameAPP.theGameStatus == 0 && theStatus == (int)ZombieStatus.Polo_jump && !isMindControlled && wait == 0)
-                PoloUpdate();
             PositionUpdate();
             return;
         }
@@ -150,9 +150,11 @@ public class PogoZombie : Zombie
         if (arm != null && arm.TryGetComponent<Renderer>(out var r)) r.enabled = false;
     }
 
-    protected virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
-        PoloUpdate();
+        if (IsBasicPogo && GameAPP.theGameStatus == 0 && theStatus == (int)ZombieStatus.Polo_jump && !isMindControlled && wait == 0)
+            PoloUpdate();
+        base.OnFixedUpdate();
     }
 
     public virtual void PoloUpdate()

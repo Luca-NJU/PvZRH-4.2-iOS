@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_烈阳1 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13006;
+        public override AdvBuff BuffType => AdvBuff.Shooting_烈阳1;
         public override string Description => "群攻-烈阳：在场上生成一个阳光反应器，周期性对全场僵尸造成伤害";
 
         public Shooting_烈阳1()

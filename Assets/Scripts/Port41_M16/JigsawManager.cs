@@ -114,7 +114,22 @@ public class JigsawManager : MonoBehaviour
     }
     private JigsawType GetRandomJigsawType()
     {
-        return (JigsawType)UnityEngine.Random.Range(2, 8);
+        var values = new List<JigsawType>((JigsawType[])Enum.GetValues(typeof(JigsawType)));
+        values.Remove((JigsawType)0);
+        values.Remove((JigsawType)1);
+        if (board != null && board.roadNum > 1)
+        {
+            if (UnityEngine.Random.Range(0, 5) != 0)
+                values.Remove((JigsawType)6);
+            if (UnityEngine.Random.Range(0, 4) != 0)
+                values.Remove((JigsawType)7);
+        }
+        else
+        {
+            values.Remove((JigsawType)6);
+            values.Remove((JigsawType)7);
+        }
+        return values.Count > 0 ? values[UnityEngine.Random.Range(0, values.Count)] : (JigsawType)2;
     }
     public void GetRandomShape()
     {
@@ -122,7 +137,78 @@ public class JigsawManager : MonoBehaviour
     }
     private void InitCurrentJig()
     {
-        if (jigsawClips.Count == 0) GetJigsaw();
+        var activeBoard = board != null ? board : Board.Instance;
+        if (activeBoard != null && activeBoard.gridSystem != null)
+        {
+            bool hasGridJigs = false;
+            int rows = activeBoard.roadNum;
+            int cols = activeBoard.columnNum;
+            for (int r = 0; r < rows && !hasGridJigs; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    var g = activeBoard.gridSystem.GetGrid(c, r);
+                    if (g != null && g.jigsaws != null && g.jigsaws.Count > 0)
+                    {
+                        hasGridJigs = true;
+                        break;
+                    }
+                }
+            }
+            if (hasGridJigs)
+            {
+                for (int i = jigsawClips.Count - 1; i >= 0; i--)
+                {
+                    if (jigsawClips[i] != null)
+                        Destroy(jigsawClips[i].gameObject);
+                }
+                jigsawClips.Clear();
+
+                var prefab = Resources.Load<GameObject>("jigsaw/JigSawClip");
+                if (prefab != null)
+                {
+                    for (int r = 0; r < rows; r++)
+                    {
+                        for (int c = 0; c < cols; c++)
+                        {
+                            var g = activeBoard.gridSystem.GetGrid(c, r);
+                            if (g == null || g.jigsaws == null) continue;
+                            foreach (var jt in g.jigsaws)
+                            {
+                                var go = Instantiate(prefab, transform, false);
+                                if (go == null) continue;
+                                Vector2 center = GetBoxCenter(c, r);
+                                go.transform.position = new Vector3(center.x, center.y, 0f);
+                                go.transform.localScale *= 0.5f;
+                                if (go.TryGetComponent<JigsawClip>(out var clip))
+                                {
+                                    clip.theColumn = c;
+                                    clip.theRow = r;
+                                    clip.jigsawType = jt;
+                                    clip.RefreshPreview();
+                                    if (clip.r != null)
+                                    {
+                                        Color color = GetJigColor(jt);
+                                        color.a = 0.7f;
+                                        clip.r.color = color;
+                                        clip.r.sortingLayerName = $"particle{r}";
+                                    }
+                                    Register(clip);
+                                }
+                            }
+                        }
+                    }
+                }
+                showJig = true;
+                return;
+            }
+        }
+
+        if (jigsawClips.Count == 0)
+        {
+            var clip = GetJigsaw();
+            if (clip != null) Register(clip);
+        }
         showJig = true;
     }
     private void QuitJigStatus()
@@ -178,6 +264,18 @@ public class JigsawManager : MonoBehaviour
             CancelDrag();
             return false;
         }
+
+        var grid = activeBoard.EnsureGridSystem();
+        var destination = grid.GetGrid(column, row);
+        if (destination == null)
+        {
+            CancelDrag();
+            return false;
+        }
+        var previous = grid.GetGrid(jigsawOnMouse.theColumn, jigsawOnMouse.theRow);
+        previous?.jigsaws.Remove(jigsawOnMouse.jigsawType);
+        destination.jigsaws.Add(jigsawOnMouse.jigsawType);
+        activeBoard.SaveJiasawToList();
 
         Vector2 center = layout.CellToWorld(column, row);
         jigsawOnMouse.transform.position = new Vector3(center.x, center.y, dragOrigin.z);

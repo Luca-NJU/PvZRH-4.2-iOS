@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class ToggleNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string state_PortName;
-        public string onChanged_PortName;
+        public string trigger_PortName = "触发";
+        public string state_PortName = "状态";
+        public string onChanged_PortName = "状态改变时";
         private bool currentState;
         private List<EventNodeBase> onChangedTargets = new List<EventNodeBase>();
 
@@ -41,26 +41,27 @@ namespace GameLevel.EventNodes
         public override void Execute()
         {
             currentState = !currentState;
-            TriggerConnectedNodes(string.IsNullOrEmpty(onChanged_PortName) ? "onChanged" : onChanged_PortName);
+            TriggerConnectedNodes(string.IsNullOrEmpty(onChanged_PortName) ? "状态改变时" : onChanged_PortName);
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(state_PortName) ? "state" : state_PortName, PortType.Bool),
-                OutputPort(string.IsNullOrEmpty(onChanged_PortName) ? "onChanged" : onChanged_PortName),
+                OutputPort(string.IsNullOrEmpty(state_PortName) ? "状态" : state_PortName, PortType.Bool, legacyName: "state"),
+                OutputPort(string.IsNullOrEmpty(onChanged_PortName) ? "状态改变时" : onChanged_PortName, legacyName: "onChanged"),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            return ConvertValue(currentState, defaultValue);
+            return portName == (string.IsNullOrEmpty(state_PortName) ? "状态" : state_PortName) || portName == "state"
+                ? ConvertValue(currentState, defaultValue) : defaultValue;
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

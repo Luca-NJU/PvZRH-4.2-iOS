@@ -41,7 +41,7 @@ public static class Port41Round11Tests
     {
         var plants = Resources.LoadAll<PlantDataAsset>("data/plants");
         var zombies = Resources.LoadAll<ZombieDataAsset>("data/zombies");
-        Require(plants.Length == 764 && zombies.Length == 240, "E14 expected 764 plant and 240 zombie data assets.");
+        Require(plants.Length == 784 && zombies.Length == 244, "E14 expected 784 plant and 244 zombie data assets.");
         foreach (var plant in plants)
             Require(TypeConfiguration.TryGetPlantAsset(plant.PlantTypeId, out var loaded) && loaded == plant,
                 $"E14 plant configuration ID {plant.PlantTypeId} must resolve to its asset.");

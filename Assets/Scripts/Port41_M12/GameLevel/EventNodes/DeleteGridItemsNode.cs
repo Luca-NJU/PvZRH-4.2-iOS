@@ -75,8 +75,7 @@ namespace GameLevel.EventNodes
             {
                 OutputPort("完成"),
                 OutputPort("失败"),
-                OutputPort("删除数量", PortType.Int),
-                OutputPort("数量", PortType.Int)
+                OutputPort("删除数量", PortType.Int, legacyName: "数量")
             };
         }
         public override T GetPortValue<T>(string port, T fallback)

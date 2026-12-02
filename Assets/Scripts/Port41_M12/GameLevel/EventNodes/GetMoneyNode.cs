@@ -30,8 +30,8 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class GetMoneyNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string moneyAmount_PortName;
+        public string trigger_PortName = "触发";
+        public string moneyAmount_PortName = "金币数量";
         private EventNodeBase moneyAmountSourceNode;
         private string moneyAmountSourcePort;
 
@@ -40,22 +40,18 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int amount = ReadInput(string.IsNullOrEmpty(moneyAmount_PortName) ? "moneyAmount" : moneyAmount_PortName, 0);
-            Board.Instance?.GetMoney(amount);
-            TriggerConnectedNodes("完成");
+            int amount = ReadInput(string.IsNullOrEmpty(moneyAmount_PortName) ? "金币数量" : moneyAmount_PortName, 50);
+            Board.Instance?.GetMoney(amount, false);
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(moneyAmount_PortName) ? "moneyAmount" : moneyAmount_PortName, PortType.Int)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(moneyAmount_PortName) ? "金币数量" : moneyAmount_PortName, PortType.Int, legacyName: "moneyAmount")
             };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

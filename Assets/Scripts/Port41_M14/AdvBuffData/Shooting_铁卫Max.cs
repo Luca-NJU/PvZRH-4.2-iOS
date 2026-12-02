@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_铁卫Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13053;
+        public override AdvBuff BuffType => AdvBuff.Shooting_铁卫Max;
         public override string Description => "铁卫-不灭之躯：植物在3格内造成伤害时可回复生命值和护盾（有上限）";
 
         public Shooting_铁卫Max()

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class SnowMonsterRider : Zombie
 {
@@ -12,52 +13,71 @@ public class SnowMonsterRider : Zombie
     }
 
     public override void SetFreeze(float time) { }
+    public override void SetCold(float time) { }
+    public override bool CanAttack(IDamageable target) => false;
 
-    public virtual void CanAttack()
+    protected override void OnTriggerStay2D(Collider2D collision)
     {
-        var a = anim; if (a != null) a.SetBool("isAttacking", false); // 4.1 non-biting guard
-    }
-    public virtual void CrashEntity()
-    {
-        if (theStatus == 1 || board == null) return;
-        foreach (var p in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(transform.position.x), theZombieRow))
-        {
-            if (p != null) { p.TakeDamage(77); break; }
-        }
-    }
-    public virtual void CrashPlant()
-    {
-        if (theStatus == 1 || board == null) return;
-        foreach (var p in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(transform.position.x), theZombieRow))
-        {
-            if (p != null) { p.TakeDamage(235); break; }
-        }
+        if (GameAPP.theGameStatus != 0 || theStatus == 1 || board == null || collision == null) return;
+        CrashEntity(collision, inWater: false, knockBack: 0.3f);
     }
 
-    protected void SpawnBossReinforcement()
+    protected override Plant CrashEntity(Collider2D collision, bool inWater = false, float knockBack = 1f)
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
+        if (isMindControlled || collision == null || !collision.TryGetComponent<Plant>(out var plant) ||
+            TypeMgr.IsCaltrop(plant.thePlantType) || plant.thePlantRow != theZombieRow || plant.thePlantHealth <= 0)
+            return null;
+
+        if (TypeMgr.UncrashablePlant(plant) || plant.thePlantType == (int)PlantType.ObsidianWallNut ||
+            plant.thePlantType == (int)PlantType.CaltropNut)
         {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
+            GameAPP.PlaySound(77, 0.5f, 1f);
+            plant.FlashOnce();
+            if (plant.thePlantType == (int)PlantType.TallIceNut || plant.thePlantType == (int)PlantType.ObsidianWallNut)
+                transform.Translate(knockBack, 0f, 0f);
+            else
+                plant.TakeDamage(500);
+            return null;
         }
+
+        if (plant.TryProtectByCaltropPumpkin(this))
+        {
+            transform.Translate(knockBack, 0f, 0f);
+            return null;
+        }
+
+        GameAPP.PlaySound(Random.Range(8, 10), 0.5f, 1f);
+        CrashPlant(plant);
+        return plant;
     }
 
-    protected void TriggerBossCrush()
+    private void CrashPlant(Plant plant)
     {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
+        if (plant == null) return;
+        int row = plant.thePlantRow;
+        int col = plant.thePlantColumn;
+        int pushCol = col - 1;
+        while (pushCol >= 0 && Lawnf.Get1x1Plants(pushCol, row).Count > 0)
+            pushCol--;
+
+        if (pushCol < 0)
         {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
+            plant.Crashed(this);
+            return;
+        }
+
+        for (int c = pushCol; c < col; c++)
+        {
+            foreach (var p in new List<Plant>(Lawnf.Get1x1Plants(c, row)))
             {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
+                if (p == null) continue;
+                GameAPP.PlaySound(Random.Range(72, 74), 0.5f, 1f);
+                p.FlashOnce();
+                if (CreatePlant.Instance == null ||
+                    CreatePlant.Instance.SetPlant(c - 1, row, p.thePlantType, p.gameObject, isFreeSet: true) == null)
+                    p.Crashed(this);
             }
         }
-        GameAPP.PlaySound(74);
     }
 
     protected override void BodyTakeDamage(int theDamage)

@@ -59,7 +59,7 @@ public class ExploreGrid : MonoBehaviour, IPointerDownHandler, IEventSystemHandl
     public virtual void OnPointerDown(PointerEventData eventData)
     {
         if (!isActiveAndEnabled || eventData == null || !UIModalInput.CanReceive(this)) return;
-        if (menu == null) menu = GetComponentInParent<ExploreMakeMenu>();
+        SetBox();
         if (menu == null) return;
         if (eventData.button == PointerEventData.InputButton.Right)
         {
@@ -68,25 +68,21 @@ public class ExploreGrid : MonoBehaviour, IPointerDownHandler, IEventSystemHandl
         }
         else if (eventData.button == PointerEventData.InputButton.Left)
         {
-            SetPlant(menu.selectedPlantType);
+            var selected = menu.selectedPlantType;
+            int placed = plantData?.FindIndex(plant => plant != null && plant.thePlantType == selected) ?? -1;
+            if (placed >= 0)
+            {
+                plantData.RemoveAt(placed);
+                UpdateImages();
+            }
+            else SetPlant(selected);
         }
     }
     public void SetBox()
     {
-        int idx = transform.GetSiblingIndex();
-        int cols = 9;
-        box = new Vector2Int(idx % cols, idx / cols);
         if (menu == null) menu = GetComponentInParent<ExploreMakeMenu>();
     }
-    private void SetIcon(Image icon, PlantType thePlantType)
-    {
-        if (icon == null) return;
-        var sprite = Round17MenuBindings.GetPlantPortrait((int)thePlantType);
-        icon.sprite = sprite;
-        icon.preserveAspect = true;
-        icon.enabled = sprite != null;
-    }
-                    public void SetPlant(PlantType thePlantType)
+    public void SetPlant(PlantType thePlantType)
     {
         plantData ??= new List<PrePlantData>();
         if (thePlantType == PlantType.Nothing)
@@ -96,8 +92,7 @@ public class ExploreGrid : MonoBehaviour, IPointerDownHandler, IEventSystemHandl
         else
         {
             var entry = new PrePlantData { thePlantType = thePlantType, theColumn = box.x, theRow = box.y };
-            if (plantData.Count >= Mathf.Max(1, images != null ? images.Count : 1))
-                plantData.Clear();
+            if (plantData.Count >= 4) return;
             plantData.Add(entry);
         }
         UpdateImages();
@@ -108,22 +103,5 @@ public class ExploreGrid : MonoBehaviour, IPointerDownHandler, IEventSystemHandl
         SetBox();
         UpdateImages();
     }
-    private void UpdateImages()
-    {
-        if (images == null) return;
-        for (int i = 0; i < images.Count; i++)
-        {
-            var img = images[i];
-            if (img == null) continue;
-            if (plantData != null && i < plantData.Count && plantData[i] != null)
-            {
-                img.gameObject.SetActive(true);
-                SetIcon(img, plantData[i].thePlantType);
-            }
-            else
-            {
-                img.gameObject.SetActive(false);
-            }
-        }
-    }
+    private void UpdateImages() => ExploreMakeMenu.RefreshGridPortraits(this);
 }

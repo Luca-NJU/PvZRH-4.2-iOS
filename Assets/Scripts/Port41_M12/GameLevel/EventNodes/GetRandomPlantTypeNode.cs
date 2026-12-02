@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class GetRandomPlantTypeNode : EventNodeBase
     {
-        public string list_PortName;
-        public string result_PortName;
+        public string list_PortName = "植物类型列表";
+        public string result_PortName = "随机植物类型";
         private EventNodeBase listSourceNode;
         private string listSourcePort;
 
@@ -39,15 +39,15 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, PortType.PlantTypeList) };
+            return new[] { InputPort(string.IsNullOrEmpty(list_PortName) ? "植物类型列表" : list_PortName, PortType.PlantTypeList, legacyName: "list") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName, PortType.PlantType) };
+            return new[] { OutputPort(string.IsNullOrEmpty(result_PortName) ? "随机植物类型" : result_PortName, PortType.PlantType, legacyName: "result") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            var list = listSourceNode != null ? listSourceNode.ReadPortValue<List<PlantType>>(listSourcePort, null) : ReadInput<List<PlantType>>(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, null);
+            var list = listSourceNode != null ? listSourceNode.ReadPortValue<List<PlantType>>(listSourcePort, null) : ReadInput<List<PlantType>>(string.IsNullOrEmpty(list_PortName) ? "植物类型列表" : list_PortName, null);
             if (list == null || list.Count == 0)
             {
                 EventNodeDebug.LogWarning($"[GetRandomPlantTypeNode] 列表为空，返回默认值 Nothing，节点ID: {nodeId}");

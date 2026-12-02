@@ -121,7 +121,6 @@ public class TravelRoguePreparation : MonoBehaviour
     private RectTransform ghost;
     private TravelRogueCardSlot dragging;
     private TravelRogueItemCell draggingItem;
-    private ScrollRect draggedScroll;
     private TravelRogueTooltip tooltip;
     private TravelRogueEquipmentPopup equipmentPopup;
     private readonly List<TravelRogueItemCell> equipmentCells = new List<TravelRogueItemCell>();
@@ -139,18 +138,25 @@ public class TravelRoguePreparation : MonoBehaviour
     private readonly List<PurchaseFlight> purchaseFlights = new List<PurchaseFlight>();
     private readonly List<HiddenPurchaseCard> hiddenPurchaseCards = new List<HiddenPurchaseCard>();
     private int? pointerId;
+    private bool dragUsesTouchInput;
     private TravelRogueRunData dragRun;
     private TravelRogueCardData dragCard;
+    private bool dragCardReserve;
     private TravelRogueEquipmentId dragItemId;
     private List<TravelRogueEquipmentId> dragItems;
     private int dragItemIndex;
     private string dragItemSource;
 
-    private bool CanInteract => manager != null && Visible && UIModalInput.CanReceive(this) && !TravelRogueManager.ShopInputBlocked;
+    private bool OwnsPreparation => manager != null && manager == TravelRogueManager.Instance
+        && Visible && UIModalInput.CanReceive(this) && !TravelRogueManager.ShopInputBlocked;
+    private bool CanInteract => OwnsPreparation && menu?.InputBlocked != true && crafting?.Confirming != true;
+    private bool DragContactIsLive => !dragUsesTouchInput || (pointerId.HasValue
+        && M16WorldPointer.TryRead(pointerId.Value, out _, out var phase) && phase != TouchPhase.Canceled);
+    private bool CanContinueDrag => CanInteract && DragContactIsLive && DragSourceIsCurrent;
     private bool DragSourceIsCurrent => dragRun != null && TravelRogueManager.Run == dragRun
         && (dragging != null
             ? dragging.isActiveAndEnabled && dragging.Card == dragCard
-                && dragRun.cards?.Contains(dragCard) == true && dragCard.reserve == dragging.Reserve && dragCard.slot == dragging.Index
+                && dragRun.cards?.Contains(dragCard) == true && dragCard.reserve == dragCardReserve && dragCard.slot == dragging.Index
             : draggingItem != null && draggingItem.isActiveAndEnabled && draggingItem.Id == dragItemId
                 && draggingItem.Index == dragItemIndex && dragItems == CurrentDragItems
                 && (uint)dragItemIndex < (uint)(dragItems?.Count ?? 0)
@@ -173,10 +179,10 @@ public class TravelRoguePreparation : MonoBehaviour
         if (!CanInteract || pointerId.HasValue || slot?.Card == null
             || pointer == null || pointer.button != PointerEventData.InputButton.Left
             || TravelRogueManager.Run == null) return;
-        pointerId = pointer.pointerId;
+        CaptureDrag(pointer);
         dragging = slot;
-        dragRun = TravelRogueManager.Run;
         dragCard = slot.Card;
+        dragCardReserve = dragCard.reserve;
         slot.SetDropHighlight(true);
         sellZone?.Show(manager.CardSellPrice(slot.Card.id));
     }
@@ -185,14 +191,23 @@ public class TravelRoguePreparation : MonoBehaviour
         if (!CanInteract || pointerId.HasValue || cell == null || cell.Id == TravelRogueEquipmentId.None
             || pointer == null || pointer.button != PointerEventData.InputButton.Left
             || TravelRogueManager.Run == null) return;
-        pointerId = pointer.pointerId;
+        CaptureDrag(pointer);
         draggingItem = cell;
-        dragRun = TravelRogueManager.Run;
         dragItemId = cell.Id;
         dragItemIndex = cell.Index;
         dragItems = CurrentDragItems;
-        dragItemSource = CurrentItemSource;
+        dragItemSource = cell.Tool ? null : dragRun.InventorySourceAt(cell.Index);
         cell.SetDragging(true);
+        HideTooltip();
+        if (!cell.Tool)
+            Crafting().ShowPreviews(cell, equipmentCells.Where(other => other != null && other != cell
+                && other.isActiveAndEnabled).ToList());
+    }
+    private void CaptureDrag(PointerEventData pointer)
+    {
+        pointerId = pointer.pointerId;
+        dragUsesTouchInput = pointer.pointerId >= 0 && M16WorldPointer.TryRead(pointer.pointerId, out _, out _);
+        dragRun = TravelRogueManager.Run;
     }
     public void Bind(TravelRogueManager owner)
     {
@@ -241,23 +256,43 @@ public class TravelRoguePreparation : MonoBehaviour
     }
     public void ClickCard(TravelRogueCardSlot slot)
     {
-        if (CanInteract && !pointerId.HasValue && slot?.Card != null) ShowCardTooltip(slot);
+        if (!CanInteract || pointerId.HasValue || slot?.Card == null) return;
+        if (slot.Card.equipment?.Count > 0)
+        {
+            if (equipmentPopup == null) equipmentPopup = TravelRogueEquipmentPopup.Create(menu.transform);
+            equipmentPopup.ShowCard(manager, slot.Card, (RectTransform)slot.transform);
+        }
+        else ShowCardTooltip(slot);
     }
     public void ClickItem(TravelRogueItemCell cell)
     {
         if (!CanInteract || pointerId.HasValue || cell == null || cell.Id == TravelRogueEquipmentId.None) return;
-        if (cell.Tool && TravelRogueManager.IsEquipmentChoiceItem(cell.Id) && manager.OpenChoiceItem(cell.Id, cell.Index))
+        if (!cell.Tool || !TravelRogueManager.IsChoiceItem(cell.Id))
+        {
+            ShowItemTooltip(cell);
             return;
-        ShowItemTooltip(cell);
+        }
+        var run = TravelRogueManager.Run;
+        int index = cell.Index;
+        var id = cell.Id;
+        if (menu.PushPrefab(Resources.Load<GameObject>("ui/prefabs/ConfirmMenu")) is ConfirmMenu dialog)
+        {
+            dialog.SetTitle($"{TravelRogueManager.ItemName(id)}\n{TravelRogueManager.ItemDescription(id)}");
+            if (dialog.activeButton == null) return;
+            foreach (var label in dialog.activeButton.GetComponentsInChildren<TMP_Text>(true)) label.text = "打开";
+            dialog.activeButton.clickEvent ??= new UnityEvent();
+            dialog.activeButton.clickEvent.AddListener(() =>
+            {
+                dialog.PopMenu();
+                if (CanInteract && run == TravelRogueManager.Run && (uint)index < (uint)(run?.items?.Count ?? 0)
+                    && run.items[index] == id) manager.OpenChoiceItem(id, index);
+            });
+        }
     }
     private void CloseCrafting()
     {
         crafting?.Close();
         crafting?.HidePreviews();
-    }
-    private bool CombineInventoryItems(int first, int second, RectTransform anchor)
-    {
-        return manager != null && manager.CombineInventoryItems(first, second);
     }
     private TravelRogueCraftingOverlay Crafting()
     {
@@ -279,29 +314,31 @@ public class TravelRoguePreparation : MonoBehaviour
     }
     public bool Drop(TravelRogueCardSlot target, PointerEventData pointer)
     {
-        if (!CanInteract || !OwnsDrag(pointer) || !DragSourceIsCurrent || target == null) return false;
+        if (!OwnsDrag(pointer) || !CanContinueDrag || target == null) return false;
+        if (draggingItem != null && !draggingItem.Tool && target.Card != null
+            && RequestCardCraft(target.Card, target.transform.position)) return true;
         bool changed = draggingItem != null ? manager.DropItemOnCard(draggingItem, target.Card)
-            : dragging != null && target != dragging && manager.MoveCard(dragging.Reserve, dragging.Index, target.Reserve, target.Index);
+            : dragging != null && target != dragging && manager.MoveCard(dragCardReserve, dragCard.slot, target.Card?.reserve ?? target.Reserve, target.Index);
         EndDrag();
         if (changed) Refresh();
         return changed;
     }
     public bool DropItem(TravelRogueItemCell target, PointerEventData pointer)
     {
-        if (!CanInteract || !OwnsDrag(pointer) || !DragSourceIsCurrent || draggingItem == null || target == null
+        if (!OwnsDrag(pointer) || !CanContinueDrag || draggingItem == null || target == null
             || draggingItem == target || draggingItem.Tool || target.Tool) return false;
-        bool changed = manager.CombineInventoryItems(draggingItem.Index, target.Index);
-        EndDrag();
-        if (changed) Refresh();
-        return changed;
+        return RequestInventoryCraft(draggingItem.Index, target.Index, target);
     }
     public void EndDrag()
     {
+        crafting?.HidePreviews();
+        crafting?.HideCardResult();
         dragging?.SetDropHighlight(false);
         draggingItem?.SetDragging(false);
         dragging = null;
         draggingItem = null;
         pointerId = null;
+        dragUsesTouchInput = false;
         dragRun = null;
         dragCard = null;
         dragItems = null;
@@ -346,7 +383,7 @@ public class TravelRoguePreparation : MonoBehaviour
     }
     private void LateUpdate()
     {
-        if (pointerId.HasValue && (!CanInteract || !DragSourceIsCurrent)) EndDrag();
+        if (pointerId.HasValue && !CanContinueDrag) EndDrag();
     }
     public void LeaveCard(TravelRogueCardSlot target)
     {
@@ -358,12 +395,21 @@ public class TravelRoguePreparation : MonoBehaviour
     }
     public void MoveDrag(PointerEventData pointer)
     {
-        if (OwnsDrag(pointer) && (!CanInteract || !DragSourceIsCurrent)) EndDrag();
+        if (OwnsDrag(pointer) && !CanContinueDrag) EndDrag();
     }
-    private void OnDisable()
+    private void CancelPreparationInput()
     {
         EndDrag();
         HideTooltip();
+    }
+    private void OnDisable() => CancelPreparationInput();
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) CancelPreparationInput();
+    }
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) CancelPreparationInput();
     }
     private void OnDestroy()
     {
@@ -397,6 +443,7 @@ public class TravelRoguePreparation : MonoBehaviour
         foreach (var slot in benchSlots.Concat(activeSlots))
             if (slot != null)
                 slot.Render(cards?.Find(card => card != null && card.reserve == slot.Reserve && card.slot == slot.Index));
+        RenderOverflowCards();
         RebuildItemGrids();
     }
     private void RefreshItemGainEffects()
@@ -453,16 +500,76 @@ public class TravelRoguePreparation : MonoBehaviour
         var run = TravelRogueManager.Run;
         var over = run != null ? run.OverflowCards.ToList() : new List<TravelRogueCardData>();
         if (overflowRoot != null) overflowRoot.gameObject.SetActive(over.Count > 0);
-        if (overflowSlot != null)
+        if (overflowSlot == null || overflowRoot == null) return;
+        overflowSlot.gameObject.SetActive(false);
+        while (overflowSlots.Count < over.Count)
         {
-            overflowSlot.gameObject.SetActive(over.Count > 0);
-            if (over.Count > 0) overflowSlot.Render(over[0]);
+            var slot = Instantiate(overflowSlot, overflowRoot, false);
+            slot.Bind(this);
+            overflowSlots.Add(slot);
+        }
+        for (int i = 0; i < overflowSlots.Count; i++)
+        {
+            var slot = overflowSlots[i];
+            slot.gameObject.SetActive(i < over.Count);
+            if (i >= over.Count) continue;
+            slot.SetOverflowIndex(over[i].slot);
+            slot.Render(over[i]);
         }
     }
+
+    private bool SameIngredient(TravelRogueRunData run, int index, TravelRogueEquipmentId id, string source)
+    {
+        return OwnsPreparation && run == TravelRogueManager.Run && (uint)index < (uint)run.inventory.Count
+            && run.inventory[index] == id && run.InventorySourceAt(index) == source;
+    }
+
     private bool RequestInventoryCraft(int first, int second, TravelRogueItemCell target)
     {
-        return CombineInventoryItems(first, second, target != null ? target.transform as RectTransform : null);
+        var run = dragRun;
+        var a = dragItemId;
+        var b = target.Id;
+        var recipe = TravelRogueEquipmentCatalog.Match(a, b);
+        if (first == second || recipe == null || (uint)second >= (uint)run.inventory.Count
+            || run.inventory[second] != b) return false;
+        string sourceA = dragItemSource;
+        string sourceB = run.InventorySourceAt(second);
+        EndDrag();
+        Crafting().ShowConfirmation(a, b, recipe.result, target.transform.position, () =>
+        {
+            if (SameIngredient(run, first, a, sourceA) && SameIngredient(run, second, b, sourceB)
+                && manager.CombineInventoryItems(first, second)) Refresh();
+        });
+        return true;
     }
+
+    private bool RequestCardCraft(TravelRogueCardData card, Vector3 anchor)
+    {
+        if (card.equipment == null || card.equipment.Count == 0) return false;
+        var run = dragRun;
+        var id = dragItemId;
+        int index = dragItemIndex;
+        string source = dragItemSource;
+        var result = manager.PreviewEquipmentOnCard(card, index, out bool ultimate);
+        card.EnsureEquipmentSources();
+        int material = ultimate ? manager.PrismaticFusionSlot(card, index)
+            : TravelRogueManager.CardEquipmentMaterial(card, id);
+        if (material < 0 || result == TravelRogueEquipmentId.None) return false;
+        var equipped = card.equipment[material];
+        string equippedSource = card.equipmentSources[material];
+        EndDrag();
+        Crafting().ShowConfirmation(equipped, id, result, anchor, () =>
+        {
+            if (SameIngredient(run, index, id, source) && run.cards.Contains(card)
+                && (uint)material < (uint)card.equipment.Count && card.equipment[material] == equipped
+                && card.equipmentSources[material] == equippedSource
+                && manager.PreviewEquipmentOnCard(card, index, out bool nowUltimate) == result && nowUltimate == ultimate
+                && manager.EquipToCard(card, index))
+                Refresh();
+        });
+        return true;
+    }
+
     private static void RestoreItemGain(HiddenItemGain hidden)
     {
         if (hidden?.group == null) return;
@@ -474,7 +581,7 @@ public class TravelRoguePreparation : MonoBehaviour
     public bool SellDraggedCard()
     {
         var card = dragging?.Card;
-        if (!CanInteract || !DragSourceIsCurrent || card == null) return false;
+        if (!CanContinueDrag || card == null) return false;
         EndDrag();
         if (!manager.SellPreparationCard(card.id)) return false;
         Refresh();
@@ -493,7 +600,9 @@ public class TravelRoguePreparation : MonoBehaviour
     public void ShowItemTooltip(TravelRogueItemCell cell)
     {
         if (cell == null || manager == null || cell.Id == TravelRogueEquipmentId.None) return;
-        Tooltip().Show(TravelRogueManager.ItemName(cell.Id), TravelRogueManager.ItemDescription(cell.Id), (RectTransform)cell.transform);
+        string source = cell.Tool ? null : TravelRogueManager.Run?.InventorySourceAt(cell.Index);
+        Tooltip().Show(manager.EquipmentName(cell.Id, source), cell.Tool ? TravelRogueManager.ItemDescription(cell.Id)
+            : manager.EquipmentDescription(cell.Id, source), (RectTransform)cell.transform);
     }
     private TravelRogueTooltip Tooltip()
     {

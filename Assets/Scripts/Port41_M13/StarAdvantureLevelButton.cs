@@ -63,7 +63,10 @@ public class StarAdvantureLevelButton : UIButton
         }
         base.Start();
         var id = (AdvantureLevel)level;
-        Interactable = AdvantureConfig._levelStrategies.ContainsKey(id);
+        bool unlocked = !mainLine || level <= 1 || (level - 1) % 12 == 0
+            || AdvantureConfig.data?.levelCompleted?.Contains((AdvantureLevel)(level - 1)) == true;
+        Interactable = unlocked && AdvantureConfig._levelStrategies.ContainsKey(id);
+        if (!unlocked) gameObject.SetActive(false);
         if (trophy != null) trophy.SetActive(AdvantureConfig.data.levelCompleted.Contains(id));
         if (!Interactable || (clickEvent?.GetPersistentEventCount() ?? 0) != 0) return;
         clickEvent ??= new UnityEvent();

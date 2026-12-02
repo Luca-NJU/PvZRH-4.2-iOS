@@ -64,6 +64,7 @@ namespace RhythmGameEditor
         private AudioSource audioSource;
         private float bpm;
         private bool isRecording;
+        private Coroutine audition;
 
         public NoteRecorder()
         {
@@ -91,7 +92,13 @@ namespace RhythmGameEditor
         }
         public void GoBackOneBeat()
         {
-            if (audioSource == null || bpm <= 0f) return;
+            if (audioSource == null || audioSource.clip == null || bpm <= 0f) return;
+            if (audition != null)
+            {
+                StopCoroutine(audition);
+                audition = null;
+                audioSource.Pause();
+            }
             float beatSec = 60f / bpm;
             audioSource.time = Mathf.Max(0f, audioSource.time - beatSec);
             OnStepBackward?.Invoke();
@@ -105,10 +112,10 @@ namespace RhythmGameEditor
         }
         public void PlayOneBeat()
         {
-            if (audioSource == null || bpm <= 0f) return;
-            float beatSec = 60f / bpm;
-            float target = audioSource.clip != null ? Mathf.Min(audioSource.clip.length, audioSource.time + beatSec) : audioSource.time + beatSec;
-            StartCoroutine(PlayOneBeatCoroutine(target));
+            if (audioSource == null || audioSource.clip == null || bpm <= 0f) return;
+            if (audition != null) StopCoroutine(audition);
+            float target = Mathf.Min(audioSource.clip.length, audioSource.time + 60f / bpm);
+            audition = StartCoroutine(PlayOneBeatCoroutine(target));
             OnStepForward?.Invoke();
         }
         private IEnumerator PlayOneBeatCoroutine(float targetTime)
@@ -118,6 +125,7 @@ namespace RhythmGameEditor
             while (audioSource != null && audioSource.isPlaying && audioSource.time < targetTime)
                 yield return null;
             if (audioSource != null && audioSource.isPlaying) audioSource.Pause();
+            audition = null;
         }
         public void RecordNote(int trackIndex)
         {

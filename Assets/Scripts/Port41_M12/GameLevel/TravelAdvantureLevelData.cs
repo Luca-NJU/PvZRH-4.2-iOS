@@ -44,13 +44,17 @@ namespace GameLevel
 
         private void AddPlant(PlantType thePlantType)
         {
-            if (plants.Contains(thePlantType)) return;
-            plants.Add(thePlantType);
-            TravelMgr.Instance?.UnlockPlant((TravelUnlocks)0);
-            if (TravelDictionary.PlantInfo.TryGetValue(thePlantType, out var info))
+            var travel = TravelMgr.Instance;
+            AddCard(thePlantType);
+            if (TravelDictionary.PlantInfo.TryGetValue(thePlantType, out var info) && info.Item1.HasValue)
+                AddCard(info.Item1.Value);
+            if ((int)thePlantType == 919)
+                travel?.ulockedPlants_temp.TryAddUnique((PlantType)918);
+
+            void AddCard(PlantType plant)
             {
-                if (info.Item2 is AdvBuff b1) TravelMgr.Instance?.GetNormalBuff(b1);
-                if (info.Item3 is AdvBuff b2) TravelMgr.Instance?.GetNormalBuff(b2);
+                plants.TryAddUnique(plant);
+                travel?.ulockedPlants_temp.TryAddUnique(plant);
             }
         }
 
@@ -74,7 +78,7 @@ namespace GameLevel
                 var ordered = GameAPP.config.travelLevelCompleted_runTime.OrderBy(t => (int)t);
                 foreach (var ta in ordered)
                 {
-                    if ((int)ta < (int)Level && Enum.TryParse<PlantType>(ta.ToString(), out var pt))
+                    if (Enum.TryParse<PlantType>(ta.ToString(), out var pt))
                         AddPlant(pt);
                 }
             }
@@ -94,20 +98,17 @@ namespace GameLevel
         private void OnCreateUltimateCard(CardUI card)
         {
             if (card == null) return;
-            var pd = PlantData.plantData;
-            int cost = card.theSeedType >= 0 && card.theSeedType < pd.Length ? Mathf.RoundToInt(pd[card.theSeedType].cardPrice) : card.theSeedCost;
-            card.fullCD = card.CD = 90f;
-            card.theSeedCost = cost;
-            if (TypeMgr.IsNut((PlantType)card.theSeedType))
-                card.fullCD = card.CD = Mathf.Max(7.5f, card.fullCD);
-            else
-                card.fullCD = card.CD = Mathf.Min(30f, card.fullCD);
+            int id = card.theSeedType;
+            if (CardUI.TryGetEvolutionStats(id, out int price, out float cooldown))
+            {
+                card.theSeedCost = price;
+                card.fullCD = cooldown;
+            }
+            card.fullCD = card.CD = id == 928 || id == 959 || id == 965 || id == 981
+                ? 90f : Mathf.Min(card.fullCD, TypeMgr.IsNut((PlantType)id) ? 30f : 7.5f);
         }
 
-        protected virtual void OnWaveAdd()
-        {
-            InGameText.Instance?.ShowText("大波僵尸即将来袭！", 3f, -400f);
-        }
+        protected virtual void OnWaveAdd() { }
 
         public override void ReinforceZombie(Zombie zombie)
         {

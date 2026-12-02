@@ -22,7 +22,7 @@ public class IceSquash : Squash
                 continue;
 
             target.TakeSourcedDamage(DamageType.MaxDamage, attackDamage / 3, (MixData.PlantType)thePlantType);
-            target.SetFreeze(4f);
+            target.SetFreeze(4f, 0);
         }
     }
 }

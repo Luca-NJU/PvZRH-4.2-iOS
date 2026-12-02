@@ -29,20 +29,20 @@ namespace GameLevel.EventNodes
 {
     public class PulseNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string state_PortName;
-        public string onPulse_PortName;
+        public string trigger_PortName = "触发";
+        public string state_PortName = "状态";
+        public string onPulse_PortName = "脉冲触发时";
         private int dispatchDepth;
         private int dispatchErrorCount;
 
-        private string StatePort => string.IsNullOrEmpty(state_PortName) ? "state" : state_PortName;
-        private string PulsePort => string.IsNullOrEmpty(onPulse_PortName) ? "onPulse" : onPulse_PortName;
+        private string StatePort => string.IsNullOrEmpty(state_PortName) ? "状态" : state_PortName;
+        private string PulsePort => string.IsNullOrEmpty(onPulse_PortName) ? "脉冲触发时" : onPulse_PortName;
 
         public override PortDefinition[] GetInputPorts() =>
-            new[] { InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName) };
+            new[] { InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger") };
 
         public override PortDefinition[] GetOutputPorts() =>
-            new[] { OutputPort(PulsePort), OutputPort(StatePort, PortType.Bool) };
+            new[] { OutputPort(PulsePort, legacyName: "onPulse"), OutputPort(StatePort, PortType.Bool, legacyName: "state") };
 
         public override void Execute()
         {

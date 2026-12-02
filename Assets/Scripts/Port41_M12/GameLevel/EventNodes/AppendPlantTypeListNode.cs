@@ -45,7 +45,7 @@ namespace GameLevel.EventNodes
                 return;
             }
             var val = Input<PlantType>("值", (PlantType)0);
-            bool ok = asset.Mutate((int)ListStorageOperation.Add, -1, val);
+            bool ok = asset.Mutate(ListVariableAsset.Append, -1, val);
             Complete(ok);
         }
         public override PortDefinition[] GetInputPorts()

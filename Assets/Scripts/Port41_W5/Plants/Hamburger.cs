@@ -1,99 +1,152 @@
-using System.Collections.Generic;
+using System.Collections;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class Hamburger : Shooter
 {
+    // Repeated peas retain the original draw weights.
+    private static readonly int[][] ShotPools =
+    {
+        new[] { 0, 0, 0, 0, 39, 9 },
+        new[] { 0, 0, 0, 0, 39, 9, 37, 55, 28 },
+        new[] { 0, 0, 0, 0, 39, 9, 59, 86, 37, 55, 28 },
+        new[] { 0, 0, 0, 0, 39, 9, 60, 15, 21, 24, 59, 86, 37, 55, 28 }
+    };
+    private static readonly PlantType[] StageIngredients =
+    {
+        PlantType.Cactus, PlantType.Melonpult, PlantType.WinterMelon
+    };
+
     public GameObject r1;
     public GameObject r2;
     public GameObject r3;
+    [SerializeField] private int stage;
 
     protected override void Awake()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (transform.Find("Shadow") == null)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            var anchor = new GameObject("Shadow");
+            anchor.transform.SetParent(transform, false);
         }
+        base.Awake();
     }
 
     protected override void Start()
     {
         base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        stage = Mathf.Clamp(stage, 0, StageIngredients.Length);
+        if (stage > 0) UpdateStage(recover: false);
+        else if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
-
-    protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
-    {
-        return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (targetZombie == null) targetZombie = FindNearestZombieInRange(14f, false)?.gameObject?.GetComponent<Zombie>();
-    }
-
-    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
     public virtual void AddStage()
     {
-        var a = anim; if (a != null) a.SetTrigger("stage");
-    }
-    public virtual void AnimShoot2() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
-    public virtual void AnimShoot3() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
-    public virtual void AnimShoot4() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
-    public int GetMaxHealth(MixData.PlantType pt)
-    {
-        int id = (int)pt;
-        if (id >= 0 && PlantData.plantData != null && id < PlantData.plantData.Length && PlantData.plantData[id].plantHealth > 0f)
-            return Mathf.Max(300, Mathf.RoundToInt(PlantData.plantData[id].plantHealth));
-        return thePlantMaxHealth;
-    }
-    public virtual void GetMaxHealth()
-    {
-        if (GameAPP.theGameStatus != 0) return;
-        thePlantMaxHealth = GetMaxHealth((MixData.PlantType)thePlantType);
-    }
-    public virtual Bullet Shoot1()
-    {
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, transform.Find("Shoot"), new Vector3(0.4f, 0.4f, 0f));
-        int[] bTypes = { 0, 1, 2, 3, 4, 7 };
-        int bType = bTypes[Random.Range(0, bTypes.Length)];
-        var go = Port41BulletHelper.SpawnBullet(origin.x, origin.y, thePlantRow, bType, 0, dmg);
-        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
-        return go != null ? go.GetComponent<Bullet>() : null;
-    }
-    public virtual void Shoot2() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
-    public virtual void SunBright()
-    {
-        if (GameAPP.theGameStatus != 0 || !gameObject.activeInHierarchy) return;
-        StartCoroutine(SunBrightRoutine());
-    }
-    private System.Collections.IEnumerator SunBrightRoutine()
-    {
-        yield return new WaitForSeconds(1.0f);
-        if (this != null && board != null) { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
+        if (stage < StageIngredients.Length) AddStage(StageIngredients[stage]);
     }
 
-    public override void ProducerUpdate()
+    public bool AddStage(PlantType ingredient)
     {
-        thePlantProduceCountDown -= Time.deltaTime;
-        if (thePlantProduceCountDown <= 0f)
+        if (stage >= StageIngredients.Length || ingredient != StageIngredients[stage]) return false;
+        stage++;
+        UpdateStage(recover: true);
+        return true;
+    }
+
+    public int GetMaxHealth(PlantType plantType)
+    {
+        float baseHealth = PlantDataManager.GetPlantData(plantType).plantHealth;
+        return baseHealth > 0f ? Mathf.RoundToInt(baseHealth * (stage + 1)) : thePlantMaxHealth;
+    }
+
+    public virtual void GetMaxHealth()
+    {
+        thePlantMaxHealth = GetMaxHealth((PlantType)thePlantType);
+    }
+
+    private void UpdateStage(bool recover)
+    {
+        GetMaxHealth();
+        if (recover) Recover(thePlantMaxHealth);
+        thePlantAttackInterval = stage == 3 ? 2f : 2.5f;
+        anim?.SetInteger("stage", stage);
+        if (r1 != null) r1.SetActive(false);
+        if (r2 != null) r2.SetActive(stage == 1);
+        if (r3 != null) r3.SetActive(stage == 2);
+    }
+
+    protected override Bullet Shoot1()
+    {
+        if (board == null || GameAPP.theGameStatus != 0) return null;
+
+        int[] pool = ShotPools[stage];
+        int type = pool[Random.Range(0, pool.Length)];
+        int damage = attackDamage + (stage == 1 ? 10 : stage >= 2 ? 20 : 0);
+        if (type == 0)
         {
-            thePlantProduceCountDown = Mathf.Max(8f, thePlantProduceInterval) + Random.Range(-2f, 3f);
-            ProduceSun();
+            int fire = Random.Range(0, 4);
+            if (fire < 3)
+            {
+                type = (int)CreateBullet.BulletType.FirePea_yellow + fire;
+                damage = 20 + 10 * fire;
+            }
         }
+
+        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(.4f, .4f, 0f));
+        GameObject shot = Port41BulletHelper.SpawnBullet(origin.x + .1f, origin.y, thePlantRow,
+            type, (int)BulletMoveWay.MoveRight, damage, thePlantType);
+        GameAPP.PlaySound(Random.Range(3, 5), .5f, 1f);
+        return shot != null ? shot.GetComponent<Bullet>() : null;
+    }
+
+    protected override Bullet Shoot2()
+    {
+        GameObject shot = stage > 0 ? AnimShoot() : null;
+        return shot != null ? shot.GetComponent<Bullet>() : null;
+    }
+
+    public void AnimShoot2() => Shoot2();
+    public void AnimShoot3() { if (stage > 1) AnimShoot(); }
+    public void AnimShoot4() { if (stage > 2) AnimShoot(); }
+
+    protected override void OnUpdate(float dt)
+    {
+        base.OnUpdate(dt);
+        UpdateProduction(dt);
+    }
+
+    public override void ProducerUpdate() => UpdateProduction(Time.deltaTime);
+
+    private void UpdateProduction(float dt)
+    {
+        if (thePlantProduceInterval <= 0f) return;
+        thePlantProduceCountDown -= dt;
+        if (thePlantProduceCountDown >= 0f) return;
+        thePlantProduceCountDown = thePlantProduceInterval + Random.Range(-2, 3);
+        SunBright();
+        Invoke(nameof(ProduceSun), .5f);
+    }
+
+    public virtual void SunBright()
+    {
+        if (GameAPP.theGameStatus == 0 && isActiveAndEnabled)
+            StartCoroutine(SunBrightRoutine());
+    }
+
+    private IEnumerator SunBrightRoutine()
+    {
+        for (float value = 4f; value > 1f; value -= .1f)
+        {
+            SetBrightness(gameObject, value);
+            yield return new WaitForSeconds(.02f);
+        }
+        SetBrightness(gameObject, 1f);
     }
 
     public virtual void ProduceSun()
     {
-        GameAPP.PlaySound(Random.Range(3, 5), 0.3f, 1f);
-        if (CreateItem.Instance != null)
-            CreateItem.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
+        if (board == null || thePlantHealth <= 0) return;
+        GameAPP.PlaySound(Random.Range(3, 5), .3f, 1f);
+        CreateItem.Instance?.SetCoin(thePlantColumn, thePlantRow, 0, 0);
     }
 }

@@ -2,10 +2,8 @@ using UnityEngine;
 
 public class Bullet_shulkLeaf_ultimate : Bullet_pierce
 {
-    private const float InitialTrackSpeed = 5f;
     private const float ContactRadiusSquared = 1f;
     private int shootingLevel;
-    private float trackSpeed = InitialTrackSpeed;
     private float angularVelocity;
     private Transform leafVisual;
 
@@ -75,7 +73,7 @@ public class Bullet_shulkLeaf_ultimate : Bullet_pierce
             float targetHeading = Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg;
             heading = Mathf.SmoothDampAngle(heading, targetHeading, ref angularVelocity, 0.15f, Mathf.Infinity, step);
 
-            if (delta.sqrMagnitude < ContactRadiusSquared)
+            if (delta.sqrMagnitude < ContactRadiusSquared && BulletHitFilter.CanHit(this, target))
             {
                 HitZombie(zombie);
                 hitTimes++;

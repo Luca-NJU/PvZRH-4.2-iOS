@@ -1,21 +1,7 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class BlackFootballZombie : TallNutFootballZ
 {
-    protected override void Awake()
-    {
-        base.Awake();
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
-
-    public new virtual void AttackEffect(Plant plant) => base.AttackEffect(plant);
-
     protected override void FirstArmorBroken()
     {
         if (theFirstArmor == null || !theFirstArmor.TryGetComponent<SpriteRenderer>(out var helmet))
@@ -31,34 +17,31 @@ public class BlackFootballZombie : TallNutFootballZ
         if (cracked != null) helmet.sprite = cracked;
     }
 
-    public virtual void LoseHeadEvent()
+    public virtual void LoseHeadEvent() { }
+
+    protected override void AttackEffect(Plant plant)
     {
-        // The PC override leaves head-loss handling to the inherited zombie lifecycle.
+        base.AttackEffect(plant);
+        ApplyFootballTimers(plant);
     }
 
-    protected void SpawnBossReinforcement()
+    public override void PlayEatSound()
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
+        Plant plant = null;
+        if (theStatus != 1 && !isMindControlled && theAttackTarget != null)
+            theAttackTarget.TryGetComponent(out plant);
+
+        base.PlayEatSound();
+        if (theStatus != 1 && !isMindControlled)
+            ApplyFootballTimers(plant);
     }
 
-    protected void TriggerBossCrush()
+    private static void ApplyFootballTimers(Plant plant)
     {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
+        if (plant == null) return;
+        if (Lawnf.TravelDebuff(2))
+            plant.Timers[(int)PlantTimer.RecoverLess] = 1f;
+        if (Lawnf.TravelDebuff(3))
+            plant.Timers[(int)PlantTimer.MoreDamage] = 1f;
     }
 }

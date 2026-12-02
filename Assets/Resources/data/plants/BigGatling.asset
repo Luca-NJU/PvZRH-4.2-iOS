@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 1000
     cd: 30
-    cost: 800
+    cost: 725
   notes: 机枪豌豆炮台
   layer: Default
   categories:

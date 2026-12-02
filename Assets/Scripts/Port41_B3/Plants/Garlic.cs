@@ -29,7 +29,7 @@ public class Garlic : WallNut
             if (z.theZombieRow != thePlantRow) continue;
             if (Vector2.Distance(z.transform.position, transform.position) <= 4.2f)
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 30));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 30));
                 if (board.roadNum > 1)
                 {
                     int targetRow = thePlantRow <= 0 ? 1 : (thePlantRow >= board.roadNum - 1 ? board.roadNum - 2 : (Random.value < 0.5f ? thePlantRow - 1 : thePlantRow + 1));

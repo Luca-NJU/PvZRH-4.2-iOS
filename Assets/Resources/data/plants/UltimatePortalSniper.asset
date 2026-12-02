@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 900
     maxHealth: 300
     cd: 50
-    cost: 700
+    cost: 650
   notes: 究极超时空狙击
   layer: Default
   categories: []

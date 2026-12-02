@@ -86,6 +86,7 @@ namespace AutoChess
         private string roundText;
         private readonly Button[] offers = new Button[5];
         private readonly TextMeshProUGUI[] offerLabels = new TextMeshProUGUI[5];
+        private readonly Image[] offerPortraits = new Image[5];
         private readonly Button[] bench = new Button[9];
         private readonly TextMeshProUGUI[] benchLabels = new TextMeshProUGUI[9];
         private readonly Plant[] benchPlants = new Plant[9];
@@ -93,6 +94,7 @@ namespace AutoChess
         private Plant selected;
         private Plant worldDragPlant;
         private int worldDragPointer;
+        private Vector2Int? worldTapCell;
         private Plant dockDragPlant;
         private int dockDragPointer;
 
@@ -194,6 +196,12 @@ namespace AutoChess
             {
                 int index = i;
                 offers[i] = CreateControl(dock, $"Shop offer {i}", 14 + 174 * i, 8, 162, () => Buy(index), out offerLabels[i]);
+                var portrait = Place(offers[i].transform, "Plant portrait", 6, 9, 66, 70);
+                offerPortraits[i] = portrait.gameObject.AddComponent<Image>();
+                offerPortraits[i].preserveAspect = true;
+                offerPortraits[i].raycastTarget = false;
+                offerPortraits[i].enabled = false;
+                offerLabels[i].enableWordWrapping = true;
             }
             for (int i = 0; i < bench.Length; i++)
             {
@@ -272,19 +280,36 @@ namespace AutoChess
             }
             RefreshRoundLabel();
             if (enabled) UpdateWorldPlacement();
-            else worldDragPlant = dockDragPlant = null;
+            else CancelPlacement();
+        }
+
+        private void LateUpdate() => RefreshHudVisibility();
+
+        private void RefreshHudVisibility()
+        {
+            if (hud == null) return;
+            bool visible = !TouchSkillRouter.ModalOpen && GameAPP.theGameStatus != (int)GameAPP.GameStatus.Pause
+                && RoundManager.Instance?.isGameOver != true;
+            if (hud.activeSelf != visible) hud.SetActive(visible);
         }
 
         private void UpdateWorldPlacement()
         {
+            if (M16WorldPointer.TouchCount > 1)
+            {
+                CancelPlacement();
+                return;
+            }
+
             if (worldDragPlant != null)
             {
                 if (!M16WorldPointer.TryRead(worldDragPointer, out var drop, out var phase) || phase == TouchPhase.Canceled)
                     worldDragPlant = null;
                 else if (phase == TouchPhase.Ended)
                 {
-                    if (M16WorldPointer.CanBeginOnLawn(worldDragPointer, drop)) TryDeploy(worldDragPlant, drop);
+                    var plant = worldDragPlant;
                     worldDragPlant = null;
+                    if (M16WorldPointer.CanBeginOnLawn(worldDragPointer, drop)) TryDeploy(plant, drop, worldTapCell);
                 }
                 return;
             }
@@ -295,20 +320,21 @@ namespace AutoChess
 
             var hit = acquired.Find(entry => entry.Plant != null && entry.Plant.thePlantColumn == column
                 && entry.Plant.thePlantRow == row).Plant;
-            if (hit == null)
+            if (hit != null)
             {
-                if (selected != null) TryDeploy(selected, point);
-                return;
+                selected = hit;
+                UpdateBench();
             }
-
-            selected = worldDragPlant = hit;
+            if (selected == null) return;
+            worldDragPlant = selected;
             worldDragPointer = id;
-            UpdateBench();
+            worldTapCell = hit == null ? new Vector2Int(column, row) : (Vector2Int?)null;
         }
 
         private void BeginDockDrag(int index, PointerEventData pointer)
         {
-            if (!CanUse || dockDragPlant != null || worldDragPlant != null || benchPlants[index] == null) return;
+            if (!CanUse || M16WorldPointer.TouchCount > 1 || dockDragPlant != null
+                || worldDragPlant != null || benchPlants[index] == null) return;
             selected = dockDragPlant = benchPlants[index];
             dockDragPointer = pointer.pointerId;
             UpdateBench();
@@ -317,17 +343,29 @@ namespace AutoChess
         private void EndDockDrag(PointerEventData pointer)
         {
             if (dockDragPlant == null || pointer.pointerId != dockDragPointer) return;
-            bool canceled = M16WorldPointer.TryRead(pointer.pointerId, out _, out var phase) && phase == TouchPhase.Canceled;
-            if (!canceled && CanUse && M16WorldPointer.CanBeginOnLawn(pointer.pointerId, pointer.position))
-                TryDeploy(dockDragPlant, pointer.position);
+            var plant = dockDragPlant;
             dockDragPlant = null;
+            bool canceled = M16WorldPointer.TryRead(pointer.pointerId, out _, out var phase) && phase == TouchPhase.Canceled;
+            if (!canceled && CanUse && M16WorldPointer.TouchCount <= 1
+                && M16WorldPointer.CanBeginOnLawn(pointer.pointerId, pointer.position))
+                TryDeploy(plant, pointer.position);
+        }
+
+        private void CancelPlacement()
+        {
+            worldDragPlant = dockDragPlant = null;
+            worldTapCell = null;
         }
 
         private void RefreshRoundLabel()
         {
             var round = RoundManager.Instance;
-            string action = round == null || round.currentPhase == RoundPhase.Preparation
-                ? "开战" : round.currentPhase == RoundPhase.Battle ? "战斗中" : round.lastRoundWon ? "胜利" : "失利";
+            string action = round?.currentPhase switch
+            {
+                RoundPhase.Battle => "战斗中",
+                RoundPhase.Settlement => round.lastRoundWon ? "胜利" : "失利",
+                _ => "开战"
+            };
             string next = round != null ? $"第{round.currentRound}轮 {action}" : action;
             if (next == roundText) return;
             roundText = next;
@@ -339,18 +377,19 @@ namespace AutoChess
             if (CanUse && shop != null) shop.PurchasePlant(index);
         }
 
-        internal void TrackOwnedPlant(Plant plant, int cost)
+        internal void TrackOwnedPlant(Plant plant, int cost, bool select = true)
         {
             if (plant == null || acquired.Any(entry => entry.Plant == plant)) return;
             SetFieldActive(plant, plant.thePlantRow > 0);
             acquired.Add((plant, cost > 0 ? cost : 1));
-            selected = plant;
+            if (select) selected = plant;
             UpdateBench();
         }
 
         internal void ClearOwnedPlants()
         {
-            selected = worldDragPlant = dockDragPlant = null;
+            selected = null;
+            CancelPlacement();
             foreach (var entry in acquired)
                 if (entry.Plant != null) entry.Plant.Die();
             acquired.Clear();
@@ -366,16 +405,23 @@ namespace AutoChess
         private bool TryGetCell(Vector2 screen, out int column, out int row)
         {
             column = row = -1;
-            var layout = GetComponent<Board>()?.SceneLayout;
+            var board = GetComponent<Board>();
+            if (board == null || board != Board.Instance || board.boxType == null) return false;
+            var layout = board.SceneLayout;
             return layout != null && M16WorldPointer.TryToWorld(Camera.main, screen, 0f, out Vector2 world)
-                && layout.TryWorldToCell(world, out column, out row);
+                && layout.TryWorldToCell(world, out column, out row)
+                && column < board.boxType.GetLength(0) && row < board.boxType.GetLength(1) && row < board.roadNum;
         }
 
-        private void TryDeploy(Plant plant, Vector2 screen)
+        private void TryDeploy(Plant plant, Vector2 screen, Vector2Int? tapCell = null)
         {
             var board = GetComponent<Board>();
             if (board == null || board.createPlant == null || plant == null
-                || !TryGetCell(screen, out int column, out int row) || (row == 0 && column >= bench.Length)
+                || plant.thePlantHealth <= 0 || !plant.gameObject.activeInHierarchy
+                || !acquired.Exists(entry => entry.Plant == plant)
+                || !TryGetCell(screen, out int column, out int row)
+                || (tapCell.HasValue && (column != tapCell.Value.x || row != tapCell.Value.y))
+                || (row == 0 && column >= bench.Length)
                 || board.boxType[column, row] != 0 || board.IsPlantingBlocked(column, row, plant.thePlantType)
                 || Lawnf.Get1x1Plants(column, row).Count != 0)
                 return;
@@ -463,8 +509,14 @@ namespace AutoChess
 
         private void OnDisable()
         {
+            CancelPlacement();
             UnregisterEventListeners();
             if (hud != null) hud.SetActive(false);
+        }
+
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused) CancelPlacement();
         }
 
         private void OnDestroy()
@@ -476,7 +528,7 @@ namespace AutoChess
 
         private void RegisterEventListeners()
         {
-            if (hud != null) hud.SetActive(true);
+            RefreshHudVisibility();
             var currentEconomy = EconomyManager.Instance;
             var currentShop = ShopManager.Instance;
             var currentSynergy = SynergyManager.Instance;
@@ -571,9 +623,14 @@ namespace AutoChess
             {
                 var item = current != null && i < current.Count ? current[i] : null;
                 offers[i].interactable = item != null && canBuy && economy != null && gold >= item.Cost;
+                var image = offerPortraits[i];
+                image.sprite = item != null ? Round17MenuBindings.GetPlantPortrait((int)item.PlantType) : null;
+                image.enabled = image.sprite != null;
                 string plantName = item != null ? AlmanacMgr.GetPlantName((int)item.PlantType) : string.Empty;
                 if (string.IsNullOrEmpty(plantName) && item != null) plantName = item.Title;
-                offerLabels[i].text = item != null ? $"{plantName}  {item.Cost}" : "空";
+                var label = offerLabels[i];
+                label.rectTransform.offsetMin = new Vector2(image.enabled ? 74f : 10f, 4f);
+                label.text = item != null ? $"{plantName}\n{item.Cost}" : "空";
             }
             UpdateBench();
             UpdateHeader();
@@ -597,7 +654,7 @@ namespace AutoChess
                 if (!hasPlant)
                 {
                     tile.targetGraphic.color = EmptyBenchColor;
-                    benchLabels[i].text = "·";
+                    benchLabels[i].text = "-";
                     continue;
                 }
                 bool active = plant == selected;

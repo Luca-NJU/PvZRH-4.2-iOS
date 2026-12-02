@@ -73,7 +73,7 @@ public static class Port41Round14UiTests
 
     public static IEnumerator RunLive()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E17ModeUi-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E17ModeUi-" + Guid.NewGuid().ToString("N"));
         using var scope = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         var root = new GameObject("E17 authored mode menus", typeof(RectTransform), typeof(Canvas),
             typeof(CanvasScaler), typeof(GraphicRaycaster));

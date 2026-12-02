@@ -30,8 +30,8 @@ public static class Port41Round12LevelsTests
             int izCount = registry.Entries.Count(entry => entry.Source == LevelSource.IZ);
             int legacyCount = registry.Entries.Count(entry => entry.Source == LevelSource.LegacyText && entry.CanPreview
                 && entry.Data.MaxWave > 0 && entry.Data.SpawnZombies.Count > 0);
-            Require(exploreCount == 204 && izCount == 92 && legacyCount == 2,
-                $"E15 expected 204 Explore, 92 IZ and 2 legacy entries. Got {exploreCount}, {izCount} and {legacyCount}.");
+            Require(exploreCount == 213 && izCount == 92 && legacyCount == 2,
+                $"E15 expected 213 Explore, 92 IZ and 2 legacy entries. Got {exploreCount}, {izCount} and {legacyCount}.");
             Require(registry.TryGetLevel(LevelType.Challenge, 1, out var challenge) && challenge.MaxWave == 10
                 && registry.TryGetLevel(LevelType.CustomLevel, 1, out var legacyCustom) && legacyCustom.MaxWave == 20
                 && challenge != legacyCustom, "E15 packaged legacy levels with the same numeric ID retain their level types.");
@@ -67,7 +67,7 @@ public static class Port41Round12LevelsTests
         valueGraph.Connect(b.nodeId, b.value_PortName, add.nodeId, add.b_PortName);
         using (var runtime = new EventNodeRuntime(valueGraph))
             Require(Mathf.Approximately(add.GetPortValue(add.result_PortName, 0f), 3.5f), "E15 real ports resolve mixed numeric inputs.");
-        Debug.Log("[E15 LEVELS EDIT PASS] 204 Explore, 92 IZ, two legacy text schemas, local custom JSON and event values.");
+        Debug.Log("[E15 LEVELS EDIT PASS] 213 Explore, 92 IZ, two legacy text schemas, local custom JSON and event values.");
     }
 
     public static IEnumerator RunLive()

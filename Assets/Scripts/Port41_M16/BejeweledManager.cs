@@ -72,7 +72,7 @@ public class BejeweledManager : MonoBehaviour
     private int? touchOwner;
     private Vector2Int pressedCell;
     private float touchTravel;
-    private const int MatchTarget = 75;
+    private int MatchTarget => GameAPP.theBoardLevel == (int)ChallengeLevel.Bejeweled2 ? 300 : 75;
     private int matchCount;
     private bool resolveAfterFall;
 
@@ -190,7 +190,70 @@ public class BejeweledManager : MonoBehaviour
     private void ClearPlant(Plant plant)
     {
         if (plant == null) return;
+        Vector3 pos = plant.transform.position;
+        int row = plant.thePlantRow;
+        int level = plant.GetLevel();
+        PlantType pType = (PlantType)plant.thePlantType;
         plant.Die((int)DieReason.ByBejeweled);
+        if (ParticleManager.Instance != null)
+            ParticleManager.Instance.SetParticle((int)ParticleType.RandomCloud_small, pos + new Vector3(0f, 0.5f, 0f), row);
+
+        if (level == 1)
+        {
+            int idx = GetIndexFromUpgrades(pType);
+            switch (idx)
+            {
+                case 0:
+                    Skill_1(plant, false);
+                    break;
+                case 1:
+                    Skill_2(plant, false);
+                    break;
+                case 2:
+                    Skill_3(plant, false);
+                    break;
+                case 3:
+                    if (board != null)
+                        new BoardAction(board).CreateFireLine(row, 1800, false, false, true);
+                    break;
+                case 4:
+                    Skill_5(plant, false);
+                    break;
+            }
+            if (board != null)
+            {
+                foreach (var rowPlant in Lawnf.GetPlantsByRow(row))
+                {
+                    if (rowPlant == null || rowPlant == plant) continue;
+                    ClearPlantBasic(rowPlant);
+                    CreateItem.Instance?.SetCoin(rowPlant.thePlantColumn, row, (int)ItemType.NormalSun, 0);
+                }
+                new BoardAction(board).CreateFireLine(row, 1800, false, false, true);
+            }
+        }
+        else if (level >= 3 && board != null)
+        {
+            var action = new BoardAction(board);
+            foreach (var samePlant in Lawnf.GetPlants(pType, board))
+            {
+                if (samePlant == null || samePlant == plant) continue;
+                Vector3 spPos = samePlant.transform.position;
+                int spRow = samePlant.thePlantRow;
+                ClearPlantBasic(samePlant);
+                action.CreateCherryExplode(spPos + new Vector3(0f, 0.5f, 0f), spRow, damage: 1800);
+                CreateItem.Instance?.SetCoin(samePlant.thePlantColumn, spRow, (int)ItemType.NormalSun, 0);
+            }
+        }
+    }
+
+    private void ClearPlantBasic(Plant plant)
+    {
+        if (plant == null) return;
+        Vector3 pos = plant.transform.position;
+        int row = plant.thePlantRow;
+        plant.Die((int)DieReason.ByBejeweled);
+        if (ParticleManager.Instance != null)
+            ParticleManager.Instance.SetParticle((int)ParticleType.RandomCloud_small, pos + new Vector3(0f, 0.5f, 0f), row);
     }
     private void ExchangePlant(Plant plant1, Plant plant2)
     {
@@ -253,7 +316,7 @@ public class BejeweledManager : MonoBehaviour
         {
             for (int r = rows - 1; r >= 0; r--)
             {
-                if (PlantAt(c, r) != null) continue;
+                if (board.gridSystem.HasPit(c, r) || PlantAt(c, r) != null) continue;
                 for (int up = r - 1; up >= 0; up--)
                 {
                     var above = PlantAt(c, up);
@@ -293,25 +356,10 @@ public class BejeweledManager : MonoBehaviour
         EnsureUpgrades();
         int cols = GridCols;
         int rows = GridRows;
-        if (!Array.Exists(board.plantArray, plant => plant != null) && currentPlants.Count >= 4 && cols >= 3 && rows >= 2)
-        {
-            int first = UnityEngine.Random.Range(0, currentPlants.Count);
-            for (int c = 0; c < cols; c++)
-                for (int r = 0; r < rows; r++)
-                {
-                    // The first three cells offer an immediate legal match by moving
-                    // (2, 1) into (2, 0). The rest of the opening has no pre-made lines.
-                    int color = (c + 2 * r) % 4;
-                    if (r == 0 && c == 1) color = 0;
-                    SpawnBejeweledPlant(c, r, currentPlants[(first + color) % currentPlants.Count], 0f);
-                }
-        }
-        else
-        {
-            for (int c = 0; c < cols; c++)
-                for (int r = 0; r < rows; r++)
-                    if (PlantAt(c, r) == null) SetPlantWithoutMatches(c, r, 0f);
-        }
+        var grid = board.EnsureGridSystem();
+        for (int c = 0; c < cols; c++)
+            for (int r = 0; r < rows; r++)
+                if (!grid.HasPit(c, r) && PlantAt(c, r) == null) SetPlantWithoutMatches(c, r, 0f);
         board.EnsureGridSystem();
     }
     private void InputUpdate()
@@ -537,15 +585,45 @@ public class BejeweledManager : MonoBehaviour
     }
     private void Skill_1(Plant plant, bool upgraded)
     {
-        if (plant == null || board == null) return;
-        foreach (var z in Lawnf.GetZombiesByRow(plant.thePlantRow))
-            if (z != null && z.theStatus != 1) z.TakeDamage(0, upgraded ? 240 : 120);
+        if (plant == null || CreateBullet.Instance == null) return;
+        Vector3 origin = plant.transform.position;
+        int bulletType = upgraded ? (int)CreateBullet.BulletType.FirePea_yellow : (int)CreateBullet.BulletType.Pea;
+        int dmg = plant.attackDamage > 0 ? plant.attackDamage : 20;
+        for (int ring = 0; ring < 5; ring++)
+        {
+            float radius = 0.5f * ring;
+            for (int deg = 0; deg < 360; deg += 10)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                Vector3 spawn = origin + new Vector3(Mathf.Cos(rad) * radius, Mathf.Sin(rad) * radius, 0f);
+                var go = CreateBullet.Instance.SetBullet(spawn.x, spawn.y, plant.thePlantRow, bulletType, 0);
+                if (go == null) continue;
+                go.transform.rotation = Quaternion.Euler(0f, 0f, deg);
+                if (go.TryGetComponent<Bullet>(out var bullet))
+                    bullet.Damage = dmg;
+            }
+        }
     }
     private void Skill_2(Plant plant, bool upgraded)
     {
-        if (plant == null || board == null) return;
-        foreach (var p in Lawnf.Get3x3Plants(plant.thePlantColumn, plant.thePlantRow))
-            if (p != null) p.Recover(upgraded ? 120 : 60);
+        if (plant == null || CreateBullet.Instance == null) return;
+        Vector3 origin = plant.transform.position;
+        int bulletType = upgraded ? (int)CreateBullet.BulletType.FirePea_yellow : (int)CreateBullet.BulletType.Puff;
+        int dmg = plant.attackDamage > 0 ? plant.attackDamage : 20;
+        for (int ring = 0; ring < 5; ring++)
+        {
+            float radius = 0.5f * ring;
+            for (int deg = 0; deg < 360; deg += 10)
+            {
+                float rad = deg * Mathf.Deg2Rad;
+                Vector3 spawn = origin + new Vector3(Mathf.Cos(rad) * radius, Mathf.Sin(rad) * radius, 0f);
+                var go = CreateBullet.Instance.SetBullet(spawn.x, spawn.y, plant.thePlantRow, bulletType, 0);
+                if (go == null) continue;
+                go.transform.rotation = Quaternion.Euler(0f, 0f, deg);
+                if (go.TryGetComponent<Bullet>(out var bullet))
+                    bullet.Damage = dmg;
+            }
+        }
     }
     private void Skill_3(Plant plant, bool upgraded)
     {
@@ -558,7 +636,19 @@ public class BejeweledManager : MonoBehaviour
     }
     private void Skill_5(Plant plant, bool upgraded)
     {
-        if (board != null) new BoardAction(board).CreateFreeze(plant != null ? plant.transform.position : Vector3.zero, 4f);
+        if (board == null) return;
+        Vector3 origin = plant != null ? plant.transform.position : Vector3.zero;
+        int dmg = plant != null && plant.attackDamage > 0 ? plant.attackDamage : 40;
+        if (CreateBullet.Instance != null && board.zombieArray != null)
+        {
+            foreach (var zGo in board.zombieArray)
+            {
+                if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z) || z.isMindControlled || !Lawnf.InLandStatus(z.theStatus)) continue;
+                Port41BulletHelper.SpawnLobbedBullet(origin.x, origin.y + 1.5f, z.theZombieRow, z.gameObject,
+                    (int)CreateBullet.BulletType.SmallSun, dmg, 1.5f, 0.7f);
+            }
+        }
+        new BoardAction(board).CreateFreeze(origin, 4f);
     }
     private void Start()
     {
@@ -572,7 +662,7 @@ public class BejeweledManager : MonoBehaviour
         int rows = GridRows;
         for (int c = 0; c < cols; c++)
             for (int r = 0; r < rows; r++)
-                if (PlantAt(c, r) == null) SetPlant(c, r, 3f);
+                if (!board.gridSystem.HasPit(c, r) && PlantAt(c, r) == null) SetPlant(c, r, 3f);
     }
     private bool TryExchangePlant(Plant plant1, Plant plant2)
     {

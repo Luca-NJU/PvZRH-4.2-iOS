@@ -209,10 +209,12 @@ public static class Port41Round22OperationalTests
         luckyCard.equipmentSources.Add("e25-lucky-card-equipment");
         run.cards.Add(luckyCard);
         int originalItems = run.items.Count(item => item == upgraded);
+        int ultimateBoxes = run.items.Count(item => item == TravelRogueEquipmentId.UltimateEquipmentBox);
         run.AddInventory(upgraded, "e25-lucky-matching-equipment");
         Require(manager.EquipToCard(luckyCard, run.inventory.Count - 1) && luckyCard.equipment.Count == 0
-            && run.items.Count(item => item == upgraded) == originalItems + 1 && run.inventory.Count == originalInventory,
-            "E25 好运来 redirects the fused equipment into the item inventory.");
+            && run.items.Count(item => item == TravelRogueEquipmentId.UltimateEquipmentBox) == ultimateBoxes + 1
+            && run.items.Count(item => item == upgraded) == originalItems && run.inventory.Count == originalInventory,
+            "E25 好运来 converts the privileged fusion into an ultimate equipment box.");
         run.RecordDamage(PlantType.Peashooter, 320);
         Require(run.damageLeader == PlantType.Peashooter && run.damageReport.Any(report => report.plant == PlantType.Peashooter),
             "E25 the TravelRogue damage report records its leader.");
@@ -260,6 +262,13 @@ public static class Port41Round22OperationalTests
         visible.clickEvent.AddListener(card => clicks += card == visible ? 1 : 0);
         yield return Tap(visible.GetComponent<Graphic>(), camera);
         Require(clicks == 1, "E25 the first visible Day card handles one real raycast touch.");
+        var details = Object.FindObjectOfType<AlmanacPlantMenu>();
+        Require(details != null && details.window != null && details.window.currentPlantType == visible.thePlantType
+            && UIModalInput.CanReceive(details) && !UIModalInput.CanReceive(menu),
+            "E25 the Day card opens its plant details as the active modal.");
+        details.PopMenu();
+        yield return Port41Round23FullParityTests.WaitFor(() => details == null && UIModalInput.CanReceive(menu),
+            "E25 closing the plant details restores touch to the Day pool");
         AuditAndCapture(menu.gameObject, camera, capture, "06-abyss-day-pool");
 
         yield return Tap(FindGraphic(menu.gameObject, "Single"), camera);

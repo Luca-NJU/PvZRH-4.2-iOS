@@ -71,7 +71,10 @@ namespace GameLevel
         private Board runningBoard;
         private SpecialCard upgradeCard;
         private UIButton upgradeButton;
-        private readonly Dictionary<Stage, WarConfig> configs = new Dictionary<Stage, WarConfig>();
+        private readonly List<IZECard> stageCards = new List<IZECard>();
+
+        // The PC stage dictionary has no serialized rosters. Use the first five campaign IZ hands.
+        private static readonly IZLevelData[] stageHands = { new Day1(), new Day2(), new Day3(), new Day4(), new Day5() };
 
         private int AIExperience { get; set; }
         private int AIMoney { get; set; }
@@ -161,6 +164,7 @@ namespace GameLevel
             AIStage = Stage.Stage1;
             upgradeCard = null;
             upgradeButton = null;
+            stageCards.Clear();
             MainUpdate(board);
         }
 
@@ -171,18 +175,55 @@ namespace GameLevel
             if (board == null || board != runningBoard || hud == null || upgradeCard != null || upgradeButton != null)
                 return;
 
-            bool hasFreeSlot = hud.seed != null && hud.seed.Any(slot =>
-                slot != null && slot.GetComponentInChildren<CardUI>(true) == null);
-            if (hasFreeSlot && InitBoard.Instance?.CreateCard(FunctionCardType.InfoCard) is SpecialCard card)
+            foreach (var existing in hud.Cards)
+                EventCardOperations.Delete(existing);
+            if (InitBoard.Instance?.CreateCard(FunctionCardType.InfoCard) is SpecialCard info)
             {
-                upgradeCard = card;
-                card.onClickedThis = _ => UpgradeStage();
+                upgradeCard = info;
+                upgradeCard.onClickedThis = _ => UpgradeStage();
             }
-            else
+            else upgradeButton = hud.CreateLeftButton("进化阶段", _ => UpgradeStage());
+            if (BuildStageHand(hud, PlayerStage)) UpdateUpgradeControl();
+        }
+
+        private bool BuildStageHand(InGameUI hud, Stage stage)
+        {
+            var types = stageHands[(int)stage].SpawnZombies;
+            var template = Resources.Load<GameObject>("items/ZombieCard")?.GetComponent<IZECard>();
+            if (hud == null || template == null || hud.seed == null) return false;
+            var slots = hud.seed.Where(slot => slot != null && slot.gameObject.activeInHierarchy
+                && slot.GetComponentInChildren<CardUI>(true) == null).Take(types.Count).ToList();
+            if (slots.Count < types.Count) return false;
+            var stats = types.Select(ZombieDataManager.GetZombieData).ToList();
+            if (stats.Any(stat => stat == null)) return false;
+
+            var mouse = Mouse.Instance;
+            if (mouse != null && mouse.theIZECardOnMouse != null && stageCards.Contains(mouse.theIZECardOnMouse))
+                mouse.ClearItemOnMouse(true);
+            foreach (var card in stageCards)
             {
-                upgradeButton = hud.CreateLeftButton("进化阶段", _ => UpgradeStage());
+                if (card == null) continue;
+                card.gameObject.SetActive(false);
+                card.Die();
             }
-            UpdateUpgradeControl();
+            stageCards.Clear();
+            for (int i = 0; i < types.Count; i++)
+            {
+                var stat = stats[i];
+                var card = UnityEngine.Object.Instantiate(template, slots[i].transform, false);
+                card.SetZombieType(types[i]);
+                card.theZombieCost = stat.cost;
+                card.onSetZombie += zombie =>
+                {
+                    zombie.SetMindControl(true);
+                    zombie.theAttackDamage = stat.theAttackDamage;
+                };
+                InGameHudControls.Pin(card.gameObject, slots[i].transform, new Vector2(0.5f, 0.5f), Vector2.zero, 0.45f);
+                InGameHudControls.UseRootGraphic(card.gameObject);
+                EventCardOperations.SetZombieCardCooldown(card, stat.cd, 0f);
+                stageCards.Add(card);
+            }
+            return true;
         }
 
         private int UpgradeCost => PlayerStage == Stage.Stage5 ? 0 : 500 * ((int)PlayerStage + 1);
@@ -226,8 +267,10 @@ namespace GameLevel
                 InGameText.Instance?.ShowText("阳光不足", 2f, -400f);
                 return;
             }
+            var next = (Stage)((int)PlayerStage + 1);
+            if (!BuildStageHand(InGameUI.Instance, next)) return;
             board.UseSun(UpgradeCost);
-            PlayerStage++;
+            PlayerStage = next;
             UpdateUpgradeControl();
         }
     }

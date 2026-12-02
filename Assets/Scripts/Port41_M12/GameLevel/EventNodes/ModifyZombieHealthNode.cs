@@ -6,31 +6,31 @@ namespace GameLevel.EventNodes
     {
         public ModifyZombieHealthNode() { }
 
-        public string trigger_PortName;
-        public string zombie_PortName;
-        public string ratio_PortName;
-        public string onModified_PortName;
-        public string zombieOut_PortName;
+        public string trigger_PortName = "触发";
+        public string zombie_PortName = "僵尸";
+        public string ratio_PortName = "血量倍率";
+        public string onModified_PortName = "修改成功";
+        public string zombieOut_PortName = "僵尸";
 
         private Zombie target;
 
-        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName;
-        private string EntityPort => string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName;
-        private string AmountPort => string.IsNullOrEmpty(ratio_PortName) ? "ratio" : ratio_PortName;
-        private string ModifiedPort => string.IsNullOrEmpty(onModified_PortName) ? "onModified" : onModified_PortName;
-        private string EntityOutput => string.IsNullOrEmpty(zombieOut_PortName) ? "zombieOut" : zombieOut_PortName;
+        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName;
+        private string EntityPort => string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName;
+        private string AmountPort => string.IsNullOrEmpty(ratio_PortName) ? "血量倍率" : ratio_PortName;
+        private string ModifiedPort => string.IsNullOrEmpty(onModified_PortName) ? "修改成功" : onModified_PortName;
+        private string EntityOutput => string.IsNullOrEmpty(zombieOut_PortName) ? "僵尸" : zombieOut_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(TriggerPort, PortType.Trigger),
-            InputPort(EntityPort, PortType.Zombie),
-            InputPort(AmountPort, PortType.Float)
+            InputPort(TriggerPort, PortType.Trigger, legacyName: "trigger"),
+            InputPort(EntityPort, PortType.Zombie, legacyName: "zombie"),
+            InputPort(AmountPort, PortType.Float, legacyName: "ratio")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(ModifiedPort, PortType.Trigger),
-            OutputPort(EntityOutput, PortType.Zombie)
+            OutputPort(ModifiedPort, PortType.Trigger, legacyName: "onModified"),
+            OutputPort(EntityOutput, PortType.Zombie, legacyName: "zombieOut")
         };
 
         public override void Execute()

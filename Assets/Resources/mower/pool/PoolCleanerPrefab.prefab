@@ -12,6 +12,8 @@ GameObject:
   - component: {fileID: 95100757908765418}
   - component: {fileID: 61354205980550397}
   - component: {fileID: 50168269336973077}
+  - component: {fileID: 210161607090078389}
+  - component: {fileID: 114002669891404536}
   m_Layer: 9
   m_Name: PoolCleanerPrefab
   m_TagString: Untagged
@@ -379,6 +381,35 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 0
   m_Constraints: 0
+--- !u!210 &210161607090078389
+SortingGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1493038951251941}
+  m_Enabled: 1
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_SortAtRoot: 0
+--- !u!114 &114002669891404536
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1493038951251941}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e739f48f83903e63d281c6ce14cd27a, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  theMowerRow: 0
+  theMowerType: 0
+  axis: {fileID: 0}
+  started: 0
+  board: {fileID: 0}
 --- !u!4 &4138137973896447
 Transform:
   serializedVersion: 2

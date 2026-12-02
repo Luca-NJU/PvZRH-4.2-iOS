@@ -110,7 +110,7 @@ public class TravelLevelData : SurvivalLevelData
 
     public override SceneType SceneType
     {
-        get => ResolveScene(TravelMgr.Instance, TravelMgr.Instance?.data?.temp_round ?? 1);
+        get => ResolveScene(TravelMgr.Instance, TravelMgr.Instance?.EntryRound ?? 1);
         set { }
     }
 
@@ -172,9 +172,10 @@ public class TravelLevelData : SurvivalLevelData
         base.OnAnimUIOver(board);
         var tm = TravelMgr.Instance;
         if (board == null || board.theCurrentSurvivalRound != 1) return;
-        if (tm?.data?.Invest == true && UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu, out var menu) != null)
+        if (tm?.data == null || tm.data.Invest || tm.data.temp_round == 1) return;
+        if (UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu, out var menu) != null)
         {
-            menu.RegisterWindow(2);
+            menu.RegisterWindow(3);
             menu.SetCancelable(false);
             menu.SetRefreshable(false);
             bool selected = false;
@@ -182,14 +183,18 @@ public class TravelLevelData : SurvivalLevelData
             {
                 if (selected || Board.Instance != board || TravelMgr.Instance != tm) return;
                 selected = true;
+                tm.data.temp_round = 1;
                 apply();
                 menu.PopMenu();
             }
 
             menu.RegisterOption("机械护卫", "立即获得4个超级机械保龄球坚果，初始拥有64万血量，可以为3x3植物替伤", () =>
-                SelectBlessing(() => SpawnGuardians(board)));
+                SelectBlessing(() => SpawnGuardians(board)), PlantType.SuperMachineNut,
+                previewSprite: Round17MenuBindings.GetPlantPortrait((int)PlantType.SuperMachineNut));
             menu.RegisterOption("至极手速", "获得旅行词条【至极手速】，使用手套移动植物不再消耗冷却", () =>
-                SelectBlessing(() => tm.GetNormalBuff(AdvBuff.至极手速)));
+                SelectBlessing(() => tm.GetNormalBuff(AdvBuff.至极手速)), PlantType.Nothing);
+            menu.RegisterOption("积分多多", "额外获得6000初始积分，可在商店中用于购买词条", () =>
+                SelectBlessing(() => board.GetPoint(6000f)), (PlantType)234);
         }
     }
 
@@ -230,7 +235,7 @@ public class TravelLevelData : SurvivalLevelData
         base.OnBoardAwake(board);
         if (board == null) return;
         var travel = TravelMgr.Instance?.data;
-        board.theCurrentSurvivalRound = Mathf.Max(1, travel?.temp_round ?? 1);
+        board.theCurrentSurvivalRound = Mathf.Max(1, TravelMgr.Instance?.EntryRound ?? 1);
         board.isTravel = true;
         board.boardTag.isTravel = true;
         board.boardTag.enableTravelPlant = true;

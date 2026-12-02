@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using PlantType = MixData.PlantType;
 using System;
 using UnityEngine;
@@ -226,7 +227,63 @@ public class BoardAction
         SetDoom(column, row, false, damage: damage, existParticle: showParticle, fromType: (int)source);
     }
 
+    public FireOceanEffect CreateFireOcean(Vector3 position, int row, int damage, PlantType fromType = default, float extraTime = 0f)
+    {
+        var owner = ResolveBoard();
+        if (owner == null) return null;
+
+        var visual = ParticleManager.GetOrCreate(owner.transform)?.Spawn(ParticleType.FireOcean, position, row);
+        var lease = visual != null && visual.TryGetComponent(out Particle particle) ? particle.Lease : default;
+        float duration = (Lawnf.TravelUltimate(UltiBuff.僵尸试图在火海中游泳) ? 6f : 3f) + extraTime;
+        var effect = new FireOceanEffect(owner, position, row, damage, fromType, duration, lease);
+        effect.RunAsync(owner.GetCancellationTokenOnDestroy()).Forget();
+        return effect;
+    }
+
+    public RadiationEffect CreateRadiation(GameObject prefab, Vector3 position, int damage, PlantType fromType, float extraTime = 0f)
+    {
+        var owner = ResolveBoard();
+        if (owner == null || prefab == null) return null;
+
+        float duration = (Lawnf.TravelAdvanced(AdvBuff.核能射线) ? 10f : 7f) + extraTime;
+        if (duration <= 0f) return null;
+        float radius = prefab.transform.localScale.x * 0.5f;
+        var visual = ParticleManager.GetOrCreate(owner.transform)?.Spawn(prefab, position, setLayer: false);
+        var lease = visual != null && visual.TryGetComponent(out Particle particle) ? particle.Lease : default;
+        if (lease.IsValid && visual.TryGetComponent(out ParticleSystem system))
+        {
+            var main = system.main;
+            main.startLifetime = duration;
+        }
+        var effect = new RadiationEffect(owner, position, radius, damage, fromType, duration, lease);
+        effect.RunAsync(owner.GetCancellationTokenOnDestroy()).Forget();
+        return effect;
+    }
+
     public Crater SetDoom(int theColumn, int theRow, bool setPit, bool iceDoom = false, Vector2 position = default, int damage = 1800, int effect = 0, Action<Zombie> action = null, bool existParticle = true, int fromType = -1, int id = 25)
+    {
+        List<DoomEffect> effects = null;
+        if (iceDoom || action != null)
+        {
+            effects = new List<DoomEffect>();
+            if (iceDoom)
+            {
+                effects.Add(DoomEffectType.FullScreen);
+                effects.Add(DoomEffectType.Freeze);
+                if (effect == 1) effects.Add(DoomEffectType.PauseWaves);
+                if (effect == 2) effects.Add(DoomEffectType.PercentHealthDamage);
+                if (effect == 3) effects.Add(DoomEffectType.MaxDamage);
+            }
+            if (action != null) effects.Add(new DoomEffect(action));
+        }
+
+        return SetDoom(theColumn, theRow, setPit, position, damage, effects, existParticle,
+            (PlantType)fromType, iceDoom ? ParticleType.IceDoom : (ParticleType)id);
+    }
+
+    public Crater SetDoom(int theColumn, int theRow, bool setPit, Vector2 position, int damage,
+        List<DoomEffect> effects, bool existParticle = true, PlantType fromType = (PlantType)(-1),
+        ParticleType particleType = ParticleType.Doom)
     {
         var owner = ResolveBoard();
         if (owner == null) return null;
@@ -241,12 +298,21 @@ public class BoardAction
             center = new Vector2(x, y + 0.5f);
         }
 
-        if (existParticle && GameAPP.config?.distablexplodeFlash != true)
-            Doom.ShowProjectileParticle(iceDoom ? (int)ParticleType.IceDoom : id, center, theRow);
-
-        if (iceDoom)
+        if (existParticle)
         {
-            if (effect == 1) owner.iceDoomFreezeTime = 10f;
+            var visual = Doom.ShowProjectileParticle((int)particleType, center, 11);
+            if (visual != null && (GameAPP.config?.distablexplodeFlash == true || Lawnf.TravelAdvanced(2000))
+                && visual.TryGetComponent(out Particle_doom doom))
+                doom.HideSprite();
+        }
+
+        if (effects?.Exists(item => item.Type == DoomEffectType.PauseWaves) == true)
+            owner.iceDoomFreezeTime = 10f;
+
+        const float doomRadius = 5f;
+        bool fullScreen = effects?.Exists(item => item.Type == DoomEffectType.FullScreen) == true;
+        if (fullScreen)
+        {
             var targets = new List<Zombie>();
             foreach (var unit in owner.zombieArray)
                 if (unit != null && unit.TryGetComponent<Zombie>(out var zombie) &&
@@ -256,13 +322,7 @@ public class BoardAction
             foreach (var target in targets)
             {
                 if (target == null || target.theStatus == 1) continue;
-                target.SetFreeze(5f);
-                int amount = damage;
-                if (effect == 2)
-                    amount = TravelRogueManager.IsLevel ? damage * 10 :
-                        damage + (int)((target.theMaxHealth + target.theFirstArmorMaxHealth) * 0.3f);
-                var type = effect == 3 ? DamageType.MaxDamage : DamageType.Carred;
-                target.TakeSourcedDamage(type, amount, (PlantType)fromType);
+                ApplyDoomEffects(target, damage, effects, fromType);
             }
 
             for (int i = owner.griditemArray.Length - 1; i >= 0; i--)
@@ -275,14 +335,13 @@ public class BoardAction
         else
         {
             var seen = new HashSet<Component>();
-            foreach (var hit in Physics2D.OverlapCircleAll(center, 5f))
+            foreach (var hit in Physics2D.OverlapCircleAll(center, doomRadius))
             {
                 if (hit.TryGetComponent<Zombie>(out var zombie))
                 {
                     if (zombie.board != owner || zombie.isMindControlled || zombie.theStatus == 1 || !seen.Add(zombie))
                         continue;
-                    zombie.TakeSourcedDamage(DamageType.Carred, damage, (PlantType)fromType);
-                    if (zombie != null) action?.Invoke(zombie);
+                    ApplyDoomEffects(zombie, damage, effects, fromType);
                 }
                 else if (hit.TryGetComponent<GridItem>(out var item) && item.board == owner && seen.Add(item))
                     ApplyDoomToGridItem(item, damage);
@@ -293,6 +352,15 @@ public class BoardAction
 
         ScreenShake.TriggerShake(0.15f);
         GameAPP.PlaySound(41, 0.5f, 1f);
+        if (Lawnf.TravelUltimate(UltiBuff.以暴制暴) && fromType != (PlantType)910 && fromType != (PlantType)949)
+        {
+            foreach (var plant in Lawnf.GetAllPlants(owner))
+            {
+                if (plant is UltimateGloom gloom && gloom.thePlantHealth > 0
+                    && (fullScreen || ((Vector2)gloom.transform.position - center).sqrMagnitude <= doomRadius * doomRadius))
+                    gloom.OnDoomExplosion();
+            }
+        }
         if (!setPit || Lawnf.TravelAdvanced(AdvBuff.可控核聚变) || owner.boardTag.pvpScaryPot) return null;
 
         foreach (var plant in Lawnf.Get1x1Plants(theColumn, theRow))
@@ -304,6 +372,23 @@ public class BoardAction
             return null;
         }
         return SetPit(theColumn, theRow);
+    }
+
+    private static void ApplyDoomEffects(Zombie zombie, int damage, List<DoomEffect> effects, PlantType fromType)
+    {
+        if (effects?.Exists(item => item.Type == DoomEffectType.Freeze) == true)
+            zombie.SetFreeze(5f);
+        if (effects?.Exists(item => item.Type == DoomEffectType.PercentHealthDamage) == true)
+        {
+            damage = TravelRogueManager.IsLevel ? damage * 10 :
+                damage + (int)((zombie.theMaxHealth + zombie.theFirstArmorMaxHealth) * 0.3f);
+        }
+        var type = effects?.Exists(item => item.Type == DoomEffectType.MaxDamage) == true
+            ? DamageType.MaxDamage : DamageType.Carred;
+        zombie.TakeSourcedDamage(type, damage, fromType);
+        if (effects == null || zombie == null) return;
+        foreach (var effect in effects)
+            if (effect.Type == DoomEffectType.Custom) effect.OnHit?.Invoke(zombie);
     }
 
     private static void ApplyDoomToGridItem(GridItem item, int damage)

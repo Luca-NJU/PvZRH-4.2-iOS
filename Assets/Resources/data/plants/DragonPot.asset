@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 90
-    cost: 550
+    cost: 575
   notes: 烈焰竹龙盆
   layer: Pot
   categories:

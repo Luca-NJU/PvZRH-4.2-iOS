@@ -18,9 +18,12 @@ public class LittleSquash : MonoBehaviour
     public Transform axis;
     public int theRow;
     public int theDamage;
-    [SerializeField] private int thePlantType = -1;
+    public int thePlantType = -1;
+    public Plant ownerPlant;
     public Board board;
     public int maxCrashCount;
+    public System.Action<int, int> onHit;
+    public System.Action<int, int> onDie;
 
     protected virtual void Awake()
     {
@@ -60,16 +63,55 @@ public class LittleSquash : MonoBehaviour
         if (status != Status.Crashing || board == null || GameAPP.theGameStatus != 0) return;
 
         var hitZombies = new HashSet<Zombie>();
+        bool isHypno = thePlantType == (int)MixData.PlantType.HypnoSquash;
         foreach (Collider2D contact in Physics2D.OverlapCircleAll(AxisPosition, 0.5f, zombieLayer))
         {
             if (BulletHitFilter.TryResolveZombie(contact, out var target) && target.board == board
                 && target.theZombieRow == theRow && !target.isMindControlled && !target.IsAwaitingVisibleEntrance
                 && !Lawnf.InDodgeStatus(target) && hitZombies.Add(target))
-                target.TakeSourcedDamage(DamageType.NormalAll, theDamage, (MixData.PlantType)thePlantType);
+            {
+                if (isHypno && (target.theHealth + target.theFirstArmorHealth) > 0)
+                {
+                    double maxHealth = target.theMaxHealth + target.theFirstArmorMaxHealth;
+                    if (maxHealth > 0d && (target.theHealth + target.theFirstArmorHealth) < 0.15d * maxHealth)
+                        target.SetMindControl();
+                }
+                if (!target.isMindControlled)
+                    target.TakeSourcedDamage(DamageType.NormalAll, theDamage, (MixData.PlantType)thePlantType);
+            }
         }
 
         GameAPP.PlaySound(74);
+        onHit?.Invoke(theRow, theDamage);
+        ExtraCrashEvent();
         CrashEvent();
+    }
+
+    protected virtual void ExtraCrashEvent()
+    {
+        if (ownerPlant != null)
+            theDamage = ownerPlant.attackDamage;
+
+        if (thePlantType == (int)MixData.PlantType.CherrySquash && (crashCount + 1) % 3 == 0 && board?.boardAction != null)
+        {
+            board.boardAction.CreateCherryExplode(AxisPosition + new Vector3(0.5f, 0f, 0f), theRow,
+                bombType: CherryBombType.Bullet, damage: Mathf.Max(1, theDamage / 8), fromType: thePlantType);
+        }
+        else if (thePlantType == (int)MixData.PlantType.StarSquash && board != null && CreateBullet.Instance != null)
+        {
+            Vector3 pos = AxisPosition;
+            int dmg = Mathf.Max(1, theDamage / 15);
+            for (int angle = 0; angle < 360; angle += 72)
+            {
+                var shotGo = CreateBullet.Instance.SetBullet(pos.x, pos.y + 0.5f, theRow, 39, 5);
+                if (shotGo != null && shotGo.TryGetComponent<Bullet>(out var bullet))
+                {
+                    bullet.Damage = dmg;
+                    bullet.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+                    bullet.fromType = (MixData.PlantType)thePlantType;
+                }
+            }
+        }
     }
 
     public virtual void AnimJump()
@@ -84,6 +126,7 @@ public class LittleSquash : MonoBehaviour
         if (status != Status.Crashing) return;
         if (++crashCount >= maxCrashCount)
         {
+            onDie?.Invoke(theRow, theDamage);
             LastEvent();
             return;
         }

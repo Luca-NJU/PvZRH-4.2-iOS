@@ -172,6 +172,20 @@ public static class Port41ContentBootstrap
         return fallback;
     }
 
+    public static int GetPlantAttackDamage(Plant plant, int fallback = 20)
+    {
+        if (plant == null)
+        {
+            return fallback;
+        }
+        int instanceDamage = plant.attackDamage;
+        if (instanceDamage > 0)
+        {
+            return instanceDamage;
+        }
+        return GetPlantAttackDamage(plant.thePlantType, fallback);
+    }
+
     public static bool IsAirborneZombie(Zombie z)
     {
         if (z == null || z.theStatus == 1 || z.theStatus == 3 || z.theStatus == 9)
@@ -267,29 +281,8 @@ public static class Port41ContentBootstrap
             if (!s_patchedInstanceIds.Add(instId)) continue;
             if (!pGo.TryGetComponent<Plant>(out var p)) continue;
             int id = p.thePlantType;
-            if (s_plantMap != null && s_plantMap.TryGetValue(id, out var entry))
-            {
-                if (entry.maxHealth > 0 && p.thePlantMaxHealth != entry.maxHealth)
-                {
-                    p.thePlantMaxHealth = entry.maxHealth;
-                    p.thePlantHealth = entry.maxHealth;
-                }
-                if (entry.attackInterval > 0f && p.thePlantAttackInterval <= 0f)
-                {
-                    p.thePlantAttackInterval = entry.attackInterval;
-                    p.thePlantAttackCountDown = UnityEngine.Random.Range(0.5f, 1.5f);
-                }
-                if (entry.produceInterval > 0f && p.thePlantProduceInterval <= 0f)
-                {
-                    p.thePlantProduceInterval = entry.produceInterval;
-                    p.thePlantProduceCountDown = UnityEngine.Random.Range(4f, 7f);
-                }
-                if (entry.isNut) p.isNut = true;
-                if (entry.isPumpkin) p.isPumpkin = true;
-                if (entry.isPot) p.isPot = true;
-                if (entry.isFly) p.isFly = true;
-                if (entry.isShort) p.isShort = true;
-            }
+            if (!p.HasInitializedStats)
+                FillPlantDefaults(p);
             if ((id == 1189 || id == 1235 || id == 1333) && pGo.GetComponent<Port41SpecialPlantHook>() == null)
             {
                 pGo.AddComponent<Port41SpecialPlantHook>();
@@ -305,6 +298,32 @@ public static class Port41ContentBootstrap
                 }
             }
         }
+    }
+
+    internal static void FillPlantDefaults(Plant plant)
+    {
+        if (!TryGetPlantEntry(plant.thePlantType, out var entry))
+            return;
+
+        var data = PlantDataManager.GetPlantData((MixData.PlantType)plant.thePlantType);
+        int maxHealth = data.plantHealth > 0f ? Mathf.RoundToInt(data.plantHealth) : entry.maxHealth;
+        float attackInterval = data.attackInterval > 0f ? data.attackInterval : entry.attackInterval;
+        float produceInterval = data.produceInterval > 0f ? data.produceInterval : entry.produceInterval;
+        if (maxHealth > 0 && plant.thePlantMaxHealth != maxHealth)
+        {
+            plant.thePlantMaxHealth = maxHealth;
+            plant.thePlantHealth = maxHealth;
+        }
+        if (plant.thePlantAttackInterval <= 0f && attackInterval > 0f)
+            plant.thePlantAttackInterval = attackInterval;
+        if (plant.thePlantProduceInterval <= 0f && produceInterval > 0f)
+            plant.thePlantProduceInterval = produceInterval;
+
+        plant.isNut |= entry.isNut;
+        plant.isPumpkin |= entry.isPumpkin;
+        plant.isPot |= entry.isPot;
+        plant.isFly |= entry.isFly;
+        plant.isShort |= entry.isShort;
     }
 
     internal static void InitializeBlindBoxStats(Zombie zombie)
@@ -331,27 +350,52 @@ public static class Port41ContentBootstrap
             int instId = zGo.GetInstanceID();
             if (!s_patchedZombieInstanceIds.Add(instId)) continue;
             if (!zGo.TryGetComponent<Zombie>(out var z)) continue;
-            if (!s_zombieMap.TryGetValue(z.theZombieType, out var entry)) continue;
-            if (entry.maxHealth > 0 && z.theMaxHealth != entry.maxHealth)
-            {
-                z.theMaxHealth = entry.maxHealth;
-                z.theHealth = entry.maxHealth;
-            }
-            if (entry.attackDamage > 0 && z.theAttackDamage != entry.attackDamage)
-            {
-                z.theAttackDamage = entry.attackDamage;
-            }
-            if (entry.firstArmorHealth > 0 && z.theFirstArmorMaxHealth != entry.firstArmorHealth)
-            {
-                z.theFirstArmorMaxHealth = entry.firstArmorHealth;
-                z.theFirstArmorHealth = entry.firstArmorHealth;
-            }
-            if (entry.secondArmorHealth > 0 && z.theSecondArmorMaxHealth != entry.secondArmorHealth)
-            {
-                z.theSecondArmorMaxHealth = entry.secondArmorHealth;
-                z.theSecondArmorHealth = entry.secondArmorHealth;
-            }
+            FillZombieDefaults(z);
         }
+    }
+
+    internal static void InitializeZombieDefaults(Zombie zombie)
+    {
+        if (zombie == null) return;
+        FillZombieDefaults(zombie);
+        s_patchedZombieInstanceIds.Add(zombie.gameObject.GetInstanceID());
+    }
+
+    private static void FillZombieDefaults(Zombie zombie)
+    {
+        if (zombie == null) return;
+        var data = ZombieDataManager.GetZombieData((ZombieType)zombie.theZombieType);
+        if (data != null)
+        {
+            if (data.theMaxHealth > 0)
+            {
+                zombie.theMaxHealth = data.theMaxHealth;
+                zombie.theHealth = data.theMaxHealth;
+            }
+            zombie.theAttackDamage = data.theAttackDamage;
+            zombie.theFirstArmorMaxHealth = data.theFirstArmorMaxHealth;
+            zombie.theFirstArmorHealth = data.theFirstArmorMaxHealth;
+            zombie.theSecondArmorMaxHealth = data.theSecondArmorMaxHealth;
+            zombie.theSecondArmorHealth = data.theSecondArmorMaxHealth;
+            zombie.SetBaseArmor(data.armor);
+            zombie.InitArmor();
+            return;
+        }
+
+        if (!TryGetZombieEntry(zombie.theZombieType, out var entry))
+            return;
+
+        if (entry.maxHealth > 0)
+        {
+            zombie.theMaxHealth = entry.maxHealth;
+            zombie.theHealth = entry.maxHealth;
+        }
+        zombie.theAttackDamage = entry.attackDamage;
+        zombie.theFirstArmorMaxHealth = entry.firstArmorHealth;
+        zombie.theFirstArmorHealth = entry.firstArmorHealth;
+        zombie.theSecondArmorMaxHealth = entry.secondArmorHealth;
+        zombie.theSecondArmorHealth = entry.secondArmorHealth;
+        zombie.InitArmor();
     }
 
     public static void TryRegisterAll()
@@ -545,6 +589,8 @@ public static class Port41ContentBootstrap
             {
                 continue;
             }
+            if (TypeConfiguration.TryGetPlantAsset(id, out var asset) && asset.HasStats)
+                continue;
             PlantData.plantData[id] = new PlantData.PlantData_
             {
                 attackInterval = entry.attackInterval,
@@ -625,6 +671,7 @@ public static class Port41ContentBootstrap
                 MixData.data[r.right, r.left] = r.result;
             }
         }
+        MixData.ApplyVersion42Recipes();
     }
 
     private static Transform FindDescendantByName(Transform root, string targetName)

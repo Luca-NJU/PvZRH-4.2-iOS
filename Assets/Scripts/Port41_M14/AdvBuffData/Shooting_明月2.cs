@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_明月2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13019;
+        public override AdvBuff BuffType => AdvBuff.Shooting_明月2;
         public override string Description => "铁幕-明月：月光反应器的恢复量大幅提高";
 
         public Shooting_明月2()

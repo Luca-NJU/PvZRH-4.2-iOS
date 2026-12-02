@@ -139,7 +139,7 @@ public static class Port41Round17RealGameplayTests
 
     private static void TestAutoChessSystems()
     {
-        string sandbox = Path.Combine(Path.GetTempPath(), "port41-autochess-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("port41-autochess-" + Guid.NewGuid().ToString("N"));
         using var saveScope = AutoChessSaveSystem.UseTestSaveDirectory(sandbox);
         var go = new GameObject("R17_AutoChess");
         var eco = go.AddComponent<EconomyManager>();
@@ -194,16 +194,38 @@ public static class Port41Round17RealGameplayTests
     {
         var go = new GameObject("R17_DrawCard");
         var dc = go.AddComponent<DrawCardManager>();
+        var randomState = UnityEngine.Random.state;
         try
         {
             dc.InitializePools();
+            const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+            var manager = typeof(DrawCardManager);
+            var pityCount = manager.GetField("pullsSinceUltimate", fields);
+            var hasPulledUltimate = manager.GetField("hasPulledUltimate", fields);
+            Require(pityCount != null && hasPulledUltimate != null, "DrawCardManager tracks the hard-pity state.");
+
+            const PlantType featured = PlantType.UltimateTallNut;
+            dc.SetUpPlant(featured);
+            pityCount.SetValue(dc, 89);
+            var guaranteed = dc.Pull(1);
+            Require(guaranteed.SequenceEqual(new[] { featured }) && (int)pityCount.GetValue(dc) == 0
+                && (bool)hasPulledUltimate.GetValue(dc),
+                "DrawCardManager guarantees the featured plant on the first hard-pity draw and resets its counter.");
+
+            var eligible = new HashSet<PlantType> { featured };
+            foreach (string name in new[] { "normalPool", "weakPool", "strongPool" })
+            {
+                var pool = manager.GetField(name, fields)?.GetValue(dc) as List<PlantType>;
+                Require(pool != null, $"DrawCardManager initializes {name}.");
+                eligible.UnionWith(pool);
+            }
             var pulls = dc.Pull(90);
-            Require(pulls != null && pulls.Count == 90, "DrawCardManager.Pull(90) must return 90 cards.");
-            var uniqueTypes = new HashSet<PlantType>(pulls);
-            Require(uniqueTypes.Count >= 3, "DrawCardManager.Pull(90) must sample varied plants across pools.");
+            Require(pulls != null && pulls.Count == 90 && pulls.All(eligible.Contains),
+                "DrawCardManager.Pull(90) returns 90 draws from its initialized pools and featured plant.");
         }
         finally
         {
+            UnityEngine.Random.state = randomState;
             UnityEngine.Object.DestroyImmediate(go);
         }
     }

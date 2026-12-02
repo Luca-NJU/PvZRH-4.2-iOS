@@ -22,7 +22,14 @@ public partial class Bullet : MonoBehaviour
 	public int Damage
 	{
 		get => theBulletDamage;
-		set => theBulletDamage = value;
+		set
+		{
+			var field = owningBoard != null ? owningBoard : Board.Instance;
+			theBulletDamage = !isZombieBullet && field != null && field.bulletStrikeP > 0f
+				&& Random.Range(0f, 100f) < field.bulletStrikeP
+				? (int)(value * field.bulletStrikeMultiplier)
+				: value;
+		}
 	}
 
 	public bool hasHitTarget;
@@ -39,8 +46,10 @@ public partial class Bullet : MonoBehaviour
 	private bool destructionRequested;
 	protected bool IsDestructionRequested => destructionRequested;
 	internal float StraightSpeed { get; set; } = 6f;
+	public float trackSpeed { get; set; } = 5f;
 	private Board owningBoard;
 	private bool countedOnBoard;
+	private Zombie measuredZombieImpact;
 
 	public Vector2 currentDireciton = new Vector2(1f, 0f);
 	public bool cold;
@@ -208,13 +217,31 @@ public partial class Bullet : MonoBehaviour
 		return true;
 	}
 
-	protected virtual void Update()
+	private int lastBulletTick = -1;
+
+	protected virtual void Update() => Tick(Time.deltaTime);
+
+	public virtual void Tick(float dt)
 	{
-		if (destructionRequested) return;
-		theExistTime += Time.deltaTime;
-		if (theExistTime > 0.75f && theMovingWay == 3)
+		if (destructionRequested || (Application.isPlaying && lastBulletTick == Time.frameCount)) return;
+		lastBulletTick = Time.frameCount;
+		theExistTime += dt;
+		if (continuingLob || throwing) return;
+		BulletMoveWay movement = HitMoveWay;
+		if (theExistTime > 0.75f && movement == BulletMoveWay.Puff
+			&& (theMovingWay == 3 || configuredMoveWay == BulletMoveWay.Puff))
 		{
 			Die();
+			return;
+		}
+		if (movement == BulletMoveWay.Track)
+		{
+			TrackUpdate();
+			return;
+		}
+		if (configuredMoveWay == BulletMoveWay.Free && movement == BulletMoveWay.Free)
+		{
+			transform.position += (Vector3)(currentDireciton.normalized * (StraightSpeed * dt));
 			return;
 		}
 		if (!isZombieBullet)
@@ -224,7 +251,7 @@ public partial class Bullet : MonoBehaviour
 			case 0:
 			case 2:
 			case 3:
-				base.transform.Translate(StraightSpeed * Time.deltaTime * Vector3.right);
+				base.transform.Translate(StraightSpeed * dt * Vector3.right);
 				break;
 			case 1:
 				RollingUpdate();
@@ -232,23 +259,24 @@ public partial class Bullet : MonoBehaviour
 			case 4:
 				if (theExistTime < 0.5f)
 				{
-					base.transform.Translate(5.5f * (1f - theExistTime) * (1f - theExistTime) * Time.deltaTime * Vector3.up);
+					base.transform.Translate(5.5f * (1f - theExistTime) * (1f - theExistTime) * dt * Vector3.up);
 				}
-				base.transform.Translate(6f * Time.deltaTime * Vector3.right);
+				base.transform.Translate(6f * dt * Vector3.right);
 				break;
 			case 5:
 				if (theExistTime < 0.5f)
 				{
-					base.transform.Translate(5.5f * (1f - theExistTime) * (1f - theExistTime) * Time.deltaTime * Vector3.down);
+					base.transform.Translate(5.5f * (1f - theExistTime) * (1f - theExistTime) * dt * Vector3.down);
 				}
-				base.transform.Translate(6f * Time.deltaTime * Vector3.right);
+				base.transform.Translate(6f * dt * Vector3.right);
 				break;
-			case 6:
-				TrackUpdate();
+			case (int)BulletMoveWay.Left:
+			case (int)BulletMoveWay.Split_left:
+				transform.Translate(StraightSpeed * dt * Vector3.left);
 				break;
 			case (int)BulletMoveWay.Sin:
 				transform.position += new Vector3(1f, Mathf.Sin(2f * Mathf.PI * theExistTime), 0f)
-					* (StraightSpeed * Time.deltaTime);
+					* (StraightSpeed * dt);
 				break;
 			case -1:
 				break;
@@ -256,31 +284,29 @@ public partial class Bullet : MonoBehaviour
 		}
 		else
 		{
-			base.transform.Translate(StraightSpeed * Time.deltaTime * Vector3.left);
+			base.transform.Translate(StraightSpeed * dt * Vector3.left);
 		}
 	}
 
-	protected virtual bool CanTrackZombie(Zombie target) =>
-		target != null && target.gameObject.activeInHierarchy && target.theStatus != 1 && !target.IsAwaitingVisibleEntrance
-		&& isZombieBullet == target.isMindControlled;
+	protected virtual bool CanTrackZombie(Zombie target) => BulletHitFilter.CanSearch(this, target);
 
-	protected virtual bool CanAcquireTrackZombie(Zombie target) =>
-		CanTrackZombie(target) && target.theStatus != 7;
+	protected virtual bool CanAcquireTrackZombie(Zombie target) => CanTrackZombie(target);
 
 	protected void TrackUpdate()
 	{
 		if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target)
-			|| !CanTrackZombie(target) || !BulletHitFilter.TryGetAimPoint(target, out var point))
+			|| !CanTrackZombie(target))
 		{
 			zombie = GetNearestZombie();
-			if (zombie == null)
-			{
-				transform.position += 4f * Time.deltaTime * (Vector3)currentDireciton.normalized;
-			}
+			target = zombie != null ? zombie.GetComponent<Zombie>() : null;
+		}
+		if (!BulletHitFilter.TryGetAimPoint(target, out var point))
+		{
+			transform.position += trackSpeed * Time.deltaTime * (Vector3)currentDireciton.normalized;
 			return;
 		}
 
-		transform.position = BulletMovement.MoveTowardsInPlane(transform.position, point, 4f * Time.deltaTime);
+		transform.position = BulletMovement.MoveTowardsInPlane(transform.position, point, trackSpeed * Time.deltaTime);
 		Vector2 heading = point - (Vector2)transform.position;
 		if (heading.sqrMagnitude > 0.01f)
 			currentDireciton = heading;
@@ -334,6 +360,12 @@ public partial class Bullet : MonoBehaviour
 	protected virtual void FixedUpdate()
 	{
 		if (destructionRequested) return;
+		if (GameAPP.theGameStatus == 0)
+		{
+			if (continuingLob && AdvanceLob()) return;
+			if (throwing) JumpUpdate();
+			if (destructionRequested) return;
+		}
 		var field = owningBoard != null ? owningBoard : Board.Instance;
 		var layout = field != null ? field.SceneLayout : null;
 		if (layout != null)
@@ -378,28 +410,91 @@ public partial class Bullet : MonoBehaviour
 		{
 			if (collision.CompareTag("Plant") && (isZombieBullet || (Board.Instance != null && Board.Instance.isScaredyDream)))
 			{
-				CheckPlant(collision.gameObject);
+				if (collision.TryGetComponent<Plant>(out var targetPlant))
+					CheckPlant(targetPlant);
 			}
 			else if (collision.CompareTag("Zombie"))
 			{
 				if (BulletHitFilter.TryResolveZombie(collision, out var target))
-					CheckZombie(target.gameObject);
+				{
+					var field = GetBulletDamageBoard(target.board);
+					if (field != null)
+						ShowZombieImpact(field, target, () => CheckZombie(target.gameObject));
+					else
+						CheckZombie(target.gameObject);
+				}
 			}
 		}
 	}
 
-	private void CheckPlant(GameObject plant)
+	protected bool CheckPlant(Plant plant, bool landing = false)
 	{
-		if (plant == null || !plant.TryGetComponent<Plant>(out var component)) return;
-		if (Board.Instance != null && Board.Instance.isScaredyDream && !isZombieBullet && (theBulletType == 0 || theBulletType == 9) && component.TryGetComponent<Shooter>(out var component2) && !component.isShort)
+		if (plant == null || plant.thePlantHealth <= 0 || destructionRequested || hasHitTarget)
+			return false;
+		if (Board.Instance != null && Board.Instance.isScaredyDream && !isZombieBullet
+			&& (theBulletType == 0 || theBulletType == 9) && plant is Shooter shooter && !plant.isShort)
 		{
-			HitPlantInDream(component2);
+			HitPlantInDream(shooter);
+			return true;
 		}
-		else if (isZombieBullet && component.thePlantRow == theBulletRow && !component.isShort && component.thePlantType != 254)
+		BulletMoveWay movement = HitMoveWay;
+		if (!isZombieBullet || plant.thePlantType == 254
+			|| (movement != BulletMoveWay.Free && plant.thePlantRow != theBulletRow))
+			return false;
+
+		if (landing || movement == BulletMoveWay.Throw)
 		{
+			if (this is not Bullet_jackbox_black && Blocked(plant))
+			{
+				Die();
+				return true;
+			}
 			hasHitTarget = true;
-			HitPlant(plant);
+			ResolvePlantImpact(plant, landing: true);
+			return true;
 		}
+		if (plant.isShort)
+			return false;
+
+		if (plant.isActiveAndEnabled && plant.IsPlantActive()
+			&& plant.TryGetComponent<Animator>(out var animator) && animator.speed != 0f)
+		{
+			if (theBulletType != 256 &&
+				(plant.thePlantType is (int)MixData.PlantType.RedEmeraldUmbrella or (int)MixData.PlantType.MelonUmbrella))
+			{
+				Rebound(plant);
+				return true;
+			}
+			if (plant is Shieldshroom || plant.thePlantType == (int)MixData.PlantType.SwordShieldshroom)
+			{
+				ReboundFromShield(plant);
+				return true;
+			}
+		}
+
+		if (plant.TryGetPumpkin(out var pumpkin) && !pumpkin.isShort
+			&& pumpkin.thePlantColumn == plant.thePlantColumn && pumpkin.thePlantRow == plant.thePlantRow)
+			plant = pumpkin;
+		ResolvePlantImpact(plant, landing: false);
+		return true;
+	}
+
+	private void ResolvePlantImpact(Plant plant, bool landing)
+	{
+		var field = GetBulletDamageBoard(plant.board);
+		int health = field != null ? plant.thePlantHealth : 0;
+		Vector2 point = transform.position;
+		if (landing) HitPlant(plant.gameObject);
+		else HitResolvedPlant(plant);
+		if (field != null)
+			field.ShowBulletHitDamage(point, (long)health - (plant != null ? Mathf.Max(0, plant.thePlantHealth) : 0));
+	}
+
+	protected virtual void HitResolvedPlant(Plant plant)
+	{
+		hitTimes++;
+		hasHitTarget = true;
+		HitPlant(plant.gameObject);
 	}
 
 	private void HitPlantInDream(Shooter shooter)
@@ -516,14 +611,46 @@ public partial class Bullet : MonoBehaviour
 		if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target))
 			return;
 
-		bool sameLane = isZombieBullet || (theMovingWay != 2 && theMovingWay != (int)BulletMoveWay.Sin && !FreeAim);
-		bool straightGroundShot = theMovingWay is 0 or 2 or 3 or 5 or (int)BulletMoveWay.Sin;
-		bool allowAirborne = this is Bullet_ironPea_air || !straightGroundShot;
-		if (!BulletHitFilter.CanHitZombie(this, target, sameLane, allowAirborne))
+		if (!BulletHitFilter.CanHit(this, target))
 			return;
 
+		HitResolvedZombie(target);
+	}
+
+	protected virtual void HitResolvedZombie(Zombie target)
+	{
 		hasHitTarget = true;
-		HitZombie(zombie);
+		var field = target != measuredZombieImpact ? GetBulletDamageBoard(target.board) : null;
+		if (field != null)
+			ShowZombieImpact(field, target, () => HitZombie(target.gameObject));
+		else
+			HitZombie(target.gameObject);
+	}
+
+	private Board GetBulletDamageBoard(Board targetBoard)
+	{
+		var field = owningBoard != null ? owningBoard : targetBoard;
+		return field != null && field == Board.Instance && field.showBulletDamage ? field : null;
+	}
+
+	private void ShowZombieImpact(Board field, Zombie target, System.Action hit)
+	{
+		Vector2 point = transform.position;
+		long health = target.CurrentAllHealth;
+		bool hasDamagePop = GameAPP.config?.damagePop == true;
+		long reported = hasDamagePop ? field.damageReporter?.GetDamage(fromType) ?? 0L : 0L;
+		var previousImpact = measuredZombieImpact;
+		measuredZombieImpact = target;
+		try
+		{
+			hit();
+		}
+		finally
+		{
+			measuredZombieImpact = previousImpact;
+		}
+		if (!hasDamagePop || (field.damageReporter?.GetDamage(fromType) ?? 0L) == reported)
+			field.ShowBulletHitDamage(point, health - (target != null ? target.CurrentAllHealth : 0L));
 	}
 
 	protected virtual void HitPlant(GameObject plant)
@@ -596,15 +723,17 @@ public partial class Bullet : MonoBehaviour
 			Die();
 			return;
 		}
-		var fireSource = theBulletType == 146 && fromType == MixData.PlantType.JalaStar
-			? fromType : (MixData.PlantType)(-1);
-		component.TakeSourcedDamage(HitDamageType, theBulletDamage, fireSource);
+		var field = component != measuredZombieImpact ? GetBulletDamageBoard(component.board) : null;
+		if (field != null)
+			ShowZombieImpact(field, component, () => component.TakeSourcedDamage(HitDamageType, theBulletDamage, fromType));
+		else
+			component.TakeSourcedDamage(HitDamageType, theBulletDamage, fromType);
 		WarmFireTarget(component);
 		if (AllowSputter(component))
 		{
 			GameAPP.PlaySound(Random.Range(59, 61));
 			ParticleManager.Instance?.SetParticle(33, transform.position, component.theZombieRow);
-			AttackOtherZombie(component, fireSource);
+			AttackOtherZombie(component, fromType);
 		}
 		else
 		{

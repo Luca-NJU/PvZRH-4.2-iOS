@@ -29,21 +29,14 @@ public static class Port41Round26ProgressionTests
         Require(batches.Count >= 2 && batches.SelectMany(batch => batch).Distinct().Count() == TalentCount,
             "E29 prerequisite-closed legal loadouts cover every talent.");
 
-        var rosters = Enumerable.Range(1, RoundManager.MaxRounds)
-            .Select(round => RoundManager.OpponentsFor(round, RoundManager.RoundTypeFor(round))).ToArray();
-        Require(rosters.Length == 30 && rosters.All(roster => roster.Count > 0), "E29 the 30 rounds have nonempty rosters.");
-        Require(rosters[0].SequenceEqual(new[] { ZombieType.NormalZombie }) &&
-            rosters[1].Contains(ZombieType.ConeZombie) && rosters[5].Contains(ZombieType.BucketZombie) &&
-            rosters[15].Contains(ZombieType.FootballZombie), "E29 regular waves progress from normal to armored opponents.");
-        foreach (var milestone in new[] { 10, 20, 30 })
+        const int pcRoundCount = 20;
+        Require(RoundManager.MaxRounds == pcRoundCount, "E29 AutoChess has the 20 rounds authored for PC v4.2.");
+        for (int round = 1; round <= pcRoundCount; round++)
         {
-            Require(RoundManager.RoundTypeFor(milestone) == RoundType.Boss &&
-                rosters[milestone - 1].Count(enemy => enemy == ZombieType.ZombieBoss || enemy == ZombieType.ZombieBoss2) == 1,
-                $"E29 one major boss belongs to milestone {milestone}.");
+            RoundType pcType = round == 3 || round == 4 ? RoundType.Battle : RoundType.Award;
+            Require(RoundManager.RoundTypeFor(round) == pcType, $"E29 AutoChess round {round} has the PC v4.2 type {pcType}.");
         }
-        foreach (var award in new[] { 5, 15, 25 })
-            Require(RoundManager.RoundTypeFor(award) == RoundType.Award, $"E29 award round {award} retains its own tier.");
-        Debug.Log("[E29 PROGRESSION EDIT PASS] 47 authored talent controls, legal loadouts, 108 stars and all 30 wave compositions.");
+        Debug.Log("[E29 PROGRESSION EDIT PASS] 47 authored talent controls, legal loadouts, 108 stars and all 20 AutoChess round types.");
     }
 
     public static IEnumerator RunLive(Camera camera, Port41Round20TouchInput input, Action<string> capture)
@@ -102,7 +95,7 @@ public static class Port41Round26ProgressionTests
     private static IEnumerator TalentLoadouts(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
         yield return ReturnToTitle();
-        string directory = Path.Combine(Path.GetTempPath(), "port41-e29-talents-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("port41-e29-talents-" + Guid.NewGuid().ToString("N"));
         var profile = EvolutionSaveProfiles.UseTestDirectory(directory);
         try
         {
@@ -154,13 +147,18 @@ public static class Port41Round26ProgressionTests
                 var live = Board.Instance;
                 Require(authored.Keys.All(id => AdvantureConfig.data.CheckTalent((TalentType)id) == selected.Contains(id)),
                     "E29 every owned flag and every absent flag are correct in actual Starlight combat.");
-                int SunBonus(TalentType talent, int amount) => selected.Contains((int)talent) ? amount : 0;
-                int sunBonus = SunBonus(TalentType.更多阳光, 25) + SunBonus(TalentType.光合作用, 50) + SunBonus(TalentType.光合作用II, 75);
-                float strikeBonus = SunBonus(TalentType.射击训练, 10) + SunBonus(TalentType.精准打击, 20);
+                int TalentBonus(TalentType talent, int amount) => selected.Contains((int)talent) ? amount : 0;
+                int perSunGrant = TalentBonus(TalentType.光合作用III, 5);
+                int sunBonus = TalentBonus(TalentType.更多阳光, 25 + perSunGrant)
+                    + TalentBonus(TalentType.光合作用, 50 + perSunGrant)
+                    + TalentBonus(TalentType.光合作用II, 75 + perSunGrant);
+                float strikeBonus = TalentBonus(TalentType.射击训练, 10) + TalentBonus(TalentType.精准打击, 20)
+                    + TalentBonus(TalentType.精准打击II, 20);
                 float damageBonus = selected.Contains((int)TalentType.精准打击III) ? 0.5f : 0f;
                 Require(live.theSun == baselineSun + sunBonus && Mathf.Approximately(live.bulletStrikeP, baselineStrike + strikeBonus)
                     && Mathf.Approximately(live.bulletStrikeMultiplier, baselineDamage + damageBonus),
-                    $"E29 loadout {batch + 1} applies its real combat starting values. Sun {live.theSun}/{baselineSun + sunBonus}, strike {live.bulletStrikeP}/{baselineStrike + strikeBonus}.");
+                    $"E29 loadout {batch + 1} applies its real combat starting values. Sun {live.theSun}/{baselineSun + sunBonus}, "
+                    + $"strike {live.bulletStrikeP}/{baselineStrike + strikeBonus}, strike multiplier {live.bulletStrikeMultiplier}/{baselineDamage + damageBonus}.");
                 exercised.UnionWith(selected);
                 capture?.Invoke($"r26-talent-combat-{batch + 1}");
 
@@ -208,7 +206,7 @@ public static class Port41Round26ProgressionTests
     private static IEnumerator ChessRounds(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
         yield return ReturnToTitle();
-        string directory = Path.Combine(Path.GetTempPath(), "port41-e29-chess-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("port41-e29-chess-" + Guid.NewGuid().ToString("N"));
         using var profile = AutoChessSaveSystem.UseTestSaveDirectory(directory);
         Action close = null;
         float speed = Time.timeScale;
@@ -224,6 +222,11 @@ public static class Port41Round26ProgressionTests
             var round = RoundManager.Instance;
             var economy = EconomyManager.Instance;
             int row = board.roadNum - 1;
+            var pcStages = new[] { "1-1", "1-2", "1-3", "1-4", "1-6", "1-7", "1-8", "1-9", "2-1", "2-2",
+                "2-4", "2-5", "2-6", "2-7", "3-1", "3-2", "3-4", "3-5", "3-6", "3-7" };
+            Require(round.rounds.Count == pcStages.Length && pcStages.Select((stage, index) =>
+                    round.rounds.TryGetValue(index + 1, out var definition) && definition.Item2 == stage).All(matches => matches),
+                "E29 the live round controller loads all PC v4.2 stage labels in order.");
 
             // Start from a legitimate field of three earned three-star chess pieces.
             // The R25 gate separately exercises the full buy/deploy/merge pipeline.
@@ -252,22 +255,51 @@ public static class Port41Round26ProgressionTests
             var start = AutoChessUI.Instance.GetComponentsInChildren<Button>().Single(button => button.name == "开战");
             for (int number = 1; number <= 3; number++)
             {
-                yield return WaitFor(() => round.currentRound == number && round.currentPhase == RoundPhase.Preparation,
+                yield return WaitFor(() => round.currentRound == number && round.currentPhase == RoundPhase.Preparation && start.IsInteractable(),
                     $"E29 real settlement timer advances to preparation {number}", 15f);
                 Require(economy.CurrentRound == number && payouts == number - 1,
                     "E29 progressing to preparation does not duplicate settlement income.");
                 int gold = economy.CurrentGold;
                 yield return Port41Round25ChessTests.TapControl(camera, input, start);
-                var enemies = Lawnf.GetAllZombies(board).Where(zombie => zombie != null && zombie.theStatus != 1 &&
-                    !zombie.isMindControlled).ToArray();
-                var roster = RoundManager.OpponentsFor(number, RoundType.Battle);
-                Require(round.currentPhase == RoundPhase.Battle && enemies.All(zombie => zombie.theZombieRow == row)
-                    && enemies.Select(zombie => zombie.theZombieType).OrderBy(id => id)
-                        .SequenceEqual(roster.Select(id => (int)id).OrderBy(id => id)),
-                    $"E29 real battle {number} spawns the configured enemies in its fighting lane.");
-                if (number == 2) capture?.Invoke("r26-autochess-scaled-battle");
+                var roster = RoundManager.OpponentsFor(number, RoundManager.RoundTypeFor(number));
+                var enemies = new List<Zombie>();
+                var spawnedTypes = new List<int>();
+                Require(round.currentPhase == RoundPhase.Battle, $"E29 the start control begins battle {number}.");
+                if (number == 1)
+                {
+                    enemies.AddRange(Lawnf.GetAllZombies(board).Where(zombie => zombie != null && zombie.theStatus != 1 &&
+                        !zombie.isMindControlled));
+                    Require(enemies.Count == 1 && enemies[0].theZombieRow == row,
+                        "E29 the opening opponent enters the deployed team's lane.");
+                    spawnedTypes.Add(enemies[0].theZombieType);
+                }
+                else
+                {
+                    int firstWave = (number - 1) * 5 + 1;
+                    int lastWave = number * 5;
+                    for (int wave = firstWave; wave <= lastWave; wave++)
+                    {
+                        // Let the actual board create each wave and the actual round controller settle.
+                        // Shorten later wave waits and retire their actors to keep the live check bounded.
+                        if (wave > firstWave) board.newZombieWaveCountDown = -.01f;
+                        yield return WaitFor(() => board.theWave == wave, $"E29 battle {number} schedules wave {wave}");
+                        Require(board.boardEntity.waveZombies.TryGetValue(wave, out var spawned) && round.currentPhase == RoundPhase.Battle
+                            && spawned.Count > 0 && spawned.All(zombie => zombie != null && zombie.theStatus != 1 && !zombie.isMindControlled
+                                && !board.disAllowSetZombie[zombie.theZombieRow]),
+                            $"E29 wave {wave} spawns hostile actors in allowed lanes before the round settles.");
+                        enemies.AddRange(spawned);
+                        spawnedTypes.AddRange(spawned.Select(zombie => zombie.theZombieType));
+                        if (number == 2 && wave == firstWave) capture?.Invoke("r26-autochess-scaled-battle");
+                        foreach (var zombie in spawned.ToArray())
+                            if (zombie != null && zombie.theStatus != 1 && !zombie.isMindControlled) zombie.Die(2);
+                    }
+                }
+                Require(spawnedTypes.OrderBy(id => id)
+                    .SequenceEqual(roster.Select(id => (int)id).OrderBy(id => id)),
+                    $"E29 battle {number} spawns its configured roster across the scheduled waves.");
                 yield return WaitFor(() => round.currentPhase == RoundPhase.Settlement, $"E29 battle {number} plays out", 15f);
-                Require(round.lastRoundWon && enemies.All(zombie => zombie == null || zombie.theStatus == 1)
+                Require(round.lastRoundWon && board.theWave == number * 5 && board.boardTag.disableSummonZombie
+                    && enemies.All(zombie => zombie == null || zombie.theStatus == 1)
                     && economy.WinStreak == number && payouts == number && lastIncome > 0
                     && economy.CurrentGold == gold + lastIncome,
                     $"E29 battle {number} clears its live opponents and issues exactly one win payout.");
@@ -278,8 +310,7 @@ public static class Port41Round26ProgressionTests
             Require(checkpoint.currentRound == 3 && checkpoint.currentPhase == RoundPhase.Settlement && checkpoint.winStreak == 3,
                 "E29 persisted economy and round controller agree after three wins.");
 
-            // Sample milestone materialization on the actual Pool mode
-            // layout separately from the three consecutive combat wins.
+            // Sample the first wave of a later award round on the actual Pool layout.
             close();
             close = null;
             Time.timeScale = 1f;
@@ -303,15 +334,15 @@ public static class Port41Round26ProgressionTests
             round.ChangeStatus(RoundPhase.Preparation);
             yield return null;
             round.ChangeStatus(RoundPhase.Battle);
-            yield return null;
-            var bossWave = Lawnf.GetAllZombies(board).Where(zombie => zombie != null
+            yield return WaitFor(() => board.theWave == 46, "E29 Pool round ten begins with wave 46");
+            var poolWave = Lawnf.GetAllZombies(board).Where(zombie => zombie != null
                 && zombie.theStatus != 1 && !zombie.isMindControlled).ToArray();
             Require(round.currentRound == 10 && round.currentPhase == RoundPhase.Battle
-                && bossWave.Count(zombie => zombie.theZombieType == (int)ZombieType.ZombieBoss) == 1
-                && bossWave.All(zombie => zombie.theZombieRow > 0 && board.roadType[zombie.theZombieRow] != 1 &&
-                    !board.disAllowSetZombie[zombie.theZombieRow]), "E29 the real boss roster preserves the blocked pool-lane policy.");
-            capture?.Invoke("r26-autochess-boss-tier");
-            Debug.Log("[E29 AUTOCHESS LIVE PASS] Three consecutive real wins, economy and save settlement, then separate boss-tier lane-policy probe.");
+                && round.rounds[10].Item1 == RoundType.Award && poolWave.Length > 0
+                && poolWave.All(zombie => zombie.theZombieRow > 0 && board.roadType[zombie.theZombieRow] != 1 &&
+                    !board.disAllowSetZombie[zombie.theZombieRow]), "E29 the award round spawns its first wave in the permitted Pool lanes.");
+            capture?.Invoke("r26-autochess-pool-wave");
+            Debug.Log("[E29 AUTOCHESS LIVE PASS] Opening combat win, wave-scheduled settlements, economy, save and Pool lane policy.");
         }
         finally
         {

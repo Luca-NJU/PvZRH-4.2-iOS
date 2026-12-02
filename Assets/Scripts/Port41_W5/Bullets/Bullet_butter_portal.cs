@@ -27,6 +27,7 @@ public class Bullet_butter_portal : Bullet_butter
 
         if (IsDestructionRequested) return;
         CreatePortal(position, row);
+        ParticleManager.Instance?.SetParticle(11, position, row);
         GameAPP.PlaySound((int)SoundType.Butter, 0.5f, 1f);
         target.TakeSourcedDamage(DamageType.Shieldless, theBulletDamage, fromType);
         Die();
@@ -36,6 +37,7 @@ public class Bullet_butter_portal : Bullet_butter
     {
         if (IsDestructionRequested) return;
         CreatePortal(position, row);
+        ParticleManager.Instance?.SetParticle(11, position, row);
         GameAPP.PlaySound((int)SoundType.Butter, 0.5f, 1f);
         Die();
     }

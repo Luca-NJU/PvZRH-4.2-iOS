@@ -33,7 +33,7 @@ public class WaterShulk : Shulkflower
     protected override void AttackEffect(List<Zombie> zombies)
     {
         if (zombies == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 90);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 90);
         foreach (var z in zombies)
         {
             if (z == null || z.theStatus == 1) continue;

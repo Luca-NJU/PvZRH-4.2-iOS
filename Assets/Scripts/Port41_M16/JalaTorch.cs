@@ -6,7 +6,7 @@ public class JalaTorch : TorchWood
 
     protected void OnTriggerEnter2D(Collider2D collision)
     {
-        if (!TryGetBullet(collision, this, out Bullet bullet)) return;
+        if (!TryGetIncomingBullet(collision, out Bullet bullet)) return;
 
         switch (TorchBulletType(bullet))
         {
@@ -45,23 +45,35 @@ public class JalaTorch : TorchWood
     }
 
     internal static bool ConvertBullet(Bullet original, Plant torch, int type, int bonus, int? moveWay = null)
+        => ConvertBullet(original, torch, type, bonus, out _, moveWay);
+
+    internal static bool ConvertBullet(Bullet original, Plant torch, int type, int bonus, out Bullet replacement, int? moveWay = null)
     {
+        replacement = null;
         if (GameAPP.bulletPrefab[type] == null) return false;
 
         Vector3 position = original.transform.position;
         GameObject spawned = Port41BulletHelper.SpawnBullet(position.x, position.y, original.theBulletRow,
             type, moveWay ?? original.theMovingWay);
-        if (spawned == null || !spawned.TryGetComponent(out Bullet replacement)) return false;
+        if (spawned == null || !spawned.TryGetComponent(out replacement)) return false;
 
         replacement.transform.SetPositionAndRotation(position, original.transform.rotation);
         replacement.theBulletDamage = original.theBulletDamage + bonus;
         replacement.torchWood = torch.gameObject;
         replacement.parentPlant = original.parentPlant;
         replacement.fromType = original.fromType;
-        replacement.FreeAim = original.FreeAim;
+        replacement.bulletStatus = original.bulletStatus;
+        replacement.TargetOnly = original.TargetOnly || original.HitMoveWay is BulletMoveWay.Track or BulletMoveWay.SmoothTrack;
+        if (moveWay.HasValue)
+            replacement.OnMoveWayChanged((BulletMoveWay)moveWay.Value);
+        else if (original.HitMoveWay is BulletMoveWay.Track or BulletMoveWay.SmoothTrack or BulletMoveWay.SuperGatling
+            || (original.FreeAim && original.HitMoveWay == BulletMoveWay.Free))
+            replacement.OnMoveWayChanged(original.HitMoveWay);
+        replacement.FreeAim |= original.FreeAim;
         replacement.currentDireciton = original.currentDireciton;
         replacement.zombie = original.zombie;
         replacement.StraightSpeed = original.StraightSpeed == 0f ? 6f : original.StraightSpeed;
+        replacement.trackSpeed = original.trackSpeed;
         replacement.theExistTime = original.theExistTime;
         replacement.Vx = original.Vx;
         replacement.Vy = original.Vy;
@@ -71,7 +83,7 @@ public class JalaTorch : TorchWood
 
         if (replacement is Bullet_star toStar)
         {
-            if (original is Bullet_star fromStar) toStar.InheritBackwardShot(fromStar);
+            if (original is Bullet_star fromStar) StarTorch.InheritStarState(toStar, fromStar);
             if (moveWay == (int)BulletMoveWay.Track) toStar.track = true;
         }
 

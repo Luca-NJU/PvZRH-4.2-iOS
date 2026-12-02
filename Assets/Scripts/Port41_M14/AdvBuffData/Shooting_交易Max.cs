@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_交易Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13029;
+        public override AdvBuff BuffType => AdvBuff.Shooting_交易Max;
         public override string Description => "交易-孤注一掷：立即将你的幸运设置为250，刷新机会设置为5，并使幸运上限x3，且从此不再能抽取幸运与合理投资\n每次抽取词条时，获得25幸运，并额外获得当前幸运20%的幸运（最高100），选择木头、白银、黄金/随机、钻石/棱彩/诅咒将分别扣除20/40/60/100幸运，每次刷新消耗50幸运";
 
         public Shooting_交易Max()

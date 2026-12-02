@@ -76,7 +76,7 @@ public class MelonNut : WallNut
     public virtual void GetTargetZombie()
     {
         var tz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
-        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50));
+        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 50));
     }
     private IEnumerator GetTempShield(int value)
     {

@@ -8,15 +8,30 @@ public class LanternLaser : MonoBehaviour
 
     private void OnEnable()
     {
-        if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>();
+        ResetForPool();
+    }
+
+    internal void ResetForPool()
+    {
+        if (spriteRenderer == null) spriteRenderer = GetComponentInChildren<SpriteRenderer>(true);
         if (spriteRenderer != null) color = spriteRenderer.color;
         else color.a = lifetime;
     }
 
     private void Update()
     {
-        color.a = Mathf.Max(0f, color.a - Time.deltaTime);
+        Tick(Time.deltaTime);
+    }
+
+    internal void Tick(float dt)
+    {
+        color.a = Mathf.Max(0f, color.a - dt);
         if (spriteRenderer != null) spriteRenderer.color = color;
-        if (color.a == 0f) Destroy(gameObject);
+        if (color.a == 0f)
+        {
+            var particle = GetComponentInParent<Particle>();
+            if (particle != null && particle.IsBorrowed) particle.Die();
+            else Destroy(gameObject);
+        }
     }
 }

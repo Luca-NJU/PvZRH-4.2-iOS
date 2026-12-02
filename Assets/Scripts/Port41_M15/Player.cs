@@ -49,7 +49,7 @@ public class Player : Entity
     public float basicDamage;
     public float defence;
     public float fireDamage;
-    public float moreDamageByColumn;
+    public float moreDamageByColumn = 1f;
     public float moreDamagePerColumn;
     public float strikeRate;
     public float strikeDamage;
@@ -123,11 +123,15 @@ public class Player : Entity
             if (go == null) continue;
             if ((go.transform.position - transform.position).sqrMagnitude <= 1.2f && go.TryGetComponent<Present>(out var present) && present.buff)
             {
-                b.plantArray[i] = null;
-                var vals = (PlayerBuff[])Enum.GetValues(typeof(PlayerBuff));
-                if (vals.Length > 0) GetBuff(vals[UnityEngine.Random.Range(0, vals.Length)]);
-                GameAPP.PlaySound(30);
-                Destroy(go);
+                var eligible = PlayerShootingData.PlayerDescription
+                    .Where(entry => entry.Value.Item2 == 0 || GetBuffCount(entry.Key) < entry.Value.Item2)
+                    .Select(entry => entry.Key).ToList();
+                if (eligible.Count == 0) return;
+                GetBuff(eligible[UnityEngine.Random.Range(0, eligible.Count)]);
+                PlayerShootingManager.Instance?.presents.Remove(present);
+                present.buff = false;
+                present.Die();
+                GameAPP.PlaySound(125);
                 break;
             }
         }
@@ -149,10 +153,108 @@ public class Player : Entity
     }
     private void GetBuff(PlayerBuff playerBuff)
     {
-        if (BuffCountDic.ContainsKey(playerBuff)) BuffCountDic[playerBuff] += 1;
-        else BuffCountDic[playerBuff] = 1;
-        if (playerBuff == PlayerBuff.Invincible) timer_invisiable = 15f;
-        moveSpeed = Mathf.Max(2.5f, moveSpeed);
+        var board = Board.Instance;
+        if (board == null || !PlayerShootingData.PlayerDescription.TryGetValue(playerBuff, out var reward)) return;
+        int count = GetBuffCount(playerBuff);
+        if (reward.Item2 > 0 && count >= reward.Item2) return;
+        BuffCountDic[playerBuff] = count + 1;
+        InGameText.Instance?.ShowText(reward.Item1, 5f, -400f);
+        var manager = PlayerShootingManager.Instance;
+        int weaponCount = playerWeapons?.Count(weapon => weapon != null) ?? 0;
+        switch (playerBuff)
+        {
+            case PlayerBuff.Defence:
+                defence += 0.1f;
+                break;
+            case PlayerBuff.LevelUp:
+                Upgrade();
+                break;
+            case PlayerBuff.Refresh:
+                refreshCount += 2;
+                break;
+            case PlayerBuff.BigStar:
+                var star = Resources.Load<GameObject>("items/SolarStar");
+                if (star != null) Instantiate(star, board.transform, false);
+                break;
+            case PlayerBuff.UltimateCactus:
+                for (int row = 0; row < board.rowNum; row++)
+                {
+                    var go = board.createPlant?.SetPlant(0, row, (int)PlantType.UltimateCactus, isFreeSet: true);
+                    if (go == null || !go.TryGetComponent<Plant>(out var cactus)) continue;
+                    cactus.GetExtraState().baseAttackDamageOverride = level * 300;
+                    GameAPP.delayAction?.SetAction(() => { if (cactus != null) cactus.Die(); }, 3f);
+                }
+                break;
+            case PlayerBuff.Solar:
+                if (Solar.Instance == null)
+                {
+                    var prefab = Resources.Load<GameObject>("items/Solar");
+                    if (prefab != null)
+                        Instantiate(prefab, new Vector3(-25f, 35f, 0f), Quaternion.identity, transform);
+                }
+                Solar.Instance?.SetDamage();
+                break;
+            case PlayerBuff.Sun:
+                board.theSun += board.theSun;
+                break;
+            case PlayerBuff.Turn:
+                foreach (var zombie in Lawnf.GetAllZombies(board))
+                    if (zombie != null && !zombie.isMindControlled) zombie.SetMindControl();
+                break;
+            case PlayerBuff.Weapons1:
+                maxHealth += (int)(maxHealth * (0.25f * weaponCount));
+                break;
+            case PlayerBuff.Weapons2:
+                if (manager != null) manager.moneyProduction += 5 * weaponCount;
+                break;
+            case PlayerBuff.Weapons3:
+                var draw = InGameUI.Instance?.Cards.OfType<SpecialCard>()
+                    .FirstOrDefault(card => card.theCardType == FunctionCardType.PlayerExtractBuff);
+                if (draw != null)
+                {
+                    draw.d = 1f - 0.07f * weaponCount;
+                    draw.theSeedCost = (int)(draw.theSeedCost * draw.d);
+                }
+                break;
+            case PlayerBuff.Weapons4:
+                basicDamage += 0.1f * weaponCount;
+                break;
+            case PlayerBuff.Money:
+                if (manager != null) manager.moneyProduction += 5;
+                break;
+            case PlayerBuff.DamageLessHealth:
+                maxHealth = (int)(maxHealth * 0.75f);
+                currentHealth = Mathf.Min(currentHealth, maxHealth);
+                basicDamage += 0.3f;
+                break;
+            case PlayerBuff.LevelUpWeapon:
+                manager?.Evolution(false);
+                break;
+            case PlayerBuff.Invincible:
+                timer_invisiable = 15f;
+                break;
+            case PlayerBuff.BulletTime:
+                foreach (var zombie in Lawnf.GetAllZombies(board))
+                    if (zombie != null && !zombie.isMindControlled) zombie.theOriginSpeed = 0.2f;
+                break;
+            case PlayerBuff.RightColumn:
+                moreDamagePerColumn += 0.01f;
+                break;
+            case PlayerBuff.Strike1:
+                strikeRate += 0.05f;
+                break;
+            case PlayerBuff.StrikeDamage:
+                strikeDamage += 0.1f;
+                break;
+            case PlayerBuff.WeaponUpgrade1:
+            case PlayerBuff.WeaponUpgrade2:
+            case PlayerBuff.WeaponUpgrade3:
+            case PlayerBuff.WeaponUpgrade4:
+                int slot = (int)playerBuff - (int)PlayerBuff.WeaponUpgrade1;
+                if (playerWeapons != null && slot < playerWeapons.Count && playerWeapons[slot] != null)
+                    playerWeapons[slot].damage += (int)(playerWeapons[slot].damage * (0.1f * (slot + 1)));
+                break;
+        }
     }
     public int GetBuffCount(PlayerBuff playerBuff)
     {
@@ -216,18 +318,30 @@ public class Player : Entity
         if (moveSpeed <= 0f) moveSpeed = 4.5f;
         if (basicDamage <= 0f) basicDamage = 1f;
         if (defence <= 0f) defence = 1f;
+        if (fireDamage <= 0f) fireDamage = 1f;
+        if (strikeDamage <= 0f) strikeDamage = 0.5f;
+        moreDamageByColumn = 1f + moreDamagePerColumn * Column;
         if (flash == null)
             flash = new FlashEffect(GetComponentsInChildren<SpriteRenderer>(true).ToList());
     }
     private void SummonZombieUpdate()
     {
         if (GameAPP.theGameStatus != 0) return;
-        timer_summonZombie += Time.deltaTime;
-        if (timer_summonZombie >= 8f)
+        timer_summonZombie -= Time.deltaTime;
+        if (timer_summonZombie >= 0f) return;
+        timer_summonZombie = 10f;
+        var board = Board.Instance;
+        int stacks = GetBuffCount(PlayerBuff.ZombieHelp);
+        if (stacks == 0 || board == null || CreateZombie.Instance == null) return;
+        int type = level < 5 ? 100 : level < 15 ? 108 : level < 25 ? 118 : 225;
+        for (int group = 0; group < stacks; group++)
         {
-            timer_summonZombie = 0f;
-            if (CreateZombie.Instance != null && Board.Instance != null && GetBuffCount(0) > 0)
-                CreateZombie.Instance.SetZombieWithMindControl(9, Row, 0, transform.position.x, false);
+            for (int row = 0; row < board.rowNum; row++)
+            {
+                float x = transform.position.x + UnityEngine.Random.Range(-1f, 1f);
+                var ally = CreateZombie.Instance.SetZombieWithMindControl(0, row, type, x, true);
+                if (ally != null && ally.TryGetComponent<Zombie>(out var zombie)) zombie.theOriginSpeed *= 3f;
+            }
         }
     }
     public virtual void TakeDamage(int value, IDamageMaker damageFrom, DamageType DamageType = 0, PlantType reportType = (PlantType)(-1), bool fix = false)
@@ -260,6 +374,7 @@ public class Player : Entity
     {
         if (GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame) return;
         MoveUpdate();
+        moreDamageByColumn = 1f + moreDamagePerColumn * Column;
         CameraUpdate();
         SummonZombieUpdate();
         CheckPresent();
@@ -269,6 +384,21 @@ public class Player : Entity
     internal void EquipShootingWeapon(PlayerWeapon weapon)
     {
         // The shared weapon also updates itself. The shooting player owns its magazine cadence.
+        if (weapon is Weapon_pea && weapon.GetComponent<SpriteRenderer>() == null)
+        {
+            var prefab = Resources.Load<GameObject>("_other/playerweapon/Pea");
+            if (prefab != null && prefab.TryGetComponent<Weapon_pea>(out var authored))
+            {
+                var mounted = Instantiate(authored, weapon.transform.parent, false);
+                mounted.player = this;
+                mounted.damage = weapon.damage;
+                mounted.shootInterval = weapon.shootInterval;
+                mounted.loadingInterval = weapon.loadingInterval;
+                weapon.gameObject.SetActive(false);
+                Destroy(weapon.gameObject);
+                weapon = mounted;
+            }
+        }
         weapon.enabled = false;
         playerWeapons ??= new List<PlayerWeapon>();
         playerWeapons.Add(weapon);
@@ -290,16 +420,7 @@ public class Player : Entity
             }
 
             bool fires = weapon.shootTimer <= elapsed * weapon.shootSpeed;
-            float weaponDamageAdder = weapon.damageAdder;
-            try
-            {
-                weapon.damageAdder *= basicDamage;
-                weapon.OnUpdate();
-            }
-            finally
-            {
-                weapon.damageAdder = weaponDamageAdder;
-            }
+            weapon.OnUpdate();
             if (fires && --weapon.magazine == 0) weapon.loadingTimer = weapon.loadingInterval;
         }
     }

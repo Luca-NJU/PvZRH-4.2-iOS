@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_裂空Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13017;
+        public override AdvBuff BuffType => AdvBuff.Shooting_裂空Max;
         public override string Description => "裂空-苍穹之跃：迷你鱼型裂空机甲齐射时的子弹在空中可持续分裂";
 
         public Shooting_裂空Max()

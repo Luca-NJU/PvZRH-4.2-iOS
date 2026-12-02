@@ -30,7 +30,7 @@ public class UltimateMelon : SuperMelon
     {
         Zombie tz = ThrowerSearchZombie();
         if (tz == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 280);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 280);
         Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, transform.Find("Shoot"), new Vector3(0.4f, 0.4f, 0f));
         for (int i = 0; i < 2; i++)
         {

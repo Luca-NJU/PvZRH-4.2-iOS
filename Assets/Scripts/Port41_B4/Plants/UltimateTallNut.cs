@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class UltimateTallNut : TallNutFootball
@@ -16,13 +17,37 @@ public class UltimateTallNut : TallNutFootball
 
     public override void TakeDamage(int damage)
     {
-        if (Lawnf.TravelAdvanced(3000) && damage > 0)
+        if (damage <= 0)
         {
-            var allies = GetUltimateTallNuts();
-            if (allies.Count > 1) damage = Mathf.Max(1, damage / allies.Count);
+            base.TakeDamage(damage);
+            return;
         }
-        FlashOnce();
-        base.TakeDamage(damage);
+        if (Timers[(int)PlantTimer.IronCurtain] > 0f) return;
+
+        var allies = GetUltimateTallNuts();
+        int share = Mathf.Min(damage, 200) / allies.Count;
+        if (Lawnf.TravelAdvanced(AdvBuff.我是传奇))
+        {
+            foreach (var plant in Lawnf.GetAllPlants(board))
+            {
+                if (plant.thePlantType != (int)MixData.PlantType.UltimateChomper
+                    && plant.thePlantType != (int)MixData.PlantType.GarlicUltimateChomper) continue;
+                share /= 10;
+                break;
+            }
+        }
+
+        share = Mathf.Max(1, share);
+        foreach (var ally in allies)
+            ally.TakeSharedTallNutDamage(share);
+    }
+
+    public override void TakeDamage(int damage, int damageType)
+    {
+        if (damageType == (int)DamageType.UltimateTallNutAll)
+            base.TakeDamage(Mathf.Min(damage, 200));
+        else
+            TakeDamage(damage);
     }
 
     public override void AttributeEvent()
@@ -36,14 +61,17 @@ public class UltimateTallNut : TallNutFootball
         base.Crashed();
     }
 
-    public System.Collections.Generic.List<Plant> GetUltimateTallNuts()
+    public List<Plant> GetUltimateTallNuts()
     {
-        var list = new System.Collections.Generic.List<Plant>();
-        if (board != null && board.plantArray != null)
+        var list = new List<Plant>();
+        if (board != null)
         {
-            foreach (var go in board.plantArray)
-                if (go != null && go.TryGetComponent<UltimateTallNut>(out var utn)) list.Add(utn);
+            foreach (var plant in Lawnf.GetAllPlants(board))
+                if (plant.thePlantHealth > 0 && (MixData.PlantType)plant.thePlantType is
+                    MixData.PlantType.UltimateTallNut or MixData.PlantType.UltimatePotatoNut)
+                    list.Add(plant);
         }
+        if (list.Count == 0) list.Add(this);
         return list;
     }
 }

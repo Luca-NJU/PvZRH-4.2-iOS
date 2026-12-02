@@ -30,7 +30,7 @@ namespace GameLevel.EventNodes
     public class StringValueNode : EventNodeBase
     {
         public string value;
-        public string value_PortName;
+        public string value_PortName = "值";
 
         public StringValueNode()
         {
@@ -43,7 +43,7 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName, PortType.String),
+                OutputPort(string.IsNullOrEmpty(value_PortName) ? "值" : value_PortName, PortType.String, legacyName: "value"),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)

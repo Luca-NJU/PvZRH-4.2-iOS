@@ -133,6 +133,11 @@ public class ZumaShooter : MonoBehaviour
             ball.rb.gravityScale = 0f;
         }
         if (ball.TryGetComponent<Collider2D>(out var col)) col.enabled = false;
+        if (ball.TryGetComponent<SortingGroup>(out var sg))
+        {
+            sg.sortingLayerName = "plant0";
+            sg.sortingOrder = ball == currentBall ? 4 : 3;
+        }
     }
 
     public void SwapBalls()
@@ -244,6 +249,7 @@ public class ZumaShooter : MonoBehaviour
         ball.transform.position = new Vector3(origin.x, origin.y, ball.transform.position.z);
         ball.theBallStatus = ZumaBall.BallStatus.Moving;
         if (ball.TryGetComponent<Collider2D>(out var col)) col.enabled = true;
+        if (ball.TryGetComponent<SortingGroup>(out var sg)) sg.sortingLayerName = "plant0";
         ball.rb.gravityScale = 0f;
         ball.rb.velocity = direction.normalized * speed;
         AddToList(ball);

@@ -14,7 +14,13 @@ public class MaLiangLocalRequest : IDisposable
     private const int MaxImageSide = 2048;
     private const int CandidateLimit = 8;
     private const float StrongZombieSimilarity = 0.93f;
-    private const float ZombieLeadOverPlant = 0.025f;
+    private const float ZombieLeadOverPlant = 0.04f;
+    private const float ZombieSimilarityWithWeakPlantEvidence = 0.86f;
+    private const float ConfidentCoreMLPlantSimilarity = 0.78f;
+    private const float ConfidentCoreMLEvidenceMargin = 0.02f;
+    private const float WeakCoreMLPlantSimilarity = 0.65f;
+    private const float ZombieSimilarityAgainstWeakPlant = 0.92f;
+    private const float ZombieTieTolerance = 0.005f;
     private static readonly object coreMlLock = new object();
     private static readonly object warmupLock = new object();
     private static bool indexLoadAttempted;
@@ -24,6 +30,7 @@ public class MaLiangLocalRequest : IDisposable
     private static string cachedStreamingAssetsPath;
     private static Task coreMlWarmupTask;
     private MaLiangRecognitionResult result;
+    private Dictionary<MaLiangRecognitionResult.Candidate, int> skinIndices;
 
     public class ServiceSettings
     {
@@ -212,9 +219,13 @@ public class MaLiangLocalRequest : IDisposable
     }
 
     public MaLiangRecognitionResult Read() => result;
+    internal int GetSkinIndex(MaLiangRecognitionResult.Candidate candidate) =>
+        skinIndices != null && skinIndices.TryGetValue(candidate, out int index) ? index : 0;
+
     public virtual void Dispose()
     {
         result = null;
+        skinIndices = null;
         UsedVision = false;
         UsedCoreML = false;
     }
@@ -262,93 +273,54 @@ public class MaLiangLocalRequest : IDisposable
             && (!targetPlantType.HasValue || coreMlEngine.ContainsPlantType((int)targetPlantType.Value)))
         {
             var clip = RecognizeWithCoreML(coreMlEngine, pixels, width, height, topDown, targetPlantType,
-                out bool hasCorroboratedOutline);
+                out float coreMlEvidenceMargin);
             // This revision of the CoreML index contains plants only. Consult the
             // shared local index for zombie evidence after the input passes validation.
             if (!targetPlantType.HasValue && (clip.recognized || clip.rejectionReason == "non_plant_or_insufficient_evidence"))
-            {
-                var indexed = RecognizeIndexed(pixels, width, height, topDown, null, null, useVision: false);
-                if (HasStrongZombieEvidence(indexed)) return indexed;
-
-                // A lower-ranked zombie from the shared index can carry a higher raw
-                // score than CoreML because the two models score on different scales.
-                var bestZombie = FindBestZombieCandidate(indexed);
-                if (bestZombie != null && bestZombie.similarity >= 0.72f
-                    && (!clip.recognized || (!hasCorroboratedOutline && bestZombie.similarity >= clip.similarity + 0.03f)))
-                {
-                    indexed.SelectCandidate(bestZombie);
-                    return indexed;
-                }
-
-                if (clip.recognized && bestZombie != null && bestZombie.similarity >= 0.52f
-                    && (!hasCorroboratedOutline || indexed.isZombie))
-                {
-                    InjectZombieCandidate(clip, bestZombie);
-                }
-            }
+                return RecognizeIndexed(pixels, width, height, topDown, null, null,
+                    useVision: false, clip: clip, coreMlEvidenceMargin: coreMlEvidenceMargin);
             return clip;
         }
 
         return RecognizeIndexed(pixels, width, height, topDown, targetPlantType, targetZombieType, PreferVision);
     }
 
-    private static bool HasStrongZombieEvidence(MaLiangRecognitionResult result)
+    private static bool HasZombieEvidence(float plantSimilarity, float zombieSimilarity,
+        MaLiangRecognitionResult clip, float coreMlEvidenceMargin)
     {
-        if (!result.recognized || !result.isZombie || result.similarity < StrongZombieSimilarity) return false;
-        foreach (var candidate in result.candidates)
-            if (!candidate.isZombie)
-                return result.similarity - candidate.similarity >= ZombieLeadOverPlant;
-        return true;
-    }
+        float lead = zombieSimilarity - plantSimilarity;
+        // A tentative Core ML match near the non-plant cutoff can yield on a smaller MLIX lead.
+        if (!clip.recognized || (clip.similarity < ConfidentCoreMLPlantSimilarity
+            && coreMlEvidenceMargin < ConfidentCoreMLEvidenceMargin))
+            return zombieSimilarity >= ZombieSimilarityWithWeakPlantEvidence && lead > 0f;
+        if (zombieSimilarity >= StrongZombieSimilarity && lead >= ZombieLeadOverPlant) return true;
 
-    private static MaLiangRecognitionResult.Candidate FindBestZombieCandidate(MaLiangRecognitionResult indexed)
-    {
-        if (indexed?.candidates == null) return null;
-        MaLiangRecognitionResult.Candidate best = null;
-        foreach (var c in indexed.candidates)
-        {
-            if (c != null && c.isZombie && (best == null || c.similarity > best.similarity))
-                best = c;
-        }
-        return best;
-    }
-
-    private static void InjectZombieCandidate(MaLiangRecognitionResult result, MaLiangRecognitionResult.Candidate zombie)
-    {
-        if (result == null || zombie == null) return;
-        var list = new List<MaLiangRecognitionResult.Candidate>(result.candidates ?? Array.Empty<MaLiangRecognitionResult.Candidate>());
-        if (list.Exists(c => c != null && c.isZombie && c.type == zombie.type)) return;
-        if (list.Count < 3)
-        {
-            list.Add(zombie);
-        }
-        else if (zombie.similarity >= list[2].similarity - 0.12f)
-        {
-            list.Insert(2, zombie);
-            if (list.Count > 5) list.RemoveAt(list.Count - 1);
-        }
-        else
-        {
-            return;
-        }
-        result.candidates = list.ToArray();
+        // A weak Core ML plant can yield when MLIX finds a close, high-scoring zombie.
+        return clip.similarity < WeakCoreMLPlantSimilarity
+            && zombieSimilarity >= ZombieSimilarityAgainstWeakPlant && lead >= -ZombieTieTolerance;
     }
 
     private MaLiangRecognitionResult RecognizeIndexed(Color32[] pixels, int width, int height, bool topDown,
-        PlantType? targetPlantType, ZombieType? targetZombieType, bool useVision)
+        PlantType? targetPlantType, ZombieType? targetZombieType, bool useVision,
+        MaLiangRecognitionResult clip = null, float coreMlEvidenceMargin = 0f)
     {
         var result = new MaLiangRecognitionResult();
         MaLiangSketchFeatures sketch = MaLiangSketchFeatures.Extract(pixels, width, height, topDown);
-        if (sketch == null) return result;
+        if (sketch == null) return clip ?? result;
         FeatureIndex loaded = GetIndex();
-        if (loaded == null) return result;
+        if (loaded == null) return clip ?? result;
         var visionIndex = useVision ? MaLiangVisionIndex.Get() : null;
         var neural = visionIndex == null ? null : MaLiangVisionIndex.Extract(sketch);
         var best = new RankedEntry[CandidateLimit];
         int count = 0;
         bool targeted = targetPlantType.HasValue || targetZombieType.HasValue;
+        float bestPlantSimilarity = float.NegativeInfinity;
+        float bestZombieSimilarity = float.NegativeInfinity;
+        float preferredZombieRank = float.NegativeInfinity;
+        RankedEntry preferredZombie = default;
         foreach (Entry entry in loaded.Entries)
         {
+            if (entry.Kind == 0 && !MaLiangCoreMLEngine.IsPlayablePlant(entry.Id)) continue;
             if (targeted && (entry.Kind == 0
                 ? (int?)targetPlantType != entry.Id
                 : (int?)targetZombieType != entry.Id))
@@ -357,12 +329,27 @@ public class MaLiangLocalRequest : IDisposable
             }
 
             float score = loaded.Score(sketch, entry);
-            if (neural != null && visionIndex.TryScore(neural, entry.Kind, entry.Id, sketch.Scalars[10], out float visionScore))
+            if (clip != null)
+            {
+                if (entry.Kind == 0)
+                    bestPlantSimilarity = Mathf.Max(bestPlantSimilarity, score);
+                else
+                {
+                    bestZombieSimilarity = Mathf.Max(bestZombieSimilarity, score);
+                    float rank = score + IconicClarityBonus(entry.Kind, entry.Id, score);
+                    if (rank > preferredZombieRank)
+                    {
+                        preferredZombieRank = rank;
+                        preferredZombie = new RankedEntry(entry, score);
+                    }
+                }
+            }
+            if (neural != null && visionIndex.TryScore(neural, entry.Kind, entry.Id, sketch.ChromaConfidence, out float visionScore))
             {
                 UsedVision = true;
                 score = Mathf.Lerp(score, 0.38f + 0.62f * visionScore, 0.30f);
             }
-            if (!targeted) score = Mathf.Clamp01(score + IconicClarityBonus(entry.Kind, entry.Id, score));
+            if (!targeted && entry.Kind == 0) score = Mathf.Clamp01(score + IconicClarityBonus(entry.Kind, entry.Id, score));
             Offer(best, ref count, entry, score);
         }
 
@@ -373,11 +360,27 @@ public class MaLiangLocalRequest : IDisposable
                 if (loaded.Contains(key)) continue;
                 byte kind = (byte)(key >> 32);
                 int id = (int)key;
+                if (kind == 0 && !MaLiangCoreMLEngine.IsPlayablePlant(id)) continue;
                 if (targeted && (kind == 0 ? (int?)targetPlantType != id : (int?)targetZombieType != id)) continue;
-                if (!visionIndex.TryScore(neural, kind, id, sketch.Scalars[10], out float score)) continue;
+                if (!visionIndex.TryScore(neural, kind, id, sketch.ChromaConfidence, out float score)) continue;
                 UsedVision = true;
                 Offer(best, ref count, new Entry { Kind = kind, Id = id, FeatureOffset = -1 }, 0.38f + 0.62f * score);
             }
+        }
+
+        if (clip != null)
+        {
+            if (!HasZombieEvidence(bestPlantSimilarity, bestZombieSimilarity, clip, coreMlEvidenceMargin)) return clip;
+            // The zombie prior chooses a candidate only after the unboosted comparison.
+            int position = Array.FindIndex(best, 0, count, ranked =>
+                ranked.Entry.Kind == 1 && ranked.Entry.Id == preferredZombie.Entry.Id);
+            if (position < 0)
+            {
+                count = Math.Min(count + 1, best.Length);
+                position = count - 1;
+            }
+            Array.Copy(best, 0, best, 1, position);
+            best[0] = preferredZombie;
         }
 
         if (count == 0) return result;
@@ -390,13 +393,13 @@ public class MaLiangLocalRequest : IDisposable
         result.appearance.body = sketch.Scalars[1];
         result.appearance.structure = sketch.EdgeDensity;
         result.appearance.density = sketch.InkDensity;
-        result.appearance.colorPresence = Mathf.Clamp01(sketch.Scalars[10] / 0.65f);
+        result.appearance.colorPresence = Mathf.Clamp01(sketch.ChromaConfidence / 0.65f);
         result.SelectCandidate(result.candidates[0]);
         return result;
     }
 
     private MaLiangRecognitionResult RecognizeWithCoreML(MaLiangCoreMLEngine engine, Color32[] pixels, int width,
-        int height, bool topDown, PlantType? targetPlantType, out bool hasCorroboratedOutline)
+        int height, bool topDown, PlantType? targetPlantType, out float coreMlEvidenceMargin)
     {
         var result = new MaLiangRecognitionResult();
         var rgbaTopDown = new byte[width * height * 4];
@@ -417,9 +420,9 @@ public class MaLiangLocalRequest : IDisposable
 
         int? targetId = targetPlantType.HasValue ? (int?)targetPlantType.Value : null;
         MaLiangClipResult clip = engine.RecognizeTopDownRGBA(rgbaTopDown, width, height, targetId);
+        coreMlEvidenceMargin = clip.EvidenceMargin;
         UsedCoreML = true;
         UsedVision = true;
-        hasCorroboratedOutline = clip.HasCorroboratedOutline;
 
         result.recognized = clip.Recognized;
         result.rejectionReason = clip.RejectionReason ?? string.Empty;
@@ -473,7 +476,7 @@ public class MaLiangLocalRequest : IDisposable
             string display = !string.IsNullOrWhiteSpace(src.DisplayName)
                 ? src.DisplayName
                 : AlmanacMgr.GetPlantName(src.PlantType);
-            result.candidates[i] = new MaLiangRecognitionResult.Candidate
+            var candidate = new MaLiangRecognitionResult.Candidate
             {
                 kind = 0,
                 type = src.PlantType,
@@ -481,6 +484,12 @@ public class MaLiangLocalRequest : IDisposable
                 name = string.IsNullOrWhiteSpace(display) ? src.EnumName : display,
                 similarity = src.Similarity
             };
+            result.candidates[i] = candidate;
+            if (src.SkinIndex > 0)
+            {
+                skinIndices ??= new Dictionary<MaLiangRecognitionResult.Candidate, int>();
+                skinIndices[candidate] = src.SkinIndex;
+            }
         }
         result.SelectCandidate(result.candidates[0]);
         return result;
@@ -641,7 +650,7 @@ public class MaLiangLocalRequest : IDisposable
                 int channel = entry.FeatureOffset + ColorOffset + cell * 3;
                 var pixel = new Color32(bytes[channel], bytes[channel + 1], bytes[channel + 2], 255);
                 Color.RGBToHSV(pixel, out float hue, out float saturation, out float value);
-                if (saturation > 0.18f && value > 0.12f)
+                if (MaLiangSketchFeatures.HasChroma(saturation, value))
                     MaLiangSketchFeatures.AccumulateHue(entry.Hues, hue, saturation * weight);
             }
             MaLiangSketchFeatures.NormalizeHistogram(entry.Hues);
@@ -694,7 +703,7 @@ public class MaLiangLocalRequest : IDisposable
             float shape = Mathf.Lerp(0.31f, 0.39f, lineWeight) * silhouette
                 + Mathf.Lerp(0.31f, 0.23f, lineWeight) * edges + 0.13f * aspect + 0.07f * mass
                 + 0.05f * centroid + 0.02f * density + 0.02f * radial + 0.09f * direction;
-            float colorWeight = 0.36f * Mathf.Clamp01((scalar[10] - 0.16f) / 0.35f);
+            float colorWeight = 0.36f * Mathf.InverseLerp(0.16f, 0.51f, sketch.ChromaConfidence);
             return colorWeight > 0f ? Mathf.Clamp01(Mathf.Lerp(shape, ColorSimilarity(sketch, entry), colorWeight))
                 : Mathf.Clamp01(shape);
         }

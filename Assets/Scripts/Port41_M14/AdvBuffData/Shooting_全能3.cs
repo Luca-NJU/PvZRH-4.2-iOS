@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_全能3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13048;
+        public override AdvBuff BuffType => AdvBuff.Shooting_全能3;
         public override string Description => "沉淀-全能：幸运提高75，全体伤害增幅提高30%，获得3次刷新机会，复活时间降低30%";
 
         public Shooting_全能3()

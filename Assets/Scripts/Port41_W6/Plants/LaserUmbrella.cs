@@ -84,7 +84,7 @@ public class LaserUmbrella : LanternUmbrella
     public virtual void AttackZombie()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 45);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 45);
         bool hit = false;
         for (int i = _trackedZombies.Count - 1; i >= 0; i--)
         {
@@ -180,7 +180,7 @@ public class LaserUmbrella : LanternUmbrella
     public virtual void Explode()
     {
         CreateParticle.SetParticle(100, transform.position, thePlantRow);
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, Lawnf.TravelAdvanced(23) ? 600 : 300);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, Lawnf.TravelAdvanced(23) ? 600 : 300);
         foreach (var col in Physics2D.OverlapCircleAll(transform.position, 2.8f))
         {
             if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))

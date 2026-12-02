@@ -16,9 +16,9 @@ public class SubmarineZombie : Zombie
 			theOriginSpeed *= 2f;
 	}
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
+		base.Tick(dt);
 		if (theZombieType == 200 && Lawnf.EveBalaced())
 			transform.position = startPos;
 	}
@@ -26,37 +26,9 @@ public class SubmarineZombie : Zombie
 	protected override void BodyTakeDamage(int theDamage)
 	{
 		theHealth -= theDamage;
-		if (theHealth >= (float)(theMaxHealth * 2) / 3f)
-		{
-			base.transform.GetChild(0).gameObject.SetActive(value: true);
-			base.transform.GetChild(1).gameObject.SetActive(value: false);
-			base.transform.GetChild(2).gameObject.SetActive(value: false);
-			base.transform.GetChild(3).gameObject.SetActive(value: true);
-			base.transform.GetChild(4).gameObject.SetActive(value: false);
-			base.transform.GetChild(5).gameObject.SetActive(value: false);
-		}
-		if (theHealth >= (float)theMaxHealth / 3f && theHealth < (float)(theMaxHealth * 2) / 3f)
-		{
-			base.transform.GetChild(0).gameObject.SetActive(value: false);
-			base.transform.GetChild(1).gameObject.SetActive(value: true);
-			base.transform.GetChild(2).gameObject.SetActive(value: false);
-			base.transform.GetChild(3).gameObject.SetActive(value: false);
-			base.transform.GetChild(4).gameObject.SetActive(value: true);
-			base.transform.GetChild(5).gameObject.SetActive(value: false);
-		}
-		if (theHealth < (float)theMaxHealth / 3f)
-		{
-			base.transform.GetChild(0).gameObject.SetActive(value: false);
-			base.transform.GetChild(1).gameObject.SetActive(value: false);
-			base.transform.GetChild(2).gameObject.SetActive(value: true);
-			base.transform.GetChild(3).gameObject.SetActive(value: false);
-			base.transform.GetChild(4).gameObject.SetActive(value: false);
-			base.transform.GetChild(5).gameObject.SetActive(value: true);
-		}
-		if (theHealth <= 0f)
-		{
-			Die(2);
-		}
+		int stage = theHealth < theMaxHealth / 3f ? 2 : theHealth < 2f * theMaxHealth / 3f ? 1 : 0;
+		for (int index = 0; index < Mathf.Min(6, transform.childCount); index++)
+			transform.GetChild(index).gameObject.SetActive(index % 3 == stage);
 	}
 
 	public override bool CanAttack(IDamageable target) => false;

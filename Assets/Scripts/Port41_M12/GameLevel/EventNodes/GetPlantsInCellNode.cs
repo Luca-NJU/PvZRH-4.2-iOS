@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class GetPlantsInCellNode : EventNodeBase
     {
-        public string row_PortName;
-        public string column_PortName;
-        public string plants_PortName;
+        public string row_PortName = "行";
+        public string column_PortName = "列";
+        public string plants_PortName = "植物列表";
         private EventNodeBase rowSourceNode;
         private string rowSourcePort;
         private EventNodeBase columnSourceNode;
@@ -44,13 +44,13 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int)
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(plants_PortName) ? "plants" : plants_PortName, PortType.PlantList) };
+            return new[] { OutputPort(string.IsNullOrEmpty(plants_PortName) ? "植物列表" : plants_PortName, PortType.PlantList, legacyName: "plants") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
@@ -60,8 +60,8 @@ namespace GameLevel.EventNodes
                 EventNodeDebug.LogWarning($"[GetPlantsInCellNode] 棋盘不存在，节点ID: {nodeId}");
                 return ConvertValue(new List<Plant>(), defaultValue);
             }
-            int r = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, 0);
-            int c = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, 0);
+            int r = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, 0);
+            int c = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, 0);
             var gs = b.EnsureGridSystem();
             var grid = gs != null ? gs.GetGrid(c, r) : null;
             var list = grid != null && grid.plants != null ? grid.plants.ToList() : Lawnf.Get1x1Plants(c, r);

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 8000
     cd: 90
-    cost: 1000
+    cost: 1425
   notes: 究极激光炮台
   layer: Default
   categories:

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 3600
     maxHealth: 300
     cd: 90
-    cost: 325
+    cost: 275
   notes: 贪欲菇
   layer: Default
   categories: []

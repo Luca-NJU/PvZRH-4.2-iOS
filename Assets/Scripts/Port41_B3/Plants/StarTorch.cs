@@ -1,7 +1,16 @@
+using System.Reflection;
 using UnityEngine;
 
 public class StarTorch : TorchWood
 {
+    // The projectile keeps the lantern hit policy in its protected state.
+    private static readonly PropertyInfo LanternShot = typeof(Bullet_star).GetProperty(
+        "IsLanternShot", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly PropertyInfo LanternStatus = typeof(Bullet_star).GetProperty(
+        "LanternShotStatus", BindingFlags.Instance | BindingFlags.NonPublic);
+    private static readonly FieldInfo TrackingMultiplier = typeof(Bullet_star).GetField(
+        "trackingSpeedMultiplier", BindingFlags.Instance | BindingFlags.NonPublic);
+
     private void OnTriggerEnter2D(Collider2D collision)
     {
         if (collision == null || !collision.TryGetComponent<Bullet_star>(out var star)
@@ -30,26 +39,18 @@ public class StarTorch : TorchWood
 
     private void FireStar(Bullet_star original, int bulletType)
     {
-        Vector3 position = original.transform.position;
-        bool homing = original.track || original.theMovingWay == 11;
-        original.TryGetComponent<Port41DirectionalBulletMover>(out var mover);
-        GameObject shot = mover != null && !homing
-            ? Port41BulletHelper.SpawnDirectionalBullet(position.x, position.y, original.theBulletRow,
-                mover.direction, bulletType, original.Damage + 20, mover.speed)
-            : CreateBullet.Instance.SetBullet(position.x, position.y, original.theBulletRow, bulletType,
-                homing ? -1 : original.theMovingWay);
-        if (shot == null || !shot.TryGetComponent<Bullet_star>(out var replacement)) return;
+        int? moveWay = original.theMovingWay == (int)BulletMoveWay.Stable ? (int)BulletMoveWay.Track : null;
+        JalaTorch.ConvertBullet(original, this, bulletType, 20, moveWay);
+    }
 
-        replacement.transform.rotation = original.transform.rotation;
-        replacement.Damage = original.Damage + 20;
-        replacement.fromType = original.fromType;
-        replacement.torchWood = gameObject;
-        replacement.track = homing;
-        replacement.zombie = original.zombie;
-        if (original.TryGetComponent<Rigidbody2D>(out var body) && replacement.TryGetComponent<Rigidbody2D>(out var newBody))
-            newBody.velocity = body.velocity;
-        replacement.InheritBackwardShot(mover != null && mover.direction.x < -0.01f);
-        original.Die();
-        GameAPP.PlaySound(61);
+    internal static void InheritStarState(Bullet_star replacement, Bullet_star original)
+    {
+        if (LanternShot?.GetValue(original) is true && LanternStatus?.GetValue(original) is BulletStatus status)
+            replacement.BeginLanternShot(original.currentDireciton, false, status);
+
+        replacement.track = original.track;
+        replacement.InheritBackwardShot(original);
+        if (TrackingMultiplier?.GetValue(original) is float multiplier)
+            TrackingMultiplier.SetValue(replacement, multiplier);
     }
 }

@@ -7,20 +7,20 @@ namespace GameLevel.EventNodes
     {
         public MergeMultipleChoiceOptionListsNode() { }
 
-        public string list1_PortName;
-        public string list2_PortName;
+        public string list1_PortName = "列表1";
+        public string list2_PortName = "列表2";
         public bool cancelMerge;
 
         private const string CancelPort = "取消合并";
         private const string MergedPort = "合并列表";
 
-        private string FirstPort => string.IsNullOrEmpty(list1_PortName) ? "list1" : list1_PortName;
-        private string SecondPort => string.IsNullOrEmpty(list2_PortName) ? "list2" : list2_PortName;
+        private string FirstPort => string.IsNullOrEmpty(list1_PortName) ? "列表1" : list1_PortName;
+        private string SecondPort => string.IsNullOrEmpty(list2_PortName) ? "列表2" : list2_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(FirstPort, PortType.GameObject),
-            InputPort(SecondPort, PortType.GameObject),
+            InputPort(FirstPort, PortType.GameObject, legacyName: "list1"),
+            InputPort(SecondPort, PortType.GameObject, legacyName: "list2"),
             InputPort(CancelPort, PortType.Bool)
         };
 

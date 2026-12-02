@@ -6,31 +6,47 @@ public class PaddleController : MonoBehaviour
     public float boundaryX = 4f;
 
     private bool useMouse = true;
+    private int? touchOwner;
 
     private void Update()
     {
-        if (!M16WorldPointer.CanPlay || TouchSkillRouter.ModalOpen) return;
+        if (!M16WorldPointer.CanPlay || TouchSkillRouter.ModalOpen)
+        {
+            touchOwner = null;
+            return;
+        }
 
         Vector3 position = transform.position;
         var board = Board.Instance;
         float minY = board?.SceneLayout?.Bounds.yMin ?? -boundaryX;
-        if (M16WorldPointer.TouchCount > 0)
+        var camera = Camera.main;
+        int touchCount = M16WorldPointer.TouchCount;
+        if (touchOwner is int owner)
         {
-            for (int i = 0; i < M16WorldPointer.TouchCount; i++)
+            if (!M16WorldPointer.TryRead(owner, out var screen, out var phase)
+                || phase == TouchPhase.Ended || phase == TouchPhase.Canceled)
+                touchOwner = null;
+            else if (M16WorldPointer.TryToWorld(camera, screen, position.z, out var world))
+                position.y = world.y;
+        }
+
+        if (touchCount > 0)
+        {
+            for (int i = 0; !touchOwner.HasValue && i < touchCount; i++)
             {
                 var touch = M16WorldPointer.GetTouch(i);
-                if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled
+                if (touch.phase != TouchPhase.Began
                     || !M16WorldPointer.CanBeginOnLawn(touch.fingerId, touch.position)
-                    || !M16WorldPointer.TryToWorld(Camera.main, touch.position, position.z, out var world))
+                    || !M16WorldPointer.TryToWorld(camera, touch.position, position.z, out var world))
                     continue;
+                touchOwner = touch.fingerId;
                 position.y = world.y;
-                break;
             }
         }
         else if (useMouse)
         {
-            if (M16WorldPointer.CanBeginOnLawn(M16WorldPointer.MouseId, Input.mousePosition)
-                && M16WorldPointer.TryToWorld(Camera.main, Input.mousePosition, position.z, out var world))
+            if (Input.mousePresent && M16WorldPointer.CanBeginOnLawn(M16WorldPointer.MouseId, Input.mousePosition)
+                && M16WorldPointer.TryToWorld(camera, Input.mousePosition, position.z, out var world))
                 position.y = world.y;
         }
         else

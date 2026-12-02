@@ -119,6 +119,8 @@ public class Fertilize : Bucket
 			{
 				component.attributeCountdown = ((component.attributeCountdown > 0.5f) ? 0.5f : component.attributeCountdown);
 			}
+			if (component is ThreeChomper chomper) chomper.SwallowAllHeads();
+			if (component is ThreeSeaShroom seaShroom) seaShroom.Mature();
 			switch (component.thePlantType)
 			{
 			case 3:

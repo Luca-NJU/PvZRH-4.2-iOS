@@ -2,32 +2,32 @@ using UnityEngine;
 
 public class SunSquash : Squash
 {
-    private bool _retired;
-
-    public override void Die(int reason = 0)
+    protected override void Awake()
     {
-        if (_retired) return;
-        _retired = true;
-        if (reason == 0 && board != null && !board.isIZ && board.theSun >= 50 && board.createPlant != null)
-        {
-            int col = thePlantColumn;
-            int row = thePlantRow;
-            Board b = board;
-            base.Die(reason);
-            b.theSun -= 50;
-            if (b.createPlant.SetPlant(col, row, 1351) == null)
-            {
-                b.theSun += 50;
-            }
-            return;
-        }
-        base.Die(reason);
+        base.Awake();
+        this.SetAttributeCount(1);
     }
 
     public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        if (board != null) new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: 900);
+        if (board == null) return;
+        Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+        int nextCount = this.GetAttributeCount() + 1;
+        int cost = 25 * nextCount;
+        if (reason != DieReason.ByShovel && board.theSun >= cost && board.createPlant != null)
+        {
+            int column = board.SceneLayout?.NearestColumn(position.x) ?? Lawnf.GetColumnFromX(position.x);
+            var spawned = board.createPlant.SetPlant(column, thePlantRow, thePlantType);
+            if (spawned != null && spawned.TryGetComponent<Plant>(out var successor))
+            {
+                successor.SetAttributeCount(nextCount);
+                board.UseSun(cost);
+                return;
+            }
+        }
+
+        var factory = CreateItem.Instance;
+        factory?.SetCoin(0, 0, (int)ItemType.NormalSun, 0, position);
+        factory?.SetCoin(0, 0, (int)ItemType.NormalSun, 0, position);
     }
 }

@@ -49,14 +49,11 @@ namespace GameLevel.RogueShooting
             get
             {
                 float cur = TravelMgr.Instance != null && TravelMgr.Instance.data != null
-                    ? TravelMgr.Instance.data.GetDamageMultiplier(plantType) * 100f
+                    ? TravelMgr.Instance.data.GetDamageMultiplier(plantType)
                     : 0f;
-                if (Rarity == Quality.random)
-                    return $"{PlantName}获得随机独立伤害增幅\n当前增幅：{cur:F0}%";
-                return $"{PlantName}获得{FinalAmount * 100f:F0}%独立伤害增幅\n当前增幅：{cur:F0}%";
+                return DescribeBonus(BaseDamage, cur, "独立伤害增幅");
             }
         }
-        private float FinalAmount => ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseDamage, Rarity) : BaseDamage;
         public override string Title => "强化：力量";
 
         public DamageBuff(PlantType type)
@@ -71,17 +68,20 @@ namespace GameLevel.RogueShooting
         }
         public override void OnGet()
         {
-            float amt = FinalAmount;
+            var range = GetAmountRange(BaseDamage);
+            float amt = range.Item1;
             if (Rarity == Quality.random)
             {
-                float min = ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseDamage, Quality.Default) : BaseDamage;
-                float max = ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseDamage, Quality.diamond) : BaseDamage * 5f;
-                amt = UnityEngine.Random.Range(min, max);
+                amt = UnityEngine.Random.Range(range.Item1, range.Item2);
                 if (InGameText.Instance != null)
                     InGameText.Instance.ShowText($"获得了{amt * 100f:F0}%力量增幅", 3f, -400f);
             }
+            GrantedAmount = amt;
             if (TravelMgr.Instance != null && TravelMgr.Instance.data != null)
                 TravelMgr.Instance.data.AddDamage(plantType, amt);
+            var manager = ShootingManager.Instance;
+            if (manager != null && manager.TryGetPlant(plantType, out var plant))
+                plant.ModifyDamage(PlantDamageAdder.Shooting, amt, true);
         }
     }
 }

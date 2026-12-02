@@ -163,12 +163,8 @@ public class FruitObject : MonoBehaviour, IDamageMaker
                 if (fruitType == FruitType.UltimateFireMelon && board != null)
                 {
                     float groundY = Mouse.Instance != null ? Mouse.Instance.GetLandY(position.x, row) : Lawnf.GetBoxYFromRow(row);
-                    var flame = CreateParticle.SetParticle(ParticleType.FireOcean, new Vector3(position.x, groundY, 0f), row, true);
-                    if (flame != null && flame.TryGetComponent<FireOcean>(out var fire))
-                    {
-                        fire.theRow = row;
-                        fire.theDamage = Mathf.Max(1, (int)(damage * 0.08f));
-                    }
+                    board.boardAction.CreateFireOcean(new Vector3(position.x, groundY, 0f), row,
+                        Mathf.Max(1, (int)(damage * 0.08f)));
                 }
                 break;
             case FruitType.IronMelon:

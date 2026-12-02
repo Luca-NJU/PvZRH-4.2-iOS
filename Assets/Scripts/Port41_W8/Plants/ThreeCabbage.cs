@@ -28,7 +28,7 @@ public class ThreeCabbage : Cabbage
     protected GameObject FirePortBullet(int altOffsetY = 0)
     {
         if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40);
         Transform shootTr = transform.Find("Shoot");
         if (shootTr == null) shootTr = transform.Find("shoot");
         Vector3 pos = shootTr != null ? shootTr.position : (transform.position + new Vector3(0.45f, 0.35f + altOffsetY * 0.12f, 0f));

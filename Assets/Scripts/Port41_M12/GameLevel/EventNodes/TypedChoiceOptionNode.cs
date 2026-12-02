@@ -34,15 +34,18 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return base.GetInputPorts();
+            return UseChoiceOptions(base.GetInputPorts());
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[]
-            {
-                OutputPort(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, PortType.GameObject),
-                OutputPort(string.IsNullOrEmpty(optionSelected_PortName) ? "optionSelected" : optionSelected_PortName),
-            };
+            return UseChoiceOptions(base.GetOutputPorts());
+        }
+
+        internal static PortDefinition[] UseChoiceOptions(PortDefinition[] ports)
+        {
+            foreach (var port in ports)
+                if (port.portType == PortType.GameObject) port.portType = PortType.ChoiceOptions;
+            return ports;
         }
     }
 }

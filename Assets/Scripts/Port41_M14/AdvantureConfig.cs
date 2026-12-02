@@ -74,7 +74,7 @@ public class AdvantureConfig
         board.config.zombieHealthMultiplier = 1f;
         if (_levelStrategies != null && _levelStrategies.TryGetValue(level, out var strat) && strat != null)
             strat.SetupBoard(board);
-        int num = (GameAPP.theBoardLevel - 1) / 6 + 1;
+        int num = ((int)level - 1) / 12 + 1;
         if ((int)level > 1000 && data != null)
             num = data.gameDifficulty;
         if (data != null && data.hardMode)

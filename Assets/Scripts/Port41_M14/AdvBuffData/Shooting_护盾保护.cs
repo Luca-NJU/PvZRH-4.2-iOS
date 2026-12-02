@@ -29,7 +29,7 @@ namespace AdvBuffData
     {
         private CancellationTokenSource cts;
 
-        public override AdvBuff BuffType => (AdvBuff)13001;
+        public override AdvBuff BuffType => AdvBuff.Shooting_护盾保护;
         public override string Description => "护盾保护：持有护盾的植物每秒回复0.1%护盾量的生命值";
 
         public Shooting_护盾保护()

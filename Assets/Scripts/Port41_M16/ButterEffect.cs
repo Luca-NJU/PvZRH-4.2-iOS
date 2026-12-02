@@ -61,15 +61,24 @@ public class ButterEffect : ZombieEffect
 
     public ButterEffect(Zombie zombie, float duration, float value)
     {
+        this.zombie = zombie;
+        Value = value;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.Butter, out var prev) && prev is ButterEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
+        this.duration = duration;
+        totalDuration = Mathf.Max(0f, duration);
     }
     public override void OnRemove()
     {
         base.OnRemove();
     }
-                    public override void OnStart()
+    public override void OnStart()
     {
+        base.OnStart();
         if (zombie == null || zombie.theStatus == 1) return;
-        zombie.theSpeed = Mathf.Min(zombie.theSpeed, 0.2f);
         if (butter != null && showButter)
         {
             butter.SetActive(true);
@@ -77,9 +86,11 @@ public class ButterEffect : ZombieEffect
         }
         GameAPP.PlaySound(40);
     }
-    public override void OnUpdate()
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
     }
 }

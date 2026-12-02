@@ -54,6 +54,8 @@ public sealed class M16BoardPreview : MonoBehaviour
     public void Close()
     {
         if (closed) return;
+        if (AutoChess.AutoChessSaveSystem.Instance is { IsAutoSaveEnabled: true } autoSave)
+            autoSave.AutoSaveGame();
         Restore();
         gameObject.SetActive(false);
         Destroy(gameObject);

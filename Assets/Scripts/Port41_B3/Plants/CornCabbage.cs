@@ -28,7 +28,7 @@ public class CornCabbage : Cornpult
         if (board != null)
         {
             PotEffects.CabbagePotEffect(this);
-            PotEffects.MelonPotEffect(this);
+            PotEffects.CornPotEffect(this);
         }
         Recover(20);
     }

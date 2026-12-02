@@ -35,13 +35,15 @@ public partial class Mouse : MonoBehaviour
 
 	public GameObject thePlantOnGlove;
 
+	public GameObject theZombieOnGlove;
+
 	private bool existShadow;
 
 	private Vector2 pointerDownScreenPos;
 
 	private bool pickedUpOnThisPress;
 
-	private enum TouchAction { None, Select, Place, Skill }
+	private enum TouchAction { None, Select, Place, Skill, Target, MovePlant }
 
 	private TouchSkillRouter touchRouter;
 	private int touchFinger = -1;
@@ -49,6 +51,11 @@ public partial class Mouse : MonoBehaviour
 	private bool useTouchPosition;
 	private Vector2 touchPosition;
 	private TouchAction touchAction;
+	private bool touchLeftTapRadius;
+	private float touchBeganAt;
+	private Corner.Towards heldTowerFacing = Corner.Towards.right;
+	private bool holdingDirectionalTower;
+	private bool keptGloveSelection;
 	private bool pointerOnLayout;
 	private bool queuedTouchFrame;
 	private UnityEngine.Touch queuedTouch;
@@ -58,8 +65,10 @@ public partial class Mouse : MonoBehaviour
 
 	private CobCannon aimingCobCannon;
 	private Plant aimingPlant;
+	private Plant shootingPlantToMove;
 	private GameObject aimingMarker;
 	private GloveMgr gloveForHeldPlant;
+	private GloveMgr gloveForHeldZombie;
 	private bool PointerOnLawn => pointerOnLayout;
 
 	private Vector2 PointerPosition => useTouchPosition ? touchPosition : (Vector2)Input.mousePosition;
@@ -124,50 +133,48 @@ public partial class Mouse : MonoBehaviour
 	private void Update()
 	{
 		var view = Camera.main;
-		if (aimingMarker != null && view != null)
-		{
-			if (aimingPlant == null) ClearPlantTarget();
-			else aimingMarker.transform.position = WorldPointerPosition;
-		}
-		if (view == null || Board.Instance == null)
-		{
-			queuedTouchFrame = false;
-			ClearPlantTarget();
-			CancelTouch();
-			return;
-		}
-
 		// The EventSystem and battle input read the same per-frame pointer source.
 		var events = EventSystem.current;
 		var module = events != null ? events.currentInputModule : null;
 		var input = module != null ? module.input : null;
 		int touches = input != null ? input.touchCount : Input.touchCount;
 		bool nativeTouchFrame = touches > 0 || touchFinger >= 0 || waitForAllFingers;
-		bool playing = GameAPP.theGameStatus == 0;
-		useTouchPosition = nativeTouchFrame && playing && touches > 0;
+		useTouchPosition = touches > 0;
 		UnityEngine.Touch touch = useTouchPosition ? (input != null ? input.GetTouch(0) : Input.GetTouch(0)) : default;
 		if (useTouchPosition) touchPosition = touch.position;
+
+		if (view == null || Board.Instance == null || GameAPP.theGameStatus != 0 || TouchSkillRouter.ModalOpen
+			|| touches > 1 || (useTouchPosition && touch.phase == TouchPhase.Canceled)
+			|| (touchFinger >= 0 && (!useTouchPosition || touch.fingerId != touchFinger || !view.pixelRect.Contains(touch.position))))
+		{
+			AbortPointerInput(touches);
+			return;
+		}
+		if (waitForAllFingers)
+		{
+			if (touches == 0) waitForAllFingers = false;
+			return;
+		}
 		if ((Application.isMobilePlatform || nativeTouchFrame) && (touchRouter == null || touchRouter.gameObject != view.gameObject))
 		{
 			if (touchRouter != null) touchRouter.Detach(this);
 			touchRouter = TouchSkillRouter.Attach(view, this);
 		}
 
+		if (Input.GetKeyDown(KeyCode.T)) Board.Instance.ToggleBulletDamage();
 		if (IOSDisplayAdapter.ContainsGameplayPoint(view, PointerPosition))
 		{
 			UpdatePointerCell(WorldPointerPosition);
 			DrawItemOnMouse();
+			if (aimingMarker != null)
+			{
+				if (aimingPlant == null) ClearPlantTarget();
+				else aimingMarker.transform.position = WorldPointerPosition;
+			}
 		}
 		else pointerOnLayout = false;
 		PlantPreviewUpdate();
 
-		if (!playing)
-		{
-			queuedTouchFrame = false;
-			CancelTouch();
-			waitForAllFingers = touches > 0;
-			return;
-		}
 		if (nativeTouchFrame)
 		{
 			queuedTouch = touch;
@@ -198,23 +205,17 @@ public partial class Mouse : MonoBehaviour
 			return;
 		}
 		if (waitForAllFingers) return;
-		if (count == 1 && !IOSDisplayAdapter.ContainsGameplayPoint(Camera.main, screen))
+		if (count > 1 || phase == TouchPhase.Canceled || GameAPP.theGameStatus != 0 || TouchSkillRouter.ModalOpen)
 		{
-			pointerOnLayout = false;
-			// A bar tap is a no-op, including while a packet is already held.
-			if (phase == TouchPhase.Began || touchFinger == finger)
-			{
-				CancelTouch();
-				waitForAllFingers = true;
-			}
+			AbortPointerInput(count);
 			return;
 		}
-		bool modalOpen = TouchSkillRouter.ModalOpen;
-		if (count > 1 || phase == TouchPhase.Canceled || modalOpen)
+		var view = Camera.main;
+		if (view == null || !view.pixelRect.Contains(screen))
 		{
-			CancelTouch();
-			if (!modalOpen) PutDownItem();
-			waitForAllFingers = true;
+			pointerOnLayout = false;
+			if (touchFinger == finger) AbortPointerInput(count);
+			else if (phase == TouchPhase.Began) waitForAllFingers = true;
 			return;
 		}
 
@@ -228,7 +229,21 @@ public partial class Mouse : MonoBehaviour
 		{
 			CancelTouch();
 			touchFinger = finger;
+			touchBeganAt = now;
 			pointerDownScreenPos = screen;
+			if (!inHud && !overEvolutionEntry && TryClickPrize(world))
+				return;
+			if (IsHeldHammerDock(screen))
+			{
+				touchAction = TouchAction.Place;
+				return;
+			}
+			if (!inHud && PointerOnLawn && theItemOnMouse == null
+				&& (aimingCobCannon != null || aimingPlant != null))
+			{
+				touchAction = TouchAction.Target;
+				return;
+			}
 			if (!overEvolutionEntry && TryCollectVisibleCoin(world, hudObject, inHud))
 			{
 				touchAction = TouchAction.Select;
@@ -251,11 +266,33 @@ public partial class Mouse : MonoBehaviour
 			else
 			{
 				BeginLawnTouch(finger, screen, now, world);
+				EventManager.TriggerEvent(GameEvent.OnMouseClick,
+					new GameLevel.EventNodes.MouseClickData(theMouseRow, theMouseColumn, theItemOnMouse, true));
 			}
 			return;
 		}
 
 		if (touchFinger != finger) return;
+		float tapRadius = RetinaPointerInput.TapRadius;
+		touchLeftTapRadius |= (screen - pointerDownScreenPos).sqrMagnitude > tapRadius * tapRadius;
+		if ((touchAction == TouchAction.MovePlant || (touchAction == TouchAction.Place && thePlantOnGlove != null))
+			&& !inHud && !touchLeftTapRadius && now - touchBeganAt >= 0.5f
+			&& (thePlantOnGlove != null || CanMoveShootingPlant(PlantUnderTool()))
+			&& Board.Instance.TryGetComponent<GameLevel.RogueShooting.ShootingManager>(out var moving))
+		{
+			moving.continuousMove = !moving.continuousMove;
+			shootingPlantToMove = moving.continuousMove && thePlantOnGlove == null ? PlantUnderTool() : null;
+			InGameText.Instance?.EnableText(moving.continuousMove ? "连续移动已开启" : "连续移动已关闭", 2f);
+			touchAction = TouchAction.None;
+			return;
+		}
+		if (touchAction == TouchAction.Place && holdingDirectionalTower && !inHud && !touchLeftTapRadius
+			&& now - touchBeganAt >= 0.5f)
+		{
+			RotateHeldTower();
+			touchAction = TouchAction.None;
+			return;
+		}
 		if (phase != TouchPhase.Ended)
 		{
 			if (touchAction == TouchAction.Skill && touchRouter != null)
@@ -265,56 +302,77 @@ public partial class Mouse : MonoBehaviour
 
 		if (touchAction == TouchAction.Skill && touchRouter != null)
 			touchRouter.Gesture.End(finger, now, screen, world, inHud || theItemOnMouse != null);
+		else if (touchAction == TouchAction.Target || touchAction == TouchAction.MovePlant)
+		{
+			if (!touchLeftTapRadius && !inHud && PointerOnLawn && theItemOnMouse == null)
+			{
+				if (touchAction == TouchAction.Target) TryFireAimedCannon(world);
+				else TryMoveShootingPlant(world);
+			}
+		}
 		else if (theItemOnMouse != null)
 		{
-			float dragThreshold = RetinaPointerInput.TapRadius;
 			bool draggedItem = touchAction == TouchAction.Select && CanDragHeldItem()
-				&& (screen - pointerDownScreenPos).sqrMagnitude > dragThreshold * dragThreshold;
+				&& (screen - pointerDownScreenPos).sqrMagnitude > tapRadius * tapRadius;
 			if (touchAction == TouchAction.Place || draggedItem)
 			{
+				keptGloveSelection = false;
 				var held = theItemOnMouse;
 				var hammer = HeldHammer;
-				bool placed = !inHud && (PointerOnLawn || hammer != null);
-				if (placed) LeftClickWithSomeThing();
+				bool returnedHammer = IsHeldHammerDock(screen);
+				bool placed = !returnedHammer && !inHud && (PointerOnLawn || hammer != null);
+				if (returnedHammer) PutDownItem();
+				else if (placed) LeftClickWithSomeThing();
 				// A rejected or out-of-bounds drop spends nothing and restores its source.
-				if (theItemOnMouse == held && !(placed && hammer != null && hammer.IsHammerZombieMode))
+				if (theItemOnMouse == held && !(placed && hammer != null && hammer.IsHammerZombieMode)
+					&& !(placed && keptGloveSelection))
 					PutDownItem();
 			}
 		}
 		CancelTouch();
 	}
 
-	private void BeginLawnTouch(int finger, Vector2 screen, float now, Vector2 world)
+	private bool TryClickPrize(Vector2 world)
 	{
 		Physics2D.SyncTransforms();
-		var colliders = Physics2D.OverlapPointAll(world);
-		foreach (var collider in colliders)
+		foreach (var collider in Physics2D.OverlapPointAll(world))
 		{
-			if (collider.GetComponentInParent<PrizeMgr>() is PrizeMgr prize)
+			if (collider != null && collider.GetComponentInParent<PrizeMgr>() is PrizeMgr prize)
 			{
 				prize.Clicked();
 				touchAction = TouchAction.Select;
-				return;
+				return true;
 			}
-			if (!TrySelectFromTouch(collider.gameObject)) continue;
-			touchAction = TouchAction.Select;
-			return;
 		}
-		if (TryFireAimedCannon(world))
-		{
-			touchAction = TouchAction.Select;
-			return;
-		}
+		return false;
+	}
+
+	private void BeginLawnTouch(int finger, Vector2 screen, float now, Vector2 world)
+	{
+		var colliders = Physics2D.OverlapPointAll(world);
 		foreach (var collider in colliders)
 		{
-			if (!TrySelectCannon(collider)) continue;
+			if (!TrySelectFromTouch(collider.gameObject)) continue;
+			ClearPlantTarget();
 			touchAction = TouchAction.Select;
 			return;
+		}
+		if (PointerOnLawn && UsesShootingPlantMovement)
+		{
+			var plant = PlantUnderTool();
+			bool usesCannonGesture = plant is CobCannon && !(plant is MelonCannon);
+			if (shootingPlantToMove != null || (!usesCannonGesture && CanMoveShootingPlant(plant)))
+			{
+				touchAction = TouchAction.MovePlant;
+				return;
+			}
 		}
 		if (touchRouter == null) return;
 		foreach (var collider in colliders)
 		{
-			var target = TouchSkillRouter.FindTarget(collider);
+			var cannon = collider.GetComponentInParent<CobCannon>();
+			var target = cannon != null && !(cannon is MelonCannon)
+				? new CobCannonTouchTarget(this, cannon) : TouchSkillRouter.FindTarget(collider);
 			if (!touchRouter.Gesture.Begin(finger, now, screen, world, target, false)) continue;
 			touchAction = TouchAction.Skill;
 			return;
@@ -384,6 +442,11 @@ public partial class Mouse : MonoBehaviour
 		if (hit == null) return false;
 		Component selected = FindTouchItem(hit);
 		if (selected == null) return false;
+		if (HeldHammer != null && selected is CardUI effectCard && IsHammerEffectCard(effectCard))
+		{
+			ClickOnCard(effectCard);
+			return true;
+		}
 		if (theItemOnMouse != null)
 		{
 			bool same = selected == theCardOnMouse || selected == theIZECardOnMouse || selected.gameObject == theItemOnMouse;
@@ -416,6 +479,13 @@ public partial class Mouse : MonoBehaviour
 			theItemOnMouse = wheel.gameObject;
 			GameAPP.PlaySound(19);
 		}
+		else if (selected is ItemBtn itemBtn)
+		{
+			var bean = itemBtn.Clicked();
+			if (bean == null) return false;
+			theItemOnMouse = bean;
+			GameAPP.PlaySound(19);
+		}
 		else if (selected is CardUI card)
 		{
 			// Authored action cards receive exactly one EventSystem click on release.
@@ -435,6 +505,7 @@ public partial class Mouse : MonoBehaviour
 			if (node.TryGetComponent<GloveMgr>(out var glove)) return glove;
 			if (node.TryGetComponent<Hammer>(out var hammer)) return hammer;
 			if (node.TryGetComponent<Wheel>(out var wheel)) return wheel;
+			if (node.TryGetComponent<ItemBtn>(out var itemBtn)) return itemBtn;
 			if (node.TryGetComponent<CardUI>(out var card)) return card;
 			if (node.TryGetComponent<IZECard>(out var izeCard)) return izeCard;
 		}
@@ -446,6 +517,34 @@ public partial class Mouse : MonoBehaviour
 		if (touchRouter != null) touchRouter.Gesture.Cancel();
 		touchFinger = -1;
 		touchAction = TouchAction.None;
+		touchLeftTapRadius = false;
+	}
+
+	private void AbortPointerInput(int touchCount)
+	{
+		// The camera reads these contacts in LateUpdate, after the held item is returned.
+		if (touchCount > 0 && ViewportGestureBusy && Camera.main is Camera view
+			&& view.TryGetComponent<BoardViewportController>(out var viewport))
+			viewport.BlockPanUntilRelease();
+		queuedTouchFrame = false;
+		pickedUpOnThisPress = false;
+		pointerOnLayout = false;
+		PutDownItem();
+		ClearPlantTarget();
+		CancelTouch();
+		PlantPreviewUpdate();
+		waitForAllFingers = touchCount > 0;
+	}
+
+	private bool IsHeldHammerDock(Vector2 screen)
+	{
+		var hammer = HeldHammer;
+		if (hammer == null || hammer.defaultParent == null
+			|| !(hammer.defaultParent.transform is RectTransform dock)) return false;
+		var canvas = dock.GetComponentInParent<Canvas>()?.rootCanvas;
+		var camera = canvas != null && canvas.renderMode == RenderMode.ScreenSpaceOverlay
+			? null : canvas != null && canvas.worldCamera != null ? canvas.worldCamera : Camera.main;
+		return RectTransformUtility.RectangleContainsScreenPoint(dock, screen, camera);
 	}
 
 	public int GetColumnFromX(float x)
@@ -538,7 +637,28 @@ public partial class Mouse : MonoBehaviour
 		sprite.sortingLayerName = "UI";
 		sprite.sortingOrder = 1000;
 		theItemOnMouse = gameObject2;
+		var plantPrefab = GameAPP.plantPrefab[theSeedType];
+		holdingDirectionalTower = plantPrefab != null && plantPrefab.TryGetComponent<TowerPlant>(out _);
+		if (holdingDirectionalTower)
+		{
+			var held = thePlantOnGlove != null ? thePlantOnGlove.GetComponent<TowerPlant>() : null;
+			heldTowerFacing = held != null ? held.towards : Corner.Towards.right;
+			SetTowerPreviewFacing();
+		}
 		return true;
+	}
+
+	private void RotateHeldTower()
+	{
+		heldTowerFacing = heldTowerFacing == Corner.Towards.left ? Corner.Towards.right : Corner.Towards.left;
+		SetTowerPreviewFacing();
+	}
+
+	private void SetTowerPreviewFacing()
+	{
+		var rotation = Quaternion.Euler(0f, heldTowerFacing == Corner.Towards.left ? 180f : 0f, 0f);
+		if (theItemOnMouse != null) theItemOnMouse.transform.rotation = rotation;
+		if (plantShadow != null) plantShadow.transform.rotation = rotation;
 	}
 
 	private bool CreateZombieOnMouse(int theZombieType)
@@ -592,11 +712,14 @@ public partial class Mouse : MonoBehaviour
 						rend.sortingOrder = 0;
 					}
 					SpriteRenderer component = gameObject.GetComponent<SpriteRenderer>();
-					Color color = component.color;
-					color.a = 0.5f;
-					component.color = color;
-					component.sortingLayerName = "Default";
-					component.sortingOrder = 0;
+					if (component != null)
+					{
+						Color color = component.color;
+						color.a = 0.5f;
+						component.color = color;
+						component.sortingLayerName = "Default";
+						component.sortingOrder = 0;
+					}
 				}
 			}
 			else if (plantShadow != null)
@@ -616,21 +739,27 @@ public partial class Mouse : MonoBehaviour
 		{
 			return;
 		}
-		if ((GetComponent<Board>().isIZ || theIZECardOnMouse != null) && theZombieTypeOnMouse != -5)
+		bool izPreview = (GetComponent<Board>().isIZ || theIZECardOnMouse != null) && theZombieTypeOnMouse != -5;
+		if (theZombieOnGlove != null && PointerOnLawn)
 		{
-			if (PointerOnLawn)
-			{
-				int column = GetIZPlacementColumn(Board.Instance, theMouseColumn, theIZECardOnMouse?.isMindControlled == true);
-				plantShadow.transform.position = new Vector3(GetBoxXFromColumn(column), theBoxYofMouse + 1f, 0f);
-			}
-			else
-			{
-				plantShadow.transform.position = new Vector3(100f, 100f, 100f);
-			}
+			plantShadow.transform.position = new Vector3(WorldPointerPosition.x, GetLandY(WorldPointerPosition.x, theMouseRow), 0f);
 		}
-		else if (PointerOnLawn && CanPreviewPlant())
+		else if (theZombieOnGlove == null && izPreview && PointerOnLawn)
 		{
-			plantShadow.transform.position = new Vector3(theBoxXofMouse, theBoxYofMouse + 0.7f, 0f);
+			int column = GetIZPlacementColumn(Board.Instance, theMouseColumn, theZombieTypeOnMouse, theIZECardOnMouse?.isMindControlled == true);
+			plantShadow.transform.position = new Vector3(GetBoxXFromColumn(column), theBoxYofMouse + 1f, 0f);
+		}
+		else if (theZombieOnGlove == null && !izPreview && PointerOnLawn && CanPreviewPlant())
+		{
+			float y = theBoxYofMouse + 0.7f;
+			var activeBoard = Board.Instance;
+			if (activeBoard != null && activeBoard.gridSystem != null
+				&& activeBoard.gridSystem.HasPot(theMouseColumn, theMouseRow)
+				&& !TypeMgr.IsPot(thePlantTypeOnMouse))
+			{
+				y += 0.1f;
+			}
+			plantShadow.transform.position = new Vector3(theBoxXofMouse, y, 0f);
 		}
 		else
 		{
@@ -647,11 +776,17 @@ public partial class Mouse : MonoBehaviour
 			if (thePlantTypeOnMouse != (int)MixData.PlantType.BigWallNut)
 				return LoonManager.CanLaunch(board, theMouseColumn, theMouseRow, (MixData.PlantType)thePlantTypeOnMouse);
 		}
+		var factory = GetComponent<CreatePlant>();
 		return FindFeedingPot() != null || FindMachineNut(thePlantTypeOnMouse) != null || FindUltimateSeaCardTarget(theMouseColumn, theMouseRow, thePlantTypeOnMouse) != null
 			|| (thePlantTypeOnMouse == (int)MixData.PlantType.SeaShroom && FindFedSeaShroom(theMouseColumn, theMouseRow) != null)
-			|| GetComponent<CreatePlant>().CheckBox(theMouseColumn, theMouseRow, thePlantTypeOnMouse,
-				allowSpecialSeed: (theCardOnMouse as DroppedCard)?.AllowsSpecialSeed == true);
+			|| factory.CheckBox(theMouseColumn, theMouseRow, thePlantTypeOnMouse,
+				allowSpecialSeed: CanPlantSpecialCard(board, theCardOnMouse, thePlantTypeOnMouse))
+			|| factory.CanMixAt(theMouseColumn, theMouseRow, thePlantTypeOnMouse, thePlantOnGlove);
 	}
+
+	private static bool CanPlantSpecialCard(Board board, CardUI card, int seedType) =>
+		(card as DroppedCard)?.AllowsSpecialSeed == true || (card != null
+			&& UIMgr.UsesEasyTravel(board) && EvolutionCardIndex.IsAdvanced(seedType));
 
 	private GoldScaryPot FindFeedingPot()
 	{
@@ -721,15 +856,21 @@ public partial class Mouse : MonoBehaviour
             {
                 placedObj = fedPlant.gameObject;
             }
+			else if (TryHamburgerPlant((MixData.PlantType)theSeedType) is Plant fedHamburger)
+			{
+				placedObj = fedHamburger.gameObject;
+			}
 			else
 			{
 				placedObj = GetComponent<CreatePlant>().SetPlant(theMouseColumn, theMouseRow, theSeedType,
-					allowSpecialSeed: (card as DroppedCard)?.AllowsSpecialSeed == true);
+					allowSpecialSeed: CanPlantSpecialCard(board, card, theSeedType));
 			}
 			if (placedObj == null)
 			{
 				return;
 			}
+			if (holdingDirectionalTower && placedObj.TryGetComponent<TowerPlant>(out var placedTower))
+				placedTower.SetTowards(heldTowerFacing);
 			if (card.plantAction != null && placedObj.TryGetComponent<Plant>(out var placedPlant))
 			{
 				card.plantAction.Invoke(placedPlant);
@@ -806,9 +947,11 @@ public partial class Mouse : MonoBehaviour
 		return true;
 	}
 
-	private static int GetIZPlacementColumn(Board board, int column, bool mindControlled)
+	private static bool IsBungeeCard(int id) => id == (int)ZombieType.BungiZombie || id == (int)ZombieType.GoldBungiZombie;
+
+	private static int GetIZPlacementColumn(Board board, int column, int zombieType, bool mindControlled)
 	{
-		if (mindControlled) return column;
+		if (mindControlled || IsBungeeCard(zombieType) || (!board.isIZ && !board.boardTag.isIZ)) return column;
 		int redLine = Mathf.Clamp(board.config?.redLineColumn ?? 5, 0, board.columnNum - 1);
 		return Mathf.Max(column, redLine);
 	}
@@ -826,13 +969,13 @@ public partial class Mouse : MonoBehaviour
 		int column = theMouseColumn;
 		int id = theZombieTypeOnMouse;
 		if (id != -5)
-			column = GetIZPlacementColumn(board, column, card.isMindControlled);
+			column = GetIZPlacementColumn(board, column, id, card.isMindControlled);
 		float x = GetBoxXFromColumn(column);
 		int row = theMouseRow;
 		GameObject placed;
 		if (id == -5) placed = CreatePlant.Instance.SetPlant(column, row, 256);
 		else if (card.isMindControlled) placed = CreateZombie.Instance.SetZombieWithMindControl(0, row, id, x, true);
-		else placed = CreateZombie.Instance.SetZombie(0, row, id, x);
+		else placed = CreateZombie.Instance.SetZombie(0, row, id, x, false, ignoreTerrain: IsBungeeCard(id));
 		if (placed == null) return;
 
 		if (id != -5 && placed.TryGetComponent<Zombie>(out var spawnedZombie))
@@ -857,23 +1000,86 @@ public partial class Mouse : MonoBehaviour
 
 		if (heldPlant.thePlantColumn == theMouseColumn && heldPlant.thePlantRow == theMouseRow)
 		{
-			if (heldPlant.board.boardTag.isHappyRandom || heldPlant.board.boardTag.ultimateEndless)
+			if (holdingDirectionalTower && heldPlant is TowerPlant heldTower && heldTower.towards != heldTowerFacing)
+			{
+				heldTower.SetTowards(heldTowerFacing);
+				StartPlantGloveCooldown(gloveForHeldPlant, (MixData.PlantType)thePlantTypeOnMouse);
+				ClearItemOnMouse(clearItem: true);
+			}
+			else if (heldPlant.board.boardTag.isHappyRandom || heldPlant.board.boardTag.ultimateEndless)
 				heldPlant.Upgrade(heldPlant.GetLevel() + 1);
 			else if (DisassemblePlant(heldPlant))
 				ClearItemOnMouse(clearItem: true);
 			return;
 		}
 
-		if (GetComponent<CreatePlant>().SetPlant(theMouseColumn, theMouseRow, thePlantTypeOnMouse, thePlantOnGlove) != null)
+		if (TryHamburgerPlant((MixData.PlantType)thePlantTypeOnMouse) != null)
 		{
-			if (gloveForHeldPlant != null)
+			Object.Destroy(heldPlant.gameObject);
+			StartPlantGloveCooldown(gloveForHeldPlant, (MixData.PlantType)thePlantTypeOnMouse);
+			ClearItemOnMouse(clearItem: true);
+			return;
+		}
+
+		var moved = GetComponent<CreatePlant>().SetPlant(theMouseColumn, theMouseRow, thePlantTypeOnMouse, thePlantOnGlove);
+		if (moved != null)
+		{
+			if (holdingDirectionalTower && moved.TryGetComponent<TowerPlant>(out var tower))
+				tower.SetTowards(heldTowerFacing);
+			StartPlantGloveCooldown(gloveForHeldPlant, (MixData.PlantType)thePlantTypeOnMouse);
+			keptGloveSelection = moved == thePlantOnGlove && heldPlant.board.boardTag.rogueShooting
+				&& heldPlant.board.TryGetComponent<GameLevel.RogueShooting.ShootingManager>(out var moving)
+				&& moving.continuousMove;
+			if (!keptGloveSelection) ClearItemOnMouse(clearItem: true);
+		}
+	}
+
+	private static void StartPlantGloveCooldown(GloveMgr glove, MixData.PlantType seedType)
+	{
+		if (glove == null) return;
+		var board = Board.Instance;
+		if (board != null && board.boardTag.freeGloveZombie)
+		{
+			glove.StartCooldown(0f);
+			return;
+		}
+		if (Lawnf.TravelAdvanced(AdvBuff.至极手速) || Lawnf.TravelInvest(InvestBuff.植物重组))
+		{
+			glove.StartCooldown(0f);
+			return;
+		}
+		float total = Lawnf.GetGloveCD(seedType);
+		glove.SetFullCooldown(total);
+		bool oneThirdRemaining = (TypeMgr.IsPuff((int)seedType) && total > 0f)
+			|| TypeMgr.IsPot((int)seedType)
+			|| TypeMgr.IsLily((int)seedType)
+			|| TypeMgr.FlyingPlants((int)seedType);
+		glove.StartCooldown(oneThirdRemaining ? total / 3f : total);
+	}
+
+	private void TryToSetZombieByGlove()
+	{
+		if (!PointerOnLawn)
+		{
+			PutDownItem();
+			return;
+		}
+		if (theZombieOnGlove == null || !theZombieOnGlove.TryGetComponent<Zombie>(out var heldZombie))
+			return;
+		if (MoveZombie(heldZombie, WorldPointerPosition.x, theMouseRow))
+		{
+			if (gloveForHeldZombie != null)
 			{
-				if (Lawnf.TravelAdvanced(AdvBuff.至极手速) || Lawnf.TravelInvest(InvestBuff.植物重组))
-					gloveForHeldPlant.StartCooldown(0f);
+				var board = Board.Instance;
+				if ((board != null && board.boardTag.freeGloveZombie) || Lawnf.TravelAdvanced(AdvBuff.至极手速) || Lawnf.TravelInvest(InvestBuff.植物重组))
+				{
+					gloveForHeldZombie.StartCooldown(0f);
+				}
 				else
 				{
-					gloveForHeldPlant.CD = 0f;
-					gloveForHeldPlant.avaliable = false;
+					float cd = Lawnf.GetGloveCD();
+					gloveForHeldZombie.SetFullCooldown(cd);
+					gloveForHeldZombie.StartCooldown(cd);
 				}
 			}
 			ClearItemOnMouse(clearItem: true);
@@ -958,6 +1164,12 @@ public partial class Mouse : MonoBehaviour
 		}
 		if (Input.GetMouseButtonDown(0))
 		{
+			if (IsHeldHammerDock(PointerPosition))
+			{
+				PutDownItem();
+				pickedUpOnThisPress = false;
+				return;
+			}
 			bool inHud = TouchSkillRouter.IsPointerOverUI(-1, PointerPosition, out var hud);
 			if (!EvolutionEntryButton.ContainsScreenPoint(PointerPosition)
 				&& TryCollectVisibleCoin(WorldPointerPosition, hud, inHud))
@@ -974,6 +1186,8 @@ public partial class Mouse : MonoBehaviour
 			}
 			pointerDownScreenPos = Input.mousePosition;
 			pickedUpOnThisPress = (theItemOnMouse == null);
+			EventManager.TriggerEvent(GameEvent.OnMouseClick,
+				new GameLevel.EventNodes.MouseClickData(theMouseRow, theMouseColumn, theItemOnMouse, true));
 			LeftEvent();
 		}
 		if (Input.GetMouseButtonUp(0))
@@ -990,6 +1204,8 @@ public partial class Mouse : MonoBehaviour
 		}
 		if (Input.GetMouseButtonDown(1))
 		{
+			EventManager.TriggerEvent(GameEvent.OnMouseClick,
+				new GameLevel.EventNodes.MouseClickData(theMouseRow, theMouseColumn, theItemOnMouse, false));
 			ClearPlantTarget();
 			PutDownItem();
 			pickedUpOnThisPress = false;
@@ -998,6 +1214,9 @@ public partial class Mouse : MonoBehaviour
 
 	private bool CanDragHeldItem() => theItemOnMouse != null
 		&& (theItemOnMouse.CompareTag("Preview") || theItemOnMouse.name == "Shovel"
+		    || string.Equals(theItemOnMouse.name, "bean", System.StringComparison.OrdinalIgnoreCase)
+		    || theItemOnMouse.TryGetComponent<GloveMgr>(out _)
+		    || theItemOnMouse.TryGetComponent<Bucket>(out _)
 		    || theItemOnMouse.TryGetComponent<Hammer>(out _)
 		    || theItemOnMouse.TryGetComponent<Wheel>(out _));
 
@@ -1018,6 +1237,7 @@ public partial class Mouse : MonoBehaviour
 		Physics2D.SyncTransforms();
 		Vector2 world = WorldPointerPosition;
 		if (TryFireAimedCannon(world)) return;
+		if (TryMoveShootingPlant(world)) return;
 		RaycastHit2D[] array = Physics2D.RaycastAll(world, Vector2.zero);
 		foreach (var hit in array)
 			if (TrySelectCannon(hit.collider)) return;
@@ -1085,6 +1305,16 @@ public partial class Mouse : MonoBehaviour
 				}
 				break;
 			}
+			if (item2.GetComponentInParent<ItemBtn>() is ItemBtn itemBtn)
+			{
+				var bean = itemBtn.Clicked();
+				if (bean != null)
+				{
+					theItemOnMouse = bean;
+					GameAPP.PlaySound(19);
+				}
+				break;
+			}
 			if (item2.TryGetComponent<CardUI>(out var component4))
 			{
 				ClickOnCard(component4);
@@ -1112,13 +1342,15 @@ public partial class Mouse : MonoBehaviour
 		}
 	}
 
-	private bool TrySelectCannon(Collider2D collider)
+	private bool TrySelectCannon(Collider2D collider) =>
+		collider != null && ArmCobCannon(collider.GetComponentInParent<CobCannon>());
+
+	private bool ArmCobCannon(CobCannon cannon)
 	{
-		if (!PointerOnLawn || collider == null) return false;
-		var cannon = collider.GetComponentInParent<CobCannon>();
-		if (cannon == null || cannon is MelonCannon
+		if (!PointerOnLawn || cannon == null || cannon is MelonCannon
 			|| cannon.board != Board.Instance || !cannon.avaliable || cannon.thePlantHealth <= 0)
 			return false;
+		ClearPlantTarget();
 		aimingCobCannon = cannon;
 		cannon.FlashOnce();
 		return true;
@@ -1137,6 +1369,7 @@ public partial class Mouse : MonoBehaviour
 	{
 		aimingCobCannon = null;
 		aimingPlant = null;
+		shootingPlantToMove = null;
 		if (aimingMarker != null) Destroy(aimingMarker);
 		aimingMarker = null;
 	}
@@ -1145,14 +1378,89 @@ public partial class Mouse : MonoBehaviour
 	{
 		var cannon = aimingCobCannon;
 		var plant = aimingPlant;
+		Plant source = plant != null ? plant : cannon;
+		if (source == null || source.board != Board.Instance || !PointerOnLawn) return false;
 		ClearPlantTarget();
-		if (plant != null && plant.board == Board.Instance && PointerOnLawn)
+		if (source.thePlantHealth <= 0 || IsSourcePlantAtPointer(source, world)) return true;
+		if (plant != null) plant.SetTargetByMouse(this);
+		else cannon.TryAimAndShoot(world);
+		return true;
+	}
+
+	private bool IsSourcePlantAtPointer(Plant plant, Vector2 world)
+	{
+		if (plant.thePlantColumn == theMouseColumn && plant.thePlantRow == theMouseRow) return true;
+		foreach (var collider in Physics2D.OverlapPointAll(world, LayerMask.GetMask("Plant")))
+			if (collider.GetComponentInParent<Plant>() == plant) return true;
+		return false;
+	}
+
+	private bool UsesShootingPlantMovement => GameAPP.config?.shootingWithoutGlove == true
+		&& Board.Instance != null && Board.Instance.boardTag.rogueShooting && theItemOnMouse == null;
+
+	private static bool CanMoveShootingPlant(Plant plant)
+	{
+		if (plant == null || plant.board != Board.Instance || !plant.isActiveAndEnabled
+			|| plant.thePlantHealth <= 0 || plant.thePlantType == 255) return false;
+		return !plant.board.TryGetComponent<GameLevel.RogueShooting.ShootingManager>(out var shooting)
+			|| !shooting.IsDuoPartner(plant);
+	}
+
+	private bool TryMoveShootingPlant(Vector2 world)
+	{
+		if (!UsesShootingPlantMovement || !PointerOnLawn) return false;
+		if (!CanMoveShootingPlant(shootingPlantToMove))
 		{
-			plant.SetTargetByMouse(this);
+			shootingPlantToMove = PlantUnderTool();
+			if (!CanMoveShootingPlant(shootingPlantToMove))
+			{
+				shootingPlantToMove = null;
+				return false;
+			}
+			shootingPlantToMove.FlashOnce();
 			return true;
 		}
-		return cannon != null && cannon.board == Board.Instance && PointerOnLawn
-			&& cannon.TryAimAndShoot(world);
+
+		var plant = shootingPlantToMove;
+		var factory = plant.board.createPlant;
+		if (IsSourcePlantAtPointer(plant, world))
+			shootingPlantToMove = null;
+		else if (factory != null && factory.CheckBox(theMouseColumn, theMouseRow, plant.thePlantType, allowSpecialSeed: true))
+		{
+			var moved = factory.SetPlant(theMouseColumn, theMouseRow, plant.thePlantType, plant.gameObject);
+			if (moved != null)
+				shootingPlantToMove = plant.board.TryGetComponent<GameLevel.RogueShooting.ShootingManager>(out var manager)
+					&& manager.continuousMove ? moved.GetComponent<Plant>() : null;
+		}
+		return true;
+	}
+
+	private sealed class CobCannonTouchTarget : ITouchSkillTarget
+	{
+		private readonly Mouse mouse;
+		private readonly CobCannon cannon;
+
+		internal CobCannonTouchTarget(Mouse mouse, CobCannon cannon)
+		{
+			this.mouse = mouse;
+			this.cannon = cannon;
+		}
+
+		public void OnTouchTap(Vector2 worldPos)
+		{
+			if (!mouse.TryMoveShootingPlant(worldPos)) mouse.ArmCobCannon(cannon);
+		}
+
+		public bool OnTouchLongPress(Vector2 worldPos)
+		{
+			if (cannon != null && cannon.thePlantHealth > 0)
+				Core.RightMenu.RightMenu.EnsureOpenAt(worldPos, cannon);
+			return false;
+		}
+
+		public void OnTouchAimDrag(Vector2 worldPos) { }
+		public void OnTouchAimRelease(Vector2 worldPos) { }
+		public void OnTouchAimCancel() { }
 	}
 
 	private void LeftClickWithSomeThing()
@@ -1168,7 +1476,11 @@ public partial class Mouse : MonoBehaviour
 		Bucket component;
 		if (theItemOnMouse.CompareTag("Preview"))
 		{
-			if (thePlantOnGlove == null)
+			if (theZombieOnGlove != null)
+			{
+				TryToSetZombieByGlove();
+			}
+			else if (thePlantOnGlove == null)
 			{
 				if (GetComponent<Board>().isIZ || theIZECardOnMouse != null)
 					TryToSetZombieByCard();
@@ -1201,13 +1513,17 @@ public partial class Mouse : MonoBehaviour
 			component.Use();
 			ClearItemOnMouse();
 		}
+		else if (string.Equals(theItemOnMouse.name, "bean", System.StringComparison.OrdinalIgnoreCase))
+		{
+			ReinforcePlant();
+		}
 	}
 
 	private void TryToRemovePlant()
 	{
 		GameObject gameObject = theItemOnMouse;
 		ClearItemOnMouse();
-		Shovel.RemovePlant(PlantUnderTool());
+		RemovePlantWithShovel(PlantUnderTool());
 		gameObject.GetComponent<ShovelMgr>().PutDown();
 	}
 
@@ -1215,6 +1531,40 @@ public partial class Mouse : MonoBehaviour
 	{
 		GameObject gameObject = theItemOnMouse;
 		ClearItemOnMouse();
+		var glove = gameObject != null ? gameObject.GetComponent<GloveMgr>() : null;
+		if (glove != null && glove.isZombie)
+		{
+			var zombies = GetZombiesOnMouse();
+			if (Lawnf.TravelAdvanced(1000))
+				zombies.Sort((a, b) => TypeMgr.IsBossZombie(b.theZombieType).CompareTo(TypeMgr.IsBossZombie(a.theZombieType)));
+			var board = GetComponent<Board>();
+			foreach (var z in zombies)
+			{
+				if (z == null || z.theStatus == 1) continue;
+				if (board != null && board.boardTag.rogueShooting && (int)z.theZombieType != 54)
+				{
+					InGameText.Instance?.ShowText("无法在诸神模式中移动僵尸", 3f, -400f);
+					continue;
+				}
+				if (TypeMgr.IsBossZombie(z.theZombieType) && !Lawnf.TravelAdvanced(1000) && !Lawnf.TravelAdvanced(1003)
+					&& (board == null || !board.boardTag.isIZ))
+				{
+					InGameText.Instance?.ShowText("无法移动boss类僵尸", 3f, -400f);
+					continue;
+				}
+				theZombieOnGlove = z.gameObject;
+				theZombieTypeOnMouse = z.theZombieType;
+				if (CreateZombieOnMouse(theZombieTypeOnMouse))
+				{
+					gloveForHeldZombie = glove;
+					GameAPP.PlaySound(25);
+				}
+				else ClearItemOnMouse();
+				break;
+			}
+			glove.PutDown();
+			return;
+		}
 		var plant = PlantUnderTool();
 		if (plant != null && plant.thePlantType != 255)
 		{
@@ -1222,12 +1572,12 @@ public partial class Mouse : MonoBehaviour
 			thePlantTypeOnMouse = plant.thePlantType;
 			if (CreatePlantOnMouse(thePlantTypeOnMouse))
 			{
-				gloveForHeldPlant = gameObject.GetComponent<GloveMgr>();
+				gloveForHeldPlant = glove;
 				GameAPP.PlaySound(25);
 			}
 			else ClearItemOnMouse();
 		}
-		gameObject.GetComponent<GloveMgr>().PutDown();
+		if (glove != null) glove.PutDown();
 	}
 
 	internal Plant PlantUnderTool()
@@ -1273,6 +1623,8 @@ public partial class Mouse : MonoBehaviour
 			if (!special.UsesCanvasPointer) special.ClickedEvent();
 			return;
 		}
+		if (GameAPP.theBoardType == (int)LevelType.Challenge && ClickShootingCard((ChallengeLevel)GameAPP.theBoardLevel, card))
+			return;
 		if (GameAPP.board.GetComponent<Board>().theSun >= card.theSeedCost)
 		{
 			if (GameAPP.theBoardType == (int)LevelType.Challenge &&
@@ -1323,13 +1675,16 @@ public partial class Mouse : MonoBehaviour
 		{
 			Object.Destroy(theItemOnMouse);
 		}
+		holdingDirectionalTower = false;
 		thePlantTypeOnMouse = -1;
 		theZombieTypeOnMouse = -1;
 		theIZECardOnMouse = null;
 		theItemOnMouse = null;
 		theCardOnMouse = null;
 		thePlantOnGlove = null;
+		theZombieOnGlove = null;
 		gloveForHeldPlant = null;
+		gloveForHeldZombie = null;
 	}
 }
 

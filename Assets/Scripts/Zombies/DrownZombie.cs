@@ -1,12 +1,11 @@
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 public class DrownZombie : Zombie
 {
     private const int ArmedStatus = (int)ZombieStatus.Drown_withDrown;
-    internal const string TridentResource = "Zombies/Zombie_drown/weapon";
+    internal const string TridentResource = "zombies/zombie_drown/weapon";
     protected float throwTime;
     private bool throwPending;
 
@@ -22,11 +21,11 @@ public class DrownZombie : Zombie
         throwTime = Random.Range(5, 10);
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (theStatus != ArmedStatus || throwPending || !CanThrow) return;
-        throwTime -= Time.deltaTime;
+        base.Tick(dt);
+        if (theStatus != ArmedStatus || throwPending || !CanThrow || throwTime <= 0f) return;
+        throwTime -= dt;
         if (throwTime <= 0f) StartThrow();
     }
 
@@ -92,7 +91,7 @@ public class DrownZombie : Zombie
 					child.gameObject.GetComponent<ParticleSystemRenderer>().sortingLayerName = $"zombie{theZombieRow}";
 					child.gameObject.GetComponent<ParticleSystemRenderer>().sortingOrder += baseLayer + 29;
 					child.gameObject.GetComponent<ParticleSystem>().collision.AddPlane(board.transform.GetChild(2 + theZombieRow));
-					child.AddComponent<ZombieHead>();
+					child.gameObject.AddComponent<ZombieHead>();
 				}
 			}
 		}
@@ -115,7 +114,7 @@ public class DrownZombie : Zombie
 				child2.gameObject.GetComponent<ParticleSystem>().collision.AddPlane(board.transform.GetChild(2 + theZombieRow));
 				child2.gameObject.GetComponent<ParticleSystemRenderer>().sortingLayerName = $"zombie{theZombieRow}";
 				child2.gameObject.GetComponent<ParticleSystemRenderer>().sortingOrder += baseLayer + 29;
-				child2.AddComponent<ZombieHead>();
+				child2.gameObject.AddComponent<ZombieHead>();
 				Vector3 localScale = child2.transform.localScale;
 				child2.transform.SetParent(board.transform);
 				child2.transform.localScale = localScale;
@@ -142,20 +141,31 @@ public class DrownZombie : Zombie
 
     private void Shoot(int minimumDistance)
     {
-        var projectile = GetDrownWeapon();
+        DrownProjectile projectile = GetDrownWeapon();
+        if (projectile == null) return;
+
+        Plant target = ChooseTarget(this, minimumDistance);
+        if (target == null) return;
         if (projectile is DrownTrident trident)
-            trident.AimAt(ChooseTarget(this, minimumDistance));
+            trident.AimAt(target);
+        else
+            projectile.SetTarget(shoot != null ? (Vector2)shoot.position : (Vector2)projectile.transform.position, target);
     }
 
     internal static Plant ChooseTarget(Zombie source, int minimumDistance)
     {
         if (source.board == null) return null;
         var targets = new List<Plant>();
+        GridSystem grid = source.board.EnsureGridSystem();
+        if (grid == null) return null;
         for (int col = Mathf.Min(source.Column - minimumDistance, source.board.columnNum - 1); col >= 0; col--)
         {
-            foreach (var plant in Lawnf.Get1x1Plants(col, source.theZombieRow))
+            BoardGrid tile = grid.GetGrid(col, source.theZombieRow);
+            if (tile == null) continue;
+            foreach (var plant in tile.plants)
             {
-                if (plant != null && plant.thePlantHealth > 0 && !plant.isFly && !plant.isPumpkin && !TypeMgr.IsPot(plant))
+                if (plant != null && plant.thePlantHealth > 0 && !plant.isFly && !plant.isPumpkin &&
+                    !TypeMgr.IsPot(plant) && !plant.HasBuff(EffectType.Immune))
                     targets.Add(plant);
             }
         }
@@ -216,11 +226,12 @@ internal sealed class DrownTrident : DrownProjectile
 
     internal void AimAt(Plant target)
     {
-        if (target == null || target.shadow == null || rb == null) return;
+        if (target == null || rb == null) return;
         targetPlant = target;
         acceleration = Physics2D.gravity.y * 1.5f;
+        Vector2 targetPosition = target.shadow != null ? target.shadow.transform.position : target.transform.position;
         rb.velocity = Lawnf.CalculateProjectileWithGravity(transform.position,
-            (Vector2)target.shadow.transform.position + Vector2.up * 0.5f, 1.5f, -acceleration);
+            targetPosition + Vector2.up * 0.5f, 1.5f, -acceleration);
     }
 
     protected override void Start()

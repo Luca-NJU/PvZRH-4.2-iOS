@@ -126,6 +126,20 @@ public class PotatoMine : Plant
 	public void AnimRiseOver()
 	{
 		isAready = true;
+		var filter = new ContactFilter2D { useTriggers = true };
+		var overlap = new List<Collider2D>();
+		foreach (Collider2D col in GetComponents<Collider2D>())
+		{
+			if (col == null) continue;
+			overlap.Clear();
+			col.OverlapCollider(filter, overlap);
+			foreach (Collider2D hit in overlap)
+			{
+				Rigidbody2D rb = hit != null ? hit.attachedRigidbody : null;
+				if (rb != null && rb.IsSleeping())
+					rb.WakeUp();
+			}
+		}
 	}
 
 	public virtual void AnimMeshed()

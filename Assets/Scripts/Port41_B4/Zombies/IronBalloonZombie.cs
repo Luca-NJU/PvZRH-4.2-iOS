@@ -32,6 +32,15 @@ public class IronBalloonZombie : BalloonZombie
         theFirstArmorType = 8;
     }
 
+    protected override void Fall()
+    {
+        base.Fall();
+        if (fall && theStatus != 1 && theFirstArmor != null)
+        {
+            FirstArmorBroken();
+        }
+    }
+
     protected override void FirstArmorBroken()
     {
         if (theStatus == TypeMgr.AirborneZombieStatus || theFirstArmor == null

@@ -22,6 +22,9 @@ public class WallNut : Plant
 
 	protected virtual void ReplaceSprite()
 	{
+		// The legacy damage stages require three root children.
+		if (transform.childCount < 3) return;
+
 		if (thePlantHealth > thePlantMaxHealth * 2 / 3)
 		{
 			base.transform.GetChild(0).gameObject.SetActive(value: true);

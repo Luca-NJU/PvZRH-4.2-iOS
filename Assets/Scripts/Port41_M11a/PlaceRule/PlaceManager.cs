@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 namespace PlaceRule
 {
@@ -40,25 +41,48 @@ namespace PlaceRule
 
         public static Layer GetLayer(int thePlantType)
         {
-            return TypeConfiguration.GetLayer(thePlantType);
+            if (TypeConfiguration.TryGetPlantAsset(thePlantType, out var asset)) return asset.Layer;
+            var prefab = GameAPP.plantPrefab[thePlantType];
+            return prefab != null && prefab.TryGetComponent(out Plant plant) ? GetLayer(plant) : Layer.Default;
+        }
+
+        internal static Layer GetLayer(Plant plant)
+        {
+            if (plant.isFly) return Layer.Fly;
+            if (plant.isPot) return Layer.Pot;
+            if (plant.isPumpkin) return Layer.Pumpkin;
+            if (plant.isLily) return Layer.Lily;
+            return TypeConfiguration.GetLayer(plant.thePlantType);
         }
 
         public static bool CanPlace(int theColumn, int theRow, int thePlantType)
+            => CanPlace(Board.Instance, theColumn, theRow, thePlantType);
+
+        public static bool CanPlace(int theColumn, int theRow, PlantType thePlantType)
+            => CanPlace(theColumn, theRow, (int)thePlantType);
+
+        internal static bool CanPlace(Board board, int theColumn, int theRow, int thePlantType, bool allowSpecialSeed = false)
         {
-            Board board = Board.Instance;
-            if (board == null)
-            {
-                return false;
-            }
-            GridSystem gs = GridSystem.GetOrCreate(board);
-            BoardGrid grid = gs != null ? gs.GetGrid(theColumn, theRow) : null;
-            if (grid == null)
-            {
-                return false;
-            }
+            if (board == null || theRow < 0 || theRow >= board.roadNum) return false;
+            GridSystem gs = board.EnsureGridSystem();
+            BoardGrid grid = gs.GetGrid(theColumn, theRow);
+            if (grid == null) return false;
+            Layer layer = GetLayer(thePlantType);
+            if (layer != Layer.Fly && board.IsPlantingBlocked(theColumn, theRow, thePlantType)) return false;
+            if (grid.boxType == BoxType.Water && OrdinaryTerrainRule.IsHardLand(thePlantType)) return false;
+            if (TypeConfiguration.HasPlantCategory(thePlantType, PlantCategory.DoubleBoxPlants)
+                && gs.GetBoxType(theColumn + 1, theRow) == BoxType.Water
+                && OrdinaryTerrainRule.IsHardLand(thePlantType)) return false;
+            if ((board.isTowerDefense || board.boardTag.isTowerDefence)
+                && grid.boxType == BoxType.Dirt_water
+                && layer != Layer.Fly
+                && !OrdinaryTerrainRule.CanPlantOnRoad(thePlantType)
+                && !TypeMgr.IsPotatoMine(thePlantType)) return false;
             IReadOnlyList<IPlantPlaceRule> rules = GetRules(thePlantType);
             for (int i = 0; i < rules.Count; i++)
             {
+                if (allowSpecialSeed && rules[i] is PurplePlantRule)
+                    continue;
                 if (!rules[i].Check(board, grid, thePlantType))
                 {
                     return false;
@@ -157,73 +181,19 @@ namespace PlaceRule
             }
 
             list.Add(ordinaryTerrainRule);
-            if (IsWaterPlantCompat(plantType))
-            {
-                list.Add(waterPlantSpaceRule);
-            }
-            else
-            {
-                list.Add(lilySupportRule);
-            }
+            list.Add(waterPlantSpaceRule);
+            list.Add(lilySupportRule);
             list.Add(emptyDefaultRule);
             return list;
         }
 
         internal static bool IsWaterPlantCompat(int plantType)
-        {
-            if (TypeConfiguration.GetPlants(PlantCategory.WaterPlants).Contains(plantType))
-            {
-                return true;
-            }
-            if (CreatePlant.Instance != null && CreatePlant.Instance.IsWaterPlant(plantType))
-            {
-                return true;
-            }
-            return plantType == 12 || plantType == 15 || plantType == 252
-                || plantType == 1049 || plantType == 1050 || plantType == 1051
-                || plantType == 1056 || plantType == 1066 || plantType == 1067
-                || plantType == 1068 || plantType == 1069;
-        }
+            => TypeMgr.IsWaterPlant(plantType) || CreatePlant.ExtraWaterPlantIds.Contains(plantType);
 
         internal static bool IsPuffCompat(int plantType)
-        {
-            if (TypeConfiguration.GetPlants(PlantCategory.PuffPlants).Contains(plantType))
-            {
-                return true;
-            }
-            if (CreatePlant.Instance != null && CreatePlant.Instance.IsPuff(plantType))
-            {
-                return true;
-            }
-            return plantType == 6 || plantType == 1018 || plantType == 1019
-                || plantType == 1021 || plantType == 1022 || plantType == 1031
-                || plantType == 1035 || plantType == 1036 || plantType == 1044
-                || plantType == 1065;
-        }
+            => TypeMgr.IsPuff(plantType);
 
         internal static bool TryGetMix(int left, int right, out int result, bool ordered)
-        {
-            result = 0;
-            if (MixData.data == null || left < 0 || right < 0)
-            {
-                return false;
-            }
-            int direct = MixData.data[left, right];
-            if (direct != 0)
-            {
-                result = direct;
-                return true;
-            }
-            if (!ordered)
-            {
-                int reverse = MixData.data[right, left];
-                if (reverse != 0)
-                {
-                    result = reverse;
-                    return true;
-                }
-            }
-            return false;
-        }
+            => MixData.TryGetMix(left, right, out result, ordered);
     }
 }

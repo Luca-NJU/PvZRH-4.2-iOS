@@ -61,6 +61,11 @@ public class PortalEffect : ZombieEffect
     public PortalEffect(Zombie zombie, float duration)
     {
         this.zombie = zombie;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.Portal, out var prev) && prev is PortalEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
         this.duration = duration;
         this.totalDuration = Mathf.Max(0.1f, duration);
     }
@@ -81,11 +86,13 @@ public class PortalEffect : ZombieEffect
     }
     public override void OnStart()
     {
-        if (zombie != null && zombie.theStatus != 1 && GameAPP.theGameStatus == 0) zombie.theSpeed = Mathf.Max(0.1f, zombie.theSpeed);
+        base.OnStart();
     }
-    public override void OnUpdate()
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
     }
 }

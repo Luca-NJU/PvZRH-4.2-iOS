@@ -140,12 +140,14 @@ public class TravelRogueManager : MonoBehaviour
     private bool shopExiting;
     private bool shopRefreshing;
     private bool shopPresented;
+    private bool showingShop;
     private int shopInputReleasedFrame;
     private TravelRogueShopOddsPopup shopOddsPopup;
+    private TravelRogueEquipmentPopup optionEquipmentPopup;
 
     private bool ChoicePending => run != null && run.choices != null && run.choices.Count > 0;
     private TravelRogueConfig Config => TravelRogueConfig.Instance;
-    public int CurrentBenchLimit => run != null ? run.BenchLimit + (InvestmentState != null ? Mathf.Max(0, InvestmentState.BenchLimit - 9) : 0) : TravelRogueRunData.benchCapacity;
+    public int CurrentBenchLimit => run?.BenchLimit ?? TravelRogueRunData.benchCapacity;
     public static TravelRogueNode CurrentNode => run != null ? NodeAt(run.nodeIndex) : TravelRogueNode.Battle;
     public bool DebugReady => Instance == this && run != null && (board != null || Board.Instance != null);
     public TravelRoguePlantData HeldPlantSyncSnapshot { get; private set; }
@@ -160,7 +162,7 @@ public class TravelRogueManager : MonoBehaviour
             if (run == null) return 0f;
             float bonus = 0f;
             if (run.HasHex(HexType.胜利还是胜利)) bonus += Mathf.Max(0, run.winStreak) * 0.05f;
-            if (run.HasHex(HexType.伟大征服)) bonus += Mathf.Max(0, Stage - 1) * 0.15f;
+            if (run.HasHex(HexType.和平手枪祝福)) bonus += 0.3f;
             if (run.HasHex(HexType.价值投资彩)) bonus += Mathf.Min(1.5f, (board != null ? board.thePoints : 0f) / 10000f * 0.15f);
             return bonus;
         }
@@ -171,7 +173,7 @@ public class TravelRogueManager : MonoBehaviour
     private TravelRogueInvestmentState InvestmentState => run != null ? (run.investmentState ?? (run.investmentState = new TravelRogueInvestmentState())) : null;
     public static bool IsLevel => GameLevel.LevelManager.TryGetLevelData(out var ld) && ld is TravelRogueLevelData;
     private bool ItemChoicePending => run?.itemChoice != null && run.itemChoice.item != TravelRogueEquipmentId.None;
-    public static string LevelName => run != null ? $"异界远征 {NodeNumber(run.nodeIndex)} · {NodeName(CurrentNode)}" : "异界远征";
+    public static string LevelName => run != null ? $"异界远征 {NodeNumber(run.nodeIndex)} - {NodeName(CurrentNode)}" : "异界远征";
     private int MaximumInterest
     {
         get
@@ -186,8 +188,8 @@ public class TravelRogueManager : MonoBehaviour
     private bool PlantSynchronizationAllowed => run != null && (run.phase == TravelRoguePhase.Shop || run.phase == TravelRoguePhase.Opening || run.phase == TravelRoguePhase.Intermission);
     private bool PrismaticEquipmentChoicePending => PrismaticState != null && PrismaticState.endorsement == TravelRogueEquipmentId.None && run != null && run.HasHex(HexType.独家代言);
     private TravelRoguePrismaticInvestmentState PrismaticState => run != null ? (run.prismaticInvestmentState ?? (run.prismaticInvestmentState = new TravelRoguePrismaticInvestmentState())) : null;
-    private float PrismaticStreakMultiplier => run != null && run.HasHex(HexType.价值投资金) ? 1.5f : 1f;
-    private float PrismaticZombieDifficultyMultiplier => run != null && run.HasHex(HexType.优势火力论) ? 1.15f : 1f;
+    private float PrismaticStreakMultiplier => run != null && run.HasHex(HexType.伟大征服) ? 3f : 1f;
+    private float PrismaticZombieDifficultyMultiplier => run != null && run.HasHex(HexType.伟大征服) ? 1f + 0.1f * run.winStreak : 1f;
     public static TravelRogueRunData Run => run;
     public bool ShopEntering => shopEntering;
     public bool ShopExiting => shopExiting;
@@ -217,10 +219,10 @@ public class TravelRogueManager : MonoBehaviour
             id = ++run.nextId,
             quality = q,
             kind = reward != null ? reward.kind : TravelRogueGiftRewardKind.Points,
-            amount = reward != null ? reward.amount : 200 * q,
+            amount = reward != null ? UnityEngine.Random.Range(reward.amount, Mathf.Max(reward.amount, reward.maxAmount) + 1) : 200 * q,
             item = reward != null ? reward.item : TravelRogueEquipmentId.BasicEquipmentBox
         };
-        PrepareGiftReward(g);
+        PrepareGiftReward(g, reward?.quality ?? q);
         if (run.gifts == null) run.gifts = new List<TravelRogueGiftData>();
         run.gifts.Add(g);
     }
@@ -249,6 +251,32 @@ public class TravelRogueManager : MonoBehaviour
         OnPrismaticInvestmentSelected(hex);
         switch ((int)hex)
         {
+            case (int)HexType.买断制:
+                if (board != null) board.thePoints += 1500;
+                break;
+            case (int)HexType.伟大征服:
+                GrantInvestmentExperience(12);
+                break;
+            case (int)HexType.全都要银:
+            case (int)HexType.全都要金:
+                InvestmentState.extraSupplyReduction += 2;
+                InvestmentState.supplyAllRemaining += hex == HexType.全都要金 ? 2 : 1;
+                break;
+            case (int)HexType.好运来:
+                GrantRandomEquipment(true, 2);
+                break;
+            case (int)HexType.经验到账:
+                GrantInvestmentExperience(10);
+                break;
+            case (int)HexType.和平手枪祝福:
+                GrantEquipment(TravelRogueEquipmentId.TacticalHandCannon, false);
+                break;
+            case (int)HexType.生命之花祝福:
+                GrantEquipment(TravelRogueEquipmentId.LifeFlower, false);
+                break;
+            case (int)HexType.量产型装甲祝福:
+                GrantEquipment(TravelRogueEquipmentId.TacticalShield, false);
+                break;
             case 100:
                 if (board != null) board.thePoints += 1000f;
                 break;
@@ -320,15 +348,25 @@ public class TravelRogueManager : MonoBehaviour
     }
     private bool ApplyInvestmentExperience()
     {
-        if (InvestmentState == null || run == null || run.shopLevel >= 9) return false;
-        RaiseShopLevel();
-        return true;
+        if (InvestmentState == null || applyingShopExperience) return false;
+        applyingShopExperience = true;
+        bool upgraded = false;
+        try
+        {
+            while (run.shopLevel < 9 && InvestmentState.upgradeCredit >= ShopUpgradeBaseCost())
+            {
+                InvestmentState.upgradeCredit -= ShopUpgradeBaseCost();
+                RaiseShopLevel();
+                upgraded = true;
+            }
+        }
+        finally { applyingShopExperience = false; }
+        return upgraded;
     }
     private bool ApplyShopQualityFloor(TravelRogueCardData card)
     {
         if (card == null || run == null) return false;
-        int minQ = 1;
-        if (run.HasHex(HexType.四费晋升) && card.quality < 4 && PlantGroup(card.plant) == TravelRoguePlantGroup.Ultimate) minQ = 4;
+        int minQ = HasPrismaticCard(card.plant) ? 4 : 1;
         if (card.quality < minQ)
         {
             card.quality = minQ;
@@ -400,6 +438,7 @@ public class TravelRogueManager : MonoBehaviour
         if (!InvestmentPurchaseAllowed) { Notice("当前海克斯限制购买卡牌"); return false; }
         var card = run.offers[index];
         if (card == null || card.sold) return false;
+        ApplyShopQualityFloor(card);
         int cost = InvestmentCardPrice(card, Discount(card.price));
         bool freePurchase = InvestmentState != null && InvestmentState.freePurchases > 0;
         if (freePurchase) cost = 0;
@@ -500,7 +539,7 @@ public class TravelRogueManager : MonoBehaviour
         }
         return line;
     }
-    private static int CardEquipmentMaterial(TravelRogueCardData card, TravelRogueEquipmentId id)
+    internal static int CardEquipmentMaterial(TravelRogueCardData card, TravelRogueEquipmentId id)
     {
         if (card?.equipment == null) return -1;
         for (int i = 0; i < card.equipment.Count; i++)
@@ -509,8 +548,18 @@ public class TravelRogueManager : MonoBehaviour
     }
     private Option CardOption(TravelRogueCardData card, Action click, string action)
     {
+        bool equipped = card?.equipment?.Count > 0;
         return new Option
         {
+            secondaryText = equipped ? "查看装备" : string.Empty,
+            secondaryEnabled = equipped,
+            secondaryClick = () =>
+            {
+                if (menu == null || !equipped) return;
+                if (optionEquipmentPopup == null) optionEquipmentPopup = TravelRogueEquipmentPopup.Create(menu.transform);
+                var selected = EventSystem.current?.currentSelectedGameObject;
+                optionEquipmentPopup.ShowCard(this, card, selected != null ? selected.transform as RectTransform : null);
+            },
             title = card != null ? $"{Lawnf.GetName((int)card.plant)} ({TravelRogueConfig.QualityName(card.quality)})" : string.Empty,
             text = $"{CardDescription(card)}\n[{action}]",
             plant = card != null ? card.plant : (PlantType)254,
@@ -602,9 +651,13 @@ public class TravelRogueManager : MonoBehaviour
         int lo = Mathf.Min(firstIndex, secondIndex), hi = Mathf.Max(firstIndex, secondIndex);
         run.RemoveInventoryAt(hi);
         run.RemoveInventoryAt(lo);
-        GrantEquipment(recipe.result, false, false);
+        run.AddInventory(recipe.result);
+        int craftedSlot = run.inventory.Count - 1;
+        if (ConvertCraftedReward(recipe.result, run.InventorySourceAt(craftedSlot)))
+            run.RemoveInventoryAt(craftedSlot);
         OnHexEquipmentCrafted();
         OnInvestmentCrafted();
+        Save(false);
         return true;
     }
     public void CompleteRound()
@@ -624,7 +677,7 @@ public class TravelRogueManager : MonoBehaviour
             FinishRun();
             return;
         }
-        EnterNextNode();
+        EnterNextNode(afterCombat: true);
     }
     public bool ConsumeCardEquipmentUse(CardUI card, out bool freeSun, out bool freeCooldown)
     {
@@ -653,11 +706,17 @@ public class TravelRogueManager : MonoBehaviour
             || slot < 0 || slot >= card.equipment.Count) return false;
         card.EnsureEquipmentSources();
         var eq = card.equipment[slot];
-        if (eq == TravelRogueEquipmentId.None) return false;
+        if (!ConvertCraftedReward(eq, card.equipmentSources[slot])) return false;
         card.equipment.RemoveAt(slot);
         card.equipmentSources.RemoveAt(slot);
-        GrantInvestmentItem(eq, 1);
         RefreshCardStats();
+        return true;
+    }
+    private bool ConvertCraftedReward(TravelRogueEquipmentId id, string source)
+    {
+        if (run?.HasHex(HexType.好运来) != true || TravelRogueEquipmentCatalog.Find(id) == null) return false;
+        GrantInvestmentItem(IsUltimateEquipment(id, source)
+            ? TravelRogueEquipmentId.UltimateEquipmentBox : TravelRogueEquipmentId.LuckyEquipmentToken);
         return true;
     }
     private static int CopyQuality(TravelRogueEquipmentId id) => id == TravelRogueEquipmentId.UltimateImitater ? 6 : (id == TravelRogueEquipmentId.Imitater ? 5 : 0);
@@ -772,7 +831,8 @@ public class TravelRogueManager : MonoBehaviour
     private string DebugHexCommand(string[] args)
     {
         int raw = DebugNumber(args, 1, 100, 999999, 100);
-        SelectHex((HexType)raw);
+        ReceiveInvestmentHex((HexType)raw);
+        Save(false);
         return $"Selected Hex {(HexType)raw}";
     }
     public List<TravelRogueEquipmentId> DebugItems() => run?.items ?? new List<TravelRogueEquipmentId>();
@@ -846,7 +906,7 @@ public class TravelRogueManager : MonoBehaviour
         if (!run.spawnPlans.Any(p => p != null && p.nodeIndex == index && SpawnPlanValid(p)))
             run.spawnPlans.Add(CreateSpawnPlan(index, run.spawnRoute));
     }
-    private void EnterNextNode()
+    private void EnterNextNode(bool afterCombat = false)
     {
         if (run == null) return;
         CloseMenu();
@@ -863,6 +923,16 @@ public class TravelRogueManager : MonoBehaviour
         roundIncomeSettled = false;
         if (!run.shopLocked) run.offers?.Clear();
         OnHexNodeStarted();
+        if (afterCombat)
+        {
+            run.phase = TravelRoguePhase.Intermission;
+            Save(false);
+            PlayRoundInterlude().Forget();
+        }
+        else OpenNodePreparation();
+    }
+    private void OpenNodePreparation()
+    {
         var node = CurrentNode;
         if (node == TravelRogueNode.Supply)
         {
@@ -918,11 +988,6 @@ public class TravelRogueManager : MonoBehaviour
         BuildPlantPools();
         RestoreDamageReport();
         RebuildCards(false);
-        if (run.gifts != null)
-        {
-            foreach (var gift in run.gifts)
-                TravelRogueGift.Create(this, gift);
-        }
         UpdateLevelText();
         OnHexNodeStarted();
         ReturnToPhase();
@@ -933,12 +998,13 @@ public class TravelRogueManager : MonoBehaviour
         if (data == null) return ItemDescription(id);
         bool ult = IsUltimateEquipment(id, source);
         string eff = TravelRogueEquipmentCatalog.Effect(data, ult);
-        return string.IsNullOrEmpty(eff) ? data.Description : $"{data.Description}\n{eff}";
+        if (string.IsNullOrEmpty(eff) || eff == data.effect) return data.Description;
+        return string.IsNullOrEmpty(data.effect) ? $"{data.Description}\n{eff}" : data.Description.Replace(data.effect, eff);
     }
     public string EquipmentName(TravelRogueEquipmentId id, string source)
     {
         string baseName = ItemName(id);
-        return IsUltimateEquipment(id, source) ? $"究极·{baseName}" : baseName;
+        return IsUltimateEquipment(id, source) ? $"究极-{baseName}" : baseName;
     }
     public bool EquipToCard(TravelRogueCardData card, int inventoryIndex)
     {
@@ -958,9 +1024,11 @@ public class TravelRogueManager : MonoBehaviour
                 card.equipment[matchIdx] = recipe.result;
                 card.equipmentSources[matchIdx] = Guid.NewGuid().ToString("N");
                 run.RemoveInventoryAt(inventoryIndex);
+                ConvertInvestmentCraftedEquipment(card, matchIdx);
                 OnHexEquipmentCrafted();
                 OnInvestmentCrafted();
                 RebuildCards(false);
+                Save(false);
                 return true;
             }
         }
@@ -995,13 +1063,14 @@ public class TravelRogueManager : MonoBehaviour
         if (choice == null || choice.equipment == null) return false;
         choice.equipment.Clear();
         bool basic = choice.item == TravelRogueEquipmentId.BasicEquipmentBox;
-        int n = ItemChoiceCount(choice.item);
-        for (int i = 0; i < n; i++)
+        var pool = basic ? Enumerable.Range(1, 6).Select(id => (TravelRogueEquipmentId)id).ToList()
+            : TravelRogueEquipmentCatalog.Recipes.Select(recipe => recipe.result).Distinct().ToList();
+        int count = Mathf.Min(pool.Count, ItemChoiceCount(choice.item));
+        while (choice.equipment.Count < count)
         {
-            var pick = basic
-                ? (TravelRogueEquipmentId)UnityEngine.Random.Range(1, 7)
-                : (TravelRogueEquipmentId)UnityEngine.Random.Range(7, 28);
-            choice.equipment.Add(pick);
+            int pick = UnityEngine.Random.Range(0, pool.Count);
+            choice.equipment.Add(pool[pick]);
+            pool.RemoveAt(pick);
         }
         return choice.equipment.Count > 0;
     }
@@ -1074,7 +1143,9 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void GrantInvestmentExperience(int amount)
     {
-        for (int i = 0; i < amount; i++) ApplyInvestmentExperience();
+        if (amount <= 0 || InvestmentState == null || run.shopLevel >= 9) return;
+        InvestmentState.upgradeCredit += 100 * amount;
+        ApplyInvestmentExperience();
     }
     private void GrantInvestmentItem(TravelRogueEquipmentId item, int count = 1)
     {
@@ -1118,8 +1189,9 @@ public class TravelRogueManager : MonoBehaviour
     }
     private List<HexType> HexRefreshPool(List<HexType> choices, HexType current)
     {
-        var all = ((HexType[])Enum.GetValues(typeof(HexType))).Where(h => h != current && (choices == null || !choices.Contains(h))).ToList();
-        return all;
+        int stage = run.draftStage > 0 ? run.draftStage : Stage;
+        return TravelRogueHexCatalog.All.Where(def => def.Available(stage) && !run.HasHex(def.id)
+            && def.id != current && (choices == null || !choices.Contains(def.id))).Select(def => def.id).Distinct().ToList();
     }
     public static Sprite Icon(TravelRogueEquipmentId id)
     {
@@ -1157,7 +1229,7 @@ public class TravelRogueManager : MonoBehaviour
         return Config.InterestPoints(balance, MaximumInterest);
     }
     private int InvestmentCardPrice(TravelRogueCardData card, int price) => Mathf.Max(0, price);
-    public float InvestmentCooldownMultiplier() => run != null && run.HasHex(HexType.节省工位) ? 0.9f : 1f;
+    public float InvestmentCooldownMultiplier() => run != null && run.HasHex(HexType.和平手枪祝福) ? 0.85f : 1f;
     private int InvestmentEquipmentKindCount()
     {
         investmentEquipmentKinds.Clear();
@@ -1171,11 +1243,11 @@ public class TravelRogueManager : MonoBehaviour
                         if (eq != TravelRogueEquipmentId.None) investmentEquipmentKinds.Add(eq);
         return investmentEquipmentKinds.Count;
     }
-    public float InvestmentHealingMultiplier() => run != null && run.HasHex(HexType.生命之花祝福) ? 1.25f : 1f;
+    public float InvestmentHealingMultiplier() => run != null && run.HasHex(HexType.生命之花祝福) ? 1.05f : 1f;
     private int InvestmentHealthDamageBonus() => run != null && run.HasHex(HexType.恶魔契约) ? 2 : 0;
     public float InvestmentPlantDamageBonus(TravelRoguePlant plant) => InvestmentGlobalDamageAmplification;
-    public float InvestmentPlantHealthMultiplier(TravelRoguePlant plant) => run != null && run.HasHex(HexType.生命之花祝福) ? 1.2f : 1f;
-    public float InvestmentPlantTakenMultiplier(TravelRoguePlant plant) => run != null && run.HasHex(HexType.量产型装甲祝福) ? 0.9f : 1f;
+    public float InvestmentPlantHealthMultiplier(TravelRoguePlant plant) => run != null && run.HasHex(HexType.生命之花祝福) ? 1.15f : 1f;
+    public float InvestmentPlantTakenMultiplier(TravelRoguePlant plant) => run != null && run.HasHex(HexType.量产型装甲祝福) ? 0.85f : 1f;
     private TravelRogueInvestmentProgress InvestmentProgress(HexType hex) => InvestmentState?.progress?.FirstOrDefault(p => p != null && p.hex == hex);
     private int InvestmentRefreshCost() => Config != null ? Config.refreshCost : 200;
     public float InvestmentShieldMultiplier()
@@ -1184,16 +1256,18 @@ public class TravelRogueManager : MonoBehaviour
             return 1.05f;
         return 1f;
     }
-    private int InvestmentSupplyCount(int count = 5) => count;
+    private int InvestmentSupplyCount(int count = 5) => Mathf.Max(1, count - (run.HasHex(HexType.全都要) ? 2 : 0)
+        - (InvestmentState?.extraSupplyReduction ?? 0));
     private int InvestmentUpgradeCost(int baseCost) => Mathf.Max(0, baseCost);
     public static bool IsChoiceItem(TravelRogueEquipmentId id) => IsEquipmentChoiceItem(id) || id == TravelRogueEquipmentId.LuckyBuffToken || id == TravelRogueEquipmentId.ExpertInvitation;
-    internal static bool IsEquipmentChoiceItem(TravelRogueEquipmentId id) => id == TravelRogueEquipmentId.BasicEquipmentBox || id == TravelRogueEquipmentId.AdvancedEquipmentBox || id == TravelRogueEquipmentId.UltimateEquipmentBox;
+    internal static bool IsEquipmentChoiceItem(TravelRogueEquipmentId id) => id == TravelRogueEquipmentId.BasicEquipmentBox || id == TravelRogueEquipmentId.AdvancedEquipmentBox || id == TravelRogueEquipmentId.UltimateEquipmentBox || id == TravelRogueEquipmentId.LuckyEquipmentToken;
     private bool IsLivingPlantSyncTarget(Plant plant) => plant != null && plant.thePlantHealth > 0;
     public bool IsPointerOnPlantSyncButton(Vector2 screenPosition) => plantSyncButton != null && plantSyncButton.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(plantSyncButton.transform as RectTransform, screenPosition);
     private static bool HasEquipmentPrivilege(string source) => !string.IsNullOrEmpty(source)
         && run?.prismaticInvestmentState?.privilegedSources?.Contains(source) == true;
     public bool IsUltimateEquipment(TravelRogueEquipmentId id, string source) => HasEquipmentPrivilege(source);
-    private static int ItemChoiceCount(TravelRogueEquipmentId id) => id == TravelRogueEquipmentId.UltimateEquipmentBox ? 4 : 3;
+    private static int ItemChoiceCount(TravelRogueEquipmentId id) => id == TravelRogueEquipmentId.LuckyEquipmentToken
+        ? 10 : IsEquipmentChoiceItem(id) ? 4 : 3;
     public static Color ItemColor(TravelRogueEquipmentId id) => TravelRoguePlant.QualityColor(ItemGainQuality(id));
     public static string ItemDescription(TravelRogueEquipmentId id)
     {
@@ -1310,7 +1384,7 @@ public class TravelRogueManager : MonoBehaviour
         int idx = run != null ? run.nodeIndex : 0;
         var node = CurrentNode;
         Color c = TravelRoguePlant.QualityColor((int)node);
-        return $"当前节点：{NodeNumber(idx)} · <color=#{ColorUtility.ToHtmlStringRGB(c)}>{NodeName(node)}</color> | {Wallet}";
+        return $"当前节点：{NodeNumber(idx)} - <color=#{ColorUtility.ToHtmlStringRGB(c)}>{NodeName(node)}</color> | {Wallet}";
     }
     public bool MergeCards(int firstId, int secondId, int thirdId)
     {
@@ -1338,7 +1412,8 @@ public class TravelRogueManager : MonoBehaviour
             nextId = 1,
             health = hp,
             maxHealth = hp,
-            phase = TravelRoguePhase.Opening,
+            phase = TravelRoguePhase.Shop,
+            items = new List<TravelRogueEquipmentId> { TravelRogueEquipmentId.Wrench },
             hexState = new TravelRogueHexState(),
             investmentState = new TravelRogueInvestmentState(),
             prismaticInvestmentState = new TravelRoguePrismaticInvestmentState(),
@@ -1399,6 +1474,8 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void OnHexBattleEnded(bool won)
     {
+        if (won && CurrentNode == TravelRogueNode.Boss && run?.HasHex(HexType.恶魔契约) == true)
+            HealTeam(50);
         if (won && run?.HasHex(HexType.以战养战) == true)
             HealTeam(3);
     }
@@ -1431,10 +1508,11 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void OnHexZombieKilled(Zombie zombie)
     {
-        if (HexState != null && run != null && run.HasHex(HexType.打捞人才库) && HexState.killBoxesThisNode < 3 && UnityEngine.Random.value < 0.05f)
+        if (run.HasHex(HexType.要就给) && HexState.killBoxesThisNode < 3 && UnityEngine.Random.value < 0.01f)
         {
             HexState.killBoxesThisNode++;
-            if (board != null) board.thePoints += 50f;
+            AddHexGift(UnityEngine.Random.Range(1, 5));
+            Save(false);
         }
     }
     private void OnInvestmentBattleEnded(bool won)
@@ -1463,7 +1541,11 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void OnInvestmentCrafted()
     {
-        if (InvestmentState != null) InvestmentState.craftRewardsThisNode++;
+        if (run?.HasHex(HexType.武力刷新) == true && InvestmentState.craftRewardsThisNode < 3)
+        {
+            run.freeRefreshes += 2;
+            InvestmentState.craftRewardsThisNode++;
+        }
     }
     private void OnInvestmentHealthLost(int amount)
     {
@@ -1514,11 +1596,13 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void OnPrismaticInvestmentNodeStarted()
     {
-        if (PrismaticState != null && run != null) PrismaticState.lastNode = run.nodeIndex;
+        if (PrismaticState == null || PrismaticState.lastNode == run.nodeIndex) return;
+        PrismaticState.lastNode = run.nodeIndex;
+        if (run.HasHex(HexType.买断制)) GrantInvestmentExperience(4);
     }
     private void OnPrismaticInvestmentRefreshed(bool paid)
     {
-        if (paid && run != null && run.HasHex(HexType.价值投资彩))
+        if (paid && run != null && run.HasHex(HexType.淘金客))
             GrantInvestmentExperience(1);
     }
     private void OnPrismaticInvestmentSelected(HexType hex)
@@ -1584,14 +1668,15 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void OnZombieSpawn(object value)
     {
-        if (!(value is Zombie z) || z == null || !OwnsBoard(z.board) || run == null || Config == null) return;
+        if (!(value is Zombie z) || z == null || z.isMindControlled || !OwnsBoard(z.board) || run?.phase != TravelRoguePhase.Combat || Config == null) return;
         int id = z.GetInstanceID();
         if (!scaledZombies.Add(id)) return;
-        float mult = TravelRogueConfig.DifficultyHealthMultiplier(run.difficulty) * PrismaticZombieDifficultyMultiplier;
+        float mult = Config.basicHealthMultiplier * TravelRogueConfig.DifficultyHealthMultiplier(run.difficulty)
+            * TravelRogueHexCatalog.ZombieMultiplier(run.hexes, run.futuresHexes) * PrismaticZombieDifficultyMultiplier;
         mult *= 1f + run.nodeIndex * Mathf.Max(0f, Config.healthPerRound) + Mathf.Max(0, Stage - 1) * Mathf.Max(0f, Config.healthPerStage);
         if (CurrentNode == TravelRogueNode.Encounter)
             mult *= TravelRogueConfig.EncounterHealthMultiplier(run.encounterDifficulty);
-        else if (CurrentNode == TravelRogueNode.Boss && Config.bossHealthMultipliers != null && Config.bossHealthMultipliers.Length > 0)
+        else if (CurrentNode == TravelRogueNode.Boss && TypeConfiguration.HasZombieCategory(z.theZombieType, ZombieCategory.LeaderZombies) && Config.bossHealthMultipliers != null && Config.bossHealthMultipliers.Length > 0)
             mult *= Config.bossHealthMultipliers[Mathf.Clamp(Stage - 1, 0, Config.bossHealthMultipliers.Length - 1)];
         mult = Mathf.Max(0.25f, mult);
         z.theHealth *= mult;
@@ -1621,13 +1706,16 @@ public class TravelRogueManager : MonoBehaviour
         var choice = new TravelRogueItemChoiceData { item = id, itemIndex = itemIndex };
         if (id != TravelRogueEquipmentId.LuckyBuffToken && !FillEquipmentChoice(choice)) return false;
         run.itemChoice = choice;
+        Save(false);
         return id == TravelRogueEquipmentId.LuckyBuffToken ? ShowPlantBuffChoice(choice) : ShowItemChoice();
     }
     public bool OpenGift(TravelRogueGiftData gift)
     {
-        if (!OwnsBoard(board) || gift == null || run?.gifts?.Remove(gift) != true) return false;
+        if (!OwnsBoard(board) || run?.phase != TravelRoguePhase.Shop || gift == null || run.gifts?.Remove(gift) != true) return false;
         string msg = TakeGift(gift, null);
         if (!string.IsNullOrEmpty(msg)) Notice(msg);
+        RebuildCards(false);
+        Save(false);
         return true;
     }
     private void OpenManagement() => ShowCards();
@@ -1707,18 +1795,55 @@ public class TravelRogueManager : MonoBehaviour
         return null;
     }
     private void PlayCardGainEffects(List<CardGainEffect> effects) { preparation?.Refresh(); }
-    private UniTask PlayRoundInterlude() => UniTask.CompletedTask;
+    private async UniTask PlayRoundInterlude()
+    {
+        if (run?.phase != TravelRoguePhase.Intermission) return;
+        var current = run;
+        int node = current.nodeIndex;
+        board.droppedAwardOrOver = true;
+        GameAPP.theGameStatus = (int)GameAPP.GameStatus.InInterlude;
+        Time.timeScale = GameSpeedMgr.Normalize(GameAPP.gameSpeed);
+        float delay = Mathf.Max(0f, Config.intermissionDelay);
+        GameAPP.PlaySound(32);
+        InGameText.Instance?.EnableText("更多的僵尸要来了！", delay);
+        if (await UniTask.Delay(TimeSpan.FromSeconds(delay), true, PlayerLoopTiming.Update,
+            this.GetCancellationTokenOnDestroy()).SuppressCancellationThrow()) return;
+        if (!OwnsBoard(board) || run != current || run.nodeIndex != node || run.phase != TravelRoguePhase.Intermission) return;
+        InGameText.Instance?.TimeOver();
+        int completedNode = Mathf.Max(0, run.nodeIndex - 1);
+        int stage = Config.StageAt(completedNode);
+        int round = Config.RoundInStage(completedNode) + 1;
+        run.stagesWithHex ??= new List<int>();
+        if (round == (stage == 1 ? 2 : 1) && !run.stagesWithHex.Contains(stage))
+        {
+            run.draftStage = stage;
+            run.phase = TravelRoguePhase.Hex;
+            ShowHex();
+            return;
+        }
+        OpenNodePreparation();
+    }
     private void PlayShopAnimation(string trigger, Action next)
     {
         FinishShopEntry();
         if (shopAnimator != null) shopAnimator.Play(trigger, next, FinishShopEntry);
         else next?.Invoke();
     }
-    private bool PrepareGiftReward(TravelRogueGiftData gift)
+    private bool PrepareGiftReward(TravelRogueGiftData gift, int rewardQuality)
     {
         if (gift == null) return false;
         if (gift.kind == TravelRogueGiftRewardKind.Equipment && gift.equipment == TravelRogueEquipmentId.None)
-            gift.equipment = RandomEquipmentOfGrade(gift.quality <= 2);
+            gift.equipment = RandomEquipmentOfGrade(rewardQuality <= 1);
+        if (gift.kind == TravelRogueGiftRewardKind.Cards)
+        {
+            gift.cards ??= new List<TravelRogueCardData>();
+            while (gift.cards.Count < Mathf.Max(1, gift.amount))
+            {
+                var card = RollCardWithQuality(Mathf.Clamp(rewardQuality, 1, 5));
+                if (card == null) break;
+                gift.cards.Add(card);
+            }
+        }
         return true;
     }
     private static SaveBoardData resumeBoard;
@@ -1762,6 +1887,11 @@ public class TravelRogueManager : MonoBehaviour
         if (card == null || run?.inventory == null || inventoryIndex < 0 || inventoryIndex >= run.inventory.Count)
             return TravelRogueEquipmentId.None;
         var eq = run.inventory[inventoryIndex];
+        if (PrismaticFusionSlot(card, inventoryIndex) >= 0)
+        {
+            ultimate = true;
+            return eq;
+        }
         int matchIdx = CardEquipmentMaterial(card, eq);
         if (matchIdx >= 0)
         {
@@ -1788,8 +1918,16 @@ public class TravelRogueManager : MonoBehaviour
         if (run == null || run.shopLevel >= 9) return;
         run.shopLevel = Mathf.Min(9, run.shopLevel + 1);
         OnInvestmentUpgraded();
-        PayInvestmentMilestones();
         OnPrismaticInvestmentShopUpgraded();
+        if (run.HasHex(HexType.内鬼交易))
+        {
+            RollShopOffers();
+            foreach (var offer in run.offers.OrderByDescending(card => card.price).Take(3))
+            {
+                offer.sold = true;
+                run.ForceReceiveCard(offer);
+            }
+        }
         UpdateLevelText();
         GameAPP.PlaySound(5);
     }
@@ -1889,7 +2027,15 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void ReceiveInvestmentHex(HexType hex, bool fromFutures = false)
     {
-        SelectHex(hex);
+        if (run == null || run.HasHex(hex)) return;
+        run.hexes ??= new List<HexType>();
+        run.hexes.Add(hex);
+        if (fromFutures)
+        {
+            run.futuresHexes ??= new List<HexType>();
+            run.futuresHexes.Add(hex);
+        }
+        ApplyHexSelection(hex);
     }
     private bool ReceiveInvestmentSupply(List<TravelRogueCardData> choices, TravelRogueCardData selected, List<CardGainEffect> effects)
     {
@@ -1936,12 +2082,13 @@ public class TravelRogueManager : MonoBehaviour
     {
         if (run?.hexChoices == null) return false;
         int idx = run.hexChoices.IndexOf(expected);
-        if (idx < 0) return false;
+        if (idx < 0 || run.hexRefreshedChoices?.Contains(expected) == true) return false;
         var pool = HexRefreshPool(run.hexChoices, expected);
         if (pool.Count == 0) return false;
         run.hexChoices[idx] = pool[UnityEngine.Random.Range(0, pool.Count)];
         if (run.hexRefreshedChoices == null) run.hexRefreshedChoices = new List<HexType>();
         run.hexRefreshedChoices.Add(run.hexChoices[idx]);
+        Save(false);
         ShowHex();
         return true;
     }
@@ -2015,7 +2162,13 @@ public class TravelRogueManager : MonoBehaviour
         if (zombie == null || !OwnsBoard(zombie.board) || run?.phase != TravelRoguePhase.Combat || zombie.isMindControlled) return;
         OnHexZombieKilled(zombie);
         float chance = Config != null ? Config.giftChance : 0.15f;
-        if (Stage <= 1) chance *= 1.1f;
+        if (CurrentNode != TravelRogueNode.Reward) return;
+        if (run.giftDropNode != run.nodeIndex)
+        {
+            run.giftDropNode = run.nodeIndex;
+            run.giftDropCount = 0;
+        }
+        if (run.giftDropCount >= 10) return;
         if (UnityEngine.Random.value < chance)
         {
             int[] weights = Config != null ? Config.RewardGiftQualityWeights(Stage) : new[] { 65, 25, 10, 0, 0 };
@@ -2032,10 +2185,12 @@ public class TravelRogueManager : MonoBehaviour
                 kind = reward != null ? reward.kind : TravelRogueGiftRewardKind.Points,
                 item = reward != null ? reward.item : TravelRogueEquipmentId.None
             };
-            PrepareGiftReward(gift);
+            PrepareGiftReward(gift, reward?.quality ?? q);
+            run.giftDropCount++;
             if (run.gifts == null) run.gifts = new List<TravelRogueGiftData>();
             run.gifts.Add(gift);
             TravelRogueGift.Create(this, gift);
+            Save(false);
         }
     }
     private void ReplaceInvestmentCard(TravelRogueCardData card, int quality)
@@ -2073,7 +2228,11 @@ public class TravelRogueManager : MonoBehaviour
         switch (run.phase)
         {
             case TravelRoguePhase.Difficulty:
-                ShowDifficulty();
+                // Older checkpoints can still be waiting at the opening difficulty screen.
+                StartOpeningShop();
+                break;
+            case TravelRoguePhase.Intermission:
+                PlayRoundInterlude().Forget();
                 break;
             case TravelRoguePhase.Hex:
                 ShowHex();
@@ -2088,7 +2247,14 @@ public class TravelRogueManager : MonoBehaviour
                 StartOpeningShop();
                 break;
             case TravelRoguePhase.Shop:
-                OpenShop(resume: true);
+                if (ItemChoicePending && HasItem(run.itemChoice.item, run.itemChoice.itemIndex))
+                {
+                    if (run.itemChoice.item == TravelRogueEquipmentId.LuckyBuffToken) ShowPlantBuffChoice(run.itemChoice);
+                    else ShowItemChoice();
+                    break;
+                }
+                if (run.openingShop) StartOpeningShop();
+                else OpenShop(resume: true);
                 break;
             case TravelRoguePhase.Combat:
                 StartCombat(true);
@@ -2105,8 +2271,13 @@ public class TravelRogueManager : MonoBehaviour
     {
         int cnt = Config != null && run != null ? Config.BossCount(stage, run.difficulty) : 1;
         var list = new List<ZombieType>();
-        for (int i = 0; i < cnt; i++)
-            list.Add(ZombieType.Gargantuar);
+        var pool = TypeConfiguration.GetZombies(ZombieCategory.LeaderZombies).ToList();
+        while (list.Count < cnt && pool.Count > 0)
+        {
+            int pick = UnityEngine.Random.Range(0, pool.Count);
+            list.Add((ZombieType)pool[pick]);
+            pool.RemoveAt(pick);
+        }
         return list;
     }
     public TravelRogueCardData RollCard() => RollShopCardWithQuality(0, null);
@@ -2131,7 +2302,7 @@ public class TravelRogueManager : MonoBehaviour
         if (pool == null || pool.Count == 0) return null;
         var pt = pool[UnityEngine.Random.Range(0, pool.Count)];
         int q = quality > 0 ? quality : (Config != null && run != null ? TravelRogueConfig.WeightedIndex(Config.ShopQualityWeights(run.shopLevel)) + 1 : 1);
-        q = Mathf.Clamp(q, 1, 4);
+        q = Mathf.Clamp(q, 1, quality > 0 ? TravelRogueConfig.maxCardQuality : 4);
         int price = Config != null ? Config.CardPrice((TravelRoguePlantGroup)grp, q) : 100 * q;
         return new TravelRogueCardData { id = run != null ? ++run.nextId : 1, plant = pt, quality = q, price = price };
     }
@@ -2214,14 +2385,18 @@ public class TravelRogueManager : MonoBehaviour
     private void SelectHex(HexType hex)
     {
         if (run == null) return;
-        if (run.hexes == null) run.hexes = new List<HexType>();
-        if (!run.hexes.Contains(hex)) run.hexes.Add(hex);
+        if (run.phase != TravelRoguePhase.Hex || run.hexChoices?.Contains(hex) != true) return;
+        if (run.HasHex(hex)) return;
+        run.stagesWithHex ??= new List<int>();
+        int stage = run.draftStage > 0 ? run.draftStage : Stage;
+        run.draftStage = 0;
+        if (!run.stagesWithHex.Contains(stage)) run.stagesWithHex.Add(stage);
         run.hexChoices?.Clear();
         run.hexRefreshedChoices?.Clear();
-        ApplyHexSelection(hex);
+        ReceiveInvestmentHex(hex);
         CaptureCooldowns();
         RebuildCards(false);
-        OpenRoundPreparation();
+        OpenNodePreparation();
     }
     private void SelectSpawnRoute()
     {
@@ -2251,6 +2426,7 @@ public class TravelRogueManager : MonoBehaviour
         if (board != null) board.thePoints += val;
         RebuildCards(false);
         UpdateLevelText();
+        Save(false);
         return true;
     }
     public bool SellPreparationCard(int id) => SellCard(id);
@@ -2287,30 +2463,71 @@ public class TravelRogueManager : MonoBehaviour
     public int[] ShopPlantCounts() => (int[])availablePlantCounts.Clone();
     public float[] ShopPlantOdds(int level)
     {
-        var weights = Config?.PlantGroupWeights(level);
-        return NormalizedShopOdds(weights?.Select(weight => (float)weight).ToArray(), weights?.Length ?? 0);
+        var odds = new float[plantPools.Length];
+        foreach (var plant in ShopPlantProbabilities(level))
+            odds[(int)PlantGroup(plant.Key)] += plant.Value;
+        return odds;
     }
     public float[] ShopQualityOdds(int level)
     {
-        var weights = Config?.ShopQualityWeights(level);
-        return NormalizedShopOdds(weights, weights?.Length ?? 0);
+        var weights = Config.ShopQualityWeights(level);
+        var raw = NormalizedShopOdds(weights, weights.Length);
+        var odds = new float[4];
+        if (raw.Sum() == 0f) odds[0] = 1f;
+        for (int i = 0; i < raw.Length; i++) odds[Mathf.Min(i, 3)] += raw[i];
+        float floorChance = ShopPlantProbabilities(level).Where(p => HasPrismaticCard(p.Key)).Sum(p => p.Value);
+        for (int i = 0; i < 3; i++)
+        {
+            float raised = odds[i] * floorChance;
+            odds[i] -= raised;
+            odds[3] += raised;
+        }
+        return odds;
+    }
+    private Dictionary<PlantType, float> ShopPlantProbabilities(int level)
+    {
+        PrepareShopPlantPools();
+        var weights = Config.PlantGroupWeights(level).Select((weight, i) =>
+            availablePlantCounts[i] > 0 ? (float)weight : 0f).ToArray();
+        var groups = NormalizedShopOdds(weights, weights.Length);
+        if (groups.Sum() == 0f)
+        {
+            int first = Array.FindIndex(availablePlantCounts, count => count > 0);
+            if (first >= 0) groups[first] = 1f;
+        }
+        float ownedChance = ownedShopPlants.Count > 0 ? Config.ShopOwnedPlantChance(level) : 0f;
+        var probabilities = new Dictionary<PlantType, float>();
+        for (int i = 0; i < plantPools.Length; i++)
+        {
+            if (availablePlantCounts[i] == 0) continue;
+            float chance = (1f - ownedChance) * groups[i] / availablePlantCounts[i];
+            foreach (var plant in plantPools[i]) probabilities[plant] = chance;
+        }
+        foreach (var plant in ownedShopPlants)
+        {
+            probabilities.TryGetValue(plant, out float chance);
+            probabilities[plant] = chance + ownedChance / ownedShopPlants.Count;
+        }
+        return probabilities;
     }
     private int ShopUpgradeBaseCost()
     {
         int lvl = run != null ? Mathf.Max(1, run.shopLevel) : 1;
         int baseCost = Config != null ? Config.shopUpgradeCost : 400;
         int step = Config != null ? Config.shopUpgradeStep : 200;
-        return baseCost + (lvl - 1) * step;
+        int price = Mathf.Max(1, baseCost + (lvl - 1) * step);
+        return run?.HasHex(HexType.内鬼交易) == true ? Mathf.CeilToInt(price * 0.75f) : price;
     }
     private int ShopUpgradeCost()
     {
         int credit = InvestmentState != null ? InvestmentState.upgradeCredit : 0;
         return Mathf.Max(0, ShopUpgradeBaseCost() - credit);
     }
-    private int ShopUpgradeHealthCost() => Mathf.Max(5, (run != null ? run.shopLevel : 1) * 5);
+    private int ShopUpgradeHealthCost() => Mathf.CeilToInt(ShopUpgradeCost() / 100f);
     private void Show(string title, List<Option> options, List<Command> commands, bool resetPage = true)
     {
         FinishShopEntry();
+        showingShop = false;
         if (menu == null)
         {
             var canvas = GameAPP.canvas != null && GameAPP.canvas.activeInHierarchy
@@ -2339,7 +2556,7 @@ public class TravelRogueManager : MonoBehaviour
     private void ShowCards()
     {
         if (run?.cards == null) return;
-        var opts = run.cards.Where(c => c != null).Select(c => CardOption(c, () => SellCard(c.id), $"出售 +{run.CardValue(c)}")).ToList();
+        var opts = run.cards.Where(c => c != null).Select(c => CardOption(c, () => { if (SellCard(c.id)) ShowCards(); }, $"出售 +{run.CardValue(c)}")).ToList();
         Show("当前卡牌阵容", opts, ManagementCommands(), true);
         if (preparation != null)
         {
@@ -2351,11 +2568,18 @@ public class TravelRogueManager : MonoBehaviour
     {
         var opts = new List<Option>
         {
-            new Option { title = "简单", text = "僵尸基础血量 x1", showPreview = false, click = () => { if (run != null) run.difficulty = TravelRogueDifficulty.Easy; StartOpeningShop(); } },
-            new Option { title = "普通", text = "僵尸基础血量 x2", showPreview = false, click = () => { if (run != null) run.difficulty = TravelRogueDifficulty.Normal; StartOpeningShop(); } },
-            new Option { title = "困难", text = "僵尸基础血量 x4", showPreview = false, click = () => { if (run != null) run.difficulty = TravelRogueDifficulty.Hard; StartOpeningShop(); } }
+            new Option { title = "简单", text = "僵尸基础血量 x1", showPreview = false, click = () => ChooseDifficulty(TravelRogueDifficulty.Easy) },
+            new Option { title = "普通", text = "僵尸基础血量 x2", showPreview = false, click = () => ChooseDifficulty(TravelRogueDifficulty.Normal) },
+            new Option { title = "困难", text = "僵尸基础血量 x4", showPreview = false, click = () => ChooseDifficulty(TravelRogueDifficulty.Hard) }
         };
         Show("选择难度", opts, new List<Command>(), true);
+    }
+    private void ChooseDifficulty(TravelRogueDifficulty difficulty)
+    {
+        if (run == null || run.nodeIndex != 0) return;
+        run.difficulty = difficulty;
+        if (run.openingShop || run.phase == TravelRoguePhase.Difficulty) StartOpeningShop();
+        else OpenShop(true);
     }
     private void ShowEncounter()
     {
@@ -2374,7 +2598,7 @@ public class TravelRogueManager : MonoBehaviour
             title = $"{TravelRogueConfig.QualityName(g.quality)}战利品礼盒",
             text = GiftRewardDescription(g.quality),
             showPreview = false,
-            click = () => OpenGift(g)
+            click = () => { if (OpenGift(g)) ShowGifts(); }
         }).ToList();
         Show("战利品礼盒", opts, new List<Command> { new Command("全部开启", OpenAllGifts), new Command("返回", ShowShop) }, true);
     }
@@ -2382,7 +2606,11 @@ public class TravelRogueManager : MonoBehaviour
     {
         if (run == null) { OpenRoundPreparation(); return; }
         if (run.hexChoices == null || run.hexChoices.Count == 0)
-            run.hexChoices = new List<HexType> { HexType.开源节流, HexType.及时雨, HexType.黄金矿工 };
+        {
+            run.hexChoices = TravelRogueHexCatalog.RollChoices(run.draftStage > 0 ? run.draftStage : Stage, run.hexes);
+            Save(false);
+        }
+        if (run.hexChoices.Count == 0) { OpenNodePreparation(); return; }
         if (run.hexRefreshedChoices == null) run.hexRefreshedChoices = new List<HexType>();
         var opts = new List<Option>();
         var pool = run.hexChoices.ToList();
@@ -2434,7 +2662,13 @@ public class TravelRogueManager : MonoBehaviour
     }
     private void ShowOwnedHexes()
     {
-        var opts = (run?.hexes ?? new List<HexType>()).Select(h => new Option { title = h.ToString(), text = h.ToString(), showPreview = false }).ToList();
+        var opts = (run?.hexes ?? new List<HexType>()).Select(id =>
+        {
+            var def = TravelRogueHexCatalog.Find(id);
+            var tier = def?.tier == TravelRogueHexTier.Prismatic ? "棱彩" : def?.tier == TravelRogueHexTier.Gold ? "黄金" : "白银";
+            string futures = run.futuresHexes?.Contains(id) == true ? "\n期货奖励，不提高僵尸生命。" : string.Empty;
+            return new Option { title = $"[{tier}] {def?.name ?? id.ToString()}", text = (def?.description ?? string.Empty) + futures, showPreview = false };
+        }).ToList();
         Show("已拥有海克斯", opts, ManagementCommands(), true);
     }
     private bool ShowPlantBuffChoice(TravelRogueItemChoiceData choice)
@@ -2474,6 +2708,7 @@ public class TravelRogueManager : MonoBehaviour
             {
                 int idx = i;
                 var offer = run.offers[i];
+                if (offer != null && !offer.sold) ApplyShopQualityFloor(offer);
                 string price = InvestmentState?.freePurchases > 0 ? "免费购买" : $"购买 {Discount(offer?.price ?? 0)}";
                 var presentingRun = run;
                 var opt = CardOption(offer, () =>
@@ -2489,7 +2724,7 @@ public class TravelRogueManager : MonoBehaviour
         var cmds = new List<Command>
         {
             new Command(RefreshButtonText(), () => BeginShopRefresh(), InvestmentRefreshAllowed),
-            new Command($"升级商店 ({ShopUpgradeCost()})", () => UpgradeShop(), run.shopLevel < 9),
+            new Command(run.HasHex(HexType.恶魔契约) ? $"升级商店 ({ShopUpgradeHealthCost()} 生命)" : $"升级商店 ({ShopUpgradeCost()})", () => UpgradeShop(), run.shopLevel < 9),
             new Command(run.shopLocked ? "解锁商店" : "锁定商店", ToggleShopLock),
             new Command("队伍与装备", OpenManagement),
             new Command("商店概率", ShowShopOdds),
@@ -2498,11 +2733,14 @@ public class TravelRogueManager : MonoBehaviour
             new Command("放弃本局", ShowAbandonConfirmation),
             new Command("进入下一关", () => TryExitShop(() => StartCombat(false)))
         };
+        if (run.nodeIndex == 0) cmds.Insert(cmds.Count - 1, new Command("选择难度", ShowDifficulty));
+        if (run.gifts?.Count > 0) cmds.Insert(cmds.Count - 1, new Command($"开启礼盒 ({run.gifts.Count})", ShowGifts));
         if (plantSyncTargets.Count > 0 && plantSyncButton != null)
         {
             cmds.Insert(cmds.Count - 1, new Command("手动同步", BeginManualPlantSync));
         }
         Show("融合商店", opts, cmds, true);
+        showingShop = true;
     }
     private void ShowShopOdds()
     {
@@ -2532,33 +2770,42 @@ public class TravelRogueManager : MonoBehaviour
         if (run.choices == null || run.choices.Count == 0)
         {
             run.choices = new List<TravelRogueCardData>();
-            for (int i = 0; i < 3; i++)
+            int count = InvestmentSupplyCount();
+            for (int i = 0; i < count; i++)
             {
-                var c = RollCardWithQuality(Mathf.Clamp(Stage, 1, 4));
-                if (c != null) run.choices.Add(c);
+                var card = RollCardWithQuality(0);
+                if (card == null) continue;
+                card.equipment.Add(RandomEquipmentOfGrade(Stage < 3));
+                card.EnsureEquipmentSources();
+                run.choices.Add(card);
             }
+            Save(false);
         }
         var opts = run.choices.Select(c => CardOption(c, () =>
         {
-            run.ForceReceiveCard(c);
+            if (run.phase != TravelRoguePhase.Supply || !run.choices.Contains(c)) return;
+            if (run.HasHex(HexType.全都要) || InvestmentState.supplyAllRemaining > 0)
+            {
+                foreach (var offer in run.choices) run.ForceReceiveCard(offer);
+                if (InvestmentState.supplyAllRemaining > 0) InvestmentState.supplyAllRemaining--;
+            }
+            else run.ForceReceiveCard(c);
             run.choices.Clear();
             RebuildCards(false);
             EnterNextNode();
         }, "免费领取")).ToList();
-        Show("补给站：三选一", opts, new List<Command> { new Command("全部跳过 (+300积分)", () => { if (board != null) board.thePoints += 300f; run.choices.Clear(); EnterNextNode(); }) }, true);
+        Show("选择补给", opts, new List<Command> { new Command("全部跳过 (+300积分)", () => { if (board != null) board.thePoints += 300f; run.choices.Clear(); EnterNextNode(); }) }, true);
     }
     private bool SpawnPlanValid(TravelRogueSpawnPlanData plan) => plan != null && plan.waves != null && plan.waves.Count > 0;
     public static List<ZombieType> SpawnPool()
     {
-        int stage = run != null && TravelRogueConfig.Instance != null ? TravelRogueConfig.Instance.StageAt(run.nodeIndex) : 1;
-        return new List<ZombieType>
-        {
-            ZombieType.NormalZombie,
-            ZombieType.ConeZombie,
-            ZombieType.BucketZombie,
-            ZombieType.DoorZombie,
-            ZombieType.FootballZombie
-        }.Where(z => SpawnTypeUnlocked(z, stage)).ToList();
+        var cfg = TravelRogueConfig.Instance;
+        int idx = run != null ? run.nodeIndex : 0;
+        int waves = cfg != null && run != null ? cfg.Waves(NodeAt(idx), run.difficulty) : 5;
+        var set = new HashSet<ZombieType>();
+        for (int w = 0; w < Mathf.Max(1, waves); w++)
+            set.UnionWith(SpawnWavePool(w));
+        return set.ToList();
     }
     private static int SpawnProgress(int wave)
     {
@@ -2581,9 +2828,17 @@ public class TravelRogueManager : MonoBehaviour
     public static bool SpawnTypeUnlocked(ZombieType type, int stage) => (int)type >= 0 && (stage >= 1 || (int)type <= 10);
     private static List<ZombieType> SpawnWavePool(int wave)
     {
-        var pool = SpawnPool();
-        int count = Mathf.Clamp(2 + wave / 2, 1, Mathf.Max(1, pool.Count));
-        return pool.Take(count).ToList();
+        var cfg = TravelRogueConfig.Instance;
+        int idx = run != null ? run.nodeIndex : 0;
+        int stage = cfg != null ? cfg.StageAt(idx) : 1;
+        var route = run != null ? run.spawnRoute : RandomZombieType.Default;
+        if (cfg != null && !cfg.SpawnRouteUnlocked(route, stage))
+            route = RandomZombieType.Default;
+        var pool = GameLevel.RogueShooting.ShootingManager.GetZombiePool(SpawnProgress(wave), route, 5) ?? new List<ZombieType>();
+        pool.RemoveAll(t => !SpawnTypeUnlocked(t, stage));
+        if (pool.Count == 0)
+            pool.Add(ZombieType.NormalZombie);
+        return pool.Distinct().ToList();
     }
     public bool SpendPoints(int cost)
     {
@@ -2600,10 +2855,13 @@ public class TravelRogueManager : MonoBehaviour
     {
         if (run == null) return;
         CloseMenu();
+        GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+        Time.timeScale = GameSpeedMgr.Normalize(GameAPP.gameSpeed);
         run.phase = TravelRoguePhase.Combat;
         combatReady = true;
         roundIncomeSettled = false;
         bossSpawned = false;
+        scaledZombies.Clear();
         if (!resume)
         {
             run.equipmentBattle = new TravelRogueEquipmentBattleState { node = run.nodeIndex };
@@ -2702,9 +2960,16 @@ public class TravelRogueManager : MonoBehaviour
                 run.freeRefreshes += Mathf.Max(1, gift.amount);
                 return $"开启礼盒获得 {Mathf.Max(1, gift.amount)} 次免费刷新";
             case TravelRogueGiftRewardKind.Cards:
-                var c = RollCardWithQuality(Mathf.Clamp(gift.quality, 1, 4));
-                if (c != null) run.ForceReceiveCard(c);
-                return c != null ? $"开启礼盒获得卡牌 {Lawnf.GetName((int)c.plant)}" : string.Empty;
+                if (gift.cards == null || gift.cards.Count < Mathf.Max(1, gift.amount))
+                {
+                    // Old saves retained the box tier, reward kind and quantity.
+                    var table = Config.giftRewards?.ElementAtOrDefault(Mathf.Max(0, gift.quality - 1));
+                    var entry = table?.rewards?.FirstOrDefault(r => r != null && r.kind == gift.kind
+                        && gift.amount >= r.amount && gift.amount <= Mathf.Max(r.amount, r.maxAmount));
+                    PrepareGiftReward(gift, entry?.quality ?? gift.quality);
+                }
+                foreach (var card in gift.cards) run.ForceReceiveCard(card);
+                return $"开启礼盒获得 {gift.cards.Count} 张卡牌";
             default:
                 return string.Empty;
         }
@@ -2717,6 +2982,7 @@ public class TravelRogueManager : MonoBehaviour
         run.items.RemoveAt(choice.itemIndex);
         run.itemChoice = null;
         GrantEquipment(choice.equipment[index], false, ult);
+        Save(false);
         ReturnToPhase();
         GameAPP.PlaySound(10);
     }
@@ -2782,44 +3048,31 @@ public class TravelRogueManager : MonoBehaviour
     }
     private bool TryHexRescue()
     {
-        if (run == null || HexState == null || HexState.rescueUsed || !run.HasHex(HexType.恶魔契约))
+        if (run == null || HexState == null || HexState.rescueUsed || !run.HasHex(HexType.超级小推车保护))
             return false;
         HexState.rescueUsed = true;
-        run.health = Mathf.Max(1, run.maxHealth / 2);
+        run.health = 40;
+        run.maxHealth = Mathf.Max(run.maxHealth, run.health);
+        board.thePoints += 6000f;
+        Save(false);
         return true;
+    }
+    internal int PrismaticFusionSlot(TravelRogueCardData card, int inventoryIndex)
+    {
+        if (run?.HasHex(HexType.融合召唤) != true || card?.equipment == null || run.inventory == null
+            || inventoryIndex < 0 || inventoryIndex >= run.inventory.Count) return -1;
+        var id = run.inventory[inventoryIndex];
+        if (Config.Equipment(id)?.basic != false || IsUltimateEquipment(id, run.InventorySourceAt(inventoryIndex))) return -1;
+        card.EnsureEquipmentSources();
+        for (int i = 0; i < card.equipment.Count; i++)
+            if (card.equipment[i] == id && !IsUltimateEquipment(id, card.equipmentSources[i])) return i;
+        return -1;
     }
     private bool TryPrismaticEquipmentFusion(TravelRogueCardData card, int inventoryIndex)
     {
-        if (run == null || !run.HasHex(HexType.融合召唤) || card == null || run.inventory == null
-            || inventoryIndex < 0 || inventoryIndex >= run.inventory.Count)
-            return false;
-
-        TravelRogueEquipmentId eqId = run.inventory[inventoryIndex];
-        var eqData = TravelRogueConfig.Instance?.Equipment(eqId);
-        if (eqData == null || eqData.basic)
-            return false;
-
-        string invSrc = run.InventorySourceAt(inventoryIndex);
-        if (IsUltimateEquipment(eqId, invSrc))
-            return false;
-
-        card.EnsureEquipmentSources();
-        int matchSlot = -1;
-        if (card.equipment != null && card.equipmentSources != null)
-        {
-            for (int i = 0; i < card.equipment.Count; i++)
-            {
-                if (card.equipment[i] == eqId && i < card.equipmentSources.Count
-                    && !IsUltimateEquipment(eqId, card.equipmentSources[i]))
-                {
-                    matchSlot = i;
-                    break;
-                }
-            }
-        }
-        if (matchSlot < 0)
-            return false;
-
+        int matchSlot = PrismaticFusionSlot(card, inventoryIndex);
+        if (matchSlot < 0) return false;
+        var eqId = run.inventory[inventoryIndex];
         run.RemoveInventoryAt(inventoryIndex);
         string targetSource = card.equipmentSources[matchSlot];
         GrantEquipmentPrivilege(targetSource);
@@ -2835,7 +3088,7 @@ public class TravelRogueManager : MonoBehaviour
 
         string msg = converted
             ? "融合召唤：好运来将究极成品转为究极装备盒"
-            : $"融合召唤：获得究极·{eqData.name ?? eqId.ToString()}";
+            : $"融合召唤：获得究极-{ItemName(eqId)}";
         InGameText.Instance?.ShowText(msg, 3f, true);
         return true;
     }
@@ -2887,7 +3140,13 @@ public class TravelRogueManager : MonoBehaviour
         float dt = Time.unscaledDeltaTime;
         HexState.rapidRefreshRemaining = Mathf.Max(0f, HexState.rapidRefreshRemaining - dt);
         hexClockSaveElapsed += dt;
-        if (persist && hexClockSaveElapsed >= 1f)
+        bool expired = HexState.rapidRefreshRemaining <= 0f;
+        if (expired)
+        {
+            run.freeRefreshes = 0;
+            if (showingShop && menu != null && !menu.InputBlocked && run.phase == TravelRoguePhase.Shop) ShowShop();
+        }
+        if (persist && (expired || hexClockSaveElapsed >= 1f))
         {
             hexClockSaveElapsed = 0f;
             Save(false);
@@ -2918,9 +3177,15 @@ public class TravelRogueManager : MonoBehaviour
     }
     public bool UpgradeShop()
     {
-        if (run == null || run.shopLevel >= 9) return false;
-        int cost = ShopUpgradeCost();
-        if (cost > 0 && !SpendPoints(cost)) { Notice("积分不足"); return false; }
+        if (run?.phase != TravelRoguePhase.Shop || run.shopLevel >= 9) return false;
+        if (run.HasHex(HexType.恶魔契约))
+        {
+            int cost = ShopUpgradeHealthCost();
+            if (run.health <= cost) { Notice("生命不足"); return false; }
+            run.health -= cost;
+            OnInvestmentHealthLost(cost);
+        }
+        else if (!SpendPoints(ShopUpgradeCost())) { Notice("积分不足"); return false; }
         if (InvestmentState != null) InvestmentState.upgradeCredit = Mathf.Max(0, InvestmentState.upgradeCredit - ShopUpgradeBaseCost());
         RaiseShopLevel();
         RebuildCards();
@@ -2977,6 +3242,11 @@ public class TravelRogueManager : MonoBehaviour
     public bool ZombieEnterHouse(Zombie zombie)
     {
         if (zombie == null || !OwnsBoard(zombie.board) || run == null) return false;
+        if (run.phase != TravelRoguePhase.Combat)
+        {
+            zombie.Die(2);
+            return true;
+        }
         run.homeEnteredThisRound = true;
         int wave = board != null ? board.theWave : 0;
         int dmg = Config != null

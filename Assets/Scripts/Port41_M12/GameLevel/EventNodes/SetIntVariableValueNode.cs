@@ -29,11 +29,11 @@ namespace GameLevel.EventNodes
 {
     public class SetIntVariableValueNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string variable_PortName;
-        public string value_PortName;
-        public string variableOut_PortName;
-        public string onComplete_PortName;
+        public string trigger_PortName = "触发";
+        public string variable_PortName = "变量";
+        public string value_PortName = "新值";
+        public string variableOut_PortName = "变量";
+        public string onComplete_PortName = "完成";
         private IntVariableNode variableNode;
         private EventNodeBase variableSourceNode;
         private string variableSourcePort;
@@ -46,9 +46,9 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            string vp = string.IsNullOrEmpty(variable_PortName) ? "variable" : variable_PortName;
-            string valP = string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName;
-            string outDone = string.IsNullOrEmpty(onComplete_PortName) ? "onComplete" : onComplete_PortName;
+            string vp = string.IsNullOrEmpty(variable_PortName) ? "变量" : variable_PortName;
+            string valP = string.IsNullOrEmpty(value_PortName) ? "新值" : value_PortName;
+            string outDone = string.IsNullOrEmpty(onComplete_PortName) ? "完成" : onComplete_PortName;
             variableNode = variableSourceNode != null ? variableSourceNode.ReadPortValue<IntVariableNode>(variableSourcePort, null) : ReadInput<IntVariableNode>(vp, null);
             if (variableNode == null)
             {
@@ -61,16 +61,25 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(variable_PortName) ? "variable" : variable_PortName, PortType.IntVariable, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName, PortType.Int, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(variable_PortName) ? "变量" : variable_PortName, PortType.IntVariable, legacyName: "variable"),
+                InputPort(string.IsNullOrEmpty(value_PortName) ? "新值" : value_PortName, PortType.Int, legacyName: "value")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(variableOut_PortName) ? "variableOut" : variableOut_PortName, PortType.IntVariable, PortDirection.Output), new PortDefinition(string.IsNullOrEmpty(onComplete_PortName) ? "onComplete" : onComplete_PortName, PortType.Trigger, PortDirection.Output) };
+            return new[]
+            {
+                OutputPort(string.IsNullOrEmpty(onComplete_PortName) ? "完成" : onComplete_PortName, legacyName: "onComplete"),
+                OutputPort(string.IsNullOrEmpty(variableOut_PortName) ? "变量" : variableOut_PortName, PortType.IntVariable, legacyName: "variableOut")
+            };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string vo = string.IsNullOrEmpty(variableOut_PortName) ? "variableOut" : variableOut_PortName;
-            string vp = string.IsNullOrEmpty(variable_PortName) ? "variable" : variable_PortName;
+            string vo = string.IsNullOrEmpty(variableOut_PortName) ? "变量" : variableOut_PortName;
+            string vp = string.IsNullOrEmpty(variable_PortName) ? "变量" : variable_PortName;
             if (portName == vo || portName == vp || typeof(T) == typeof(IntVariableNode))
             {
                 var n = variableNode ?? (variableSourceNode != null ? variableSourceNode.ReadPortValue<IntVariableNode>(variableSourcePort, null) : ReadInput<IntVariableNode>(vp, null));

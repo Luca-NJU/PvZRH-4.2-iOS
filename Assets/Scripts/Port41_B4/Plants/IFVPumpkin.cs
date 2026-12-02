@@ -3,35 +3,31 @@ using UnityEngine;
 public class IFVPumpkin : Pumpkin
 {
     public bool temp;
-    private float _supportTimer = 5f;
-    private bool _retired;
 
     protected override void Start()
     {
         base.Start();
-        if (attributeCountdown <= 0f) attributeCountdown = 5f;
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        GiveMagnetShield(this);
     }
 
     protected override void PlantUpdate()
     {
-        base.PlantUpdate();
-        if (_retired || !this.IsPlantActive() || board == null || board != Board.Instance ||
-            GameAPP.theGameStatus != 0) return;
-        _supportTimer -= Time.deltaTime;
-        if (_supportTimer <= 0f)
+        if (temp && board != null)
         {
-            _supportTimer = 6f;
-            Blover.BlowAllAirborne();
-            if (thePlantHealth > 0 && thePlantHealth < thePlantMaxHealth) Recover(150);
+            Die();
+            return;
         }
+        base.PlantUpdate();
     }
 
-    public override void Die(int reason = 0)
+    public static void GiveMagnetShield(Plant source)
     {
-        if (_retired) return;
-        _retired = true;
-        base.Die(reason);
+        if (source == null || source.board == null || !Lawnf.TravelAdvanced(AdvBuff.磁力护盾)) return;
+        var connected = MagnetSystem.GetPlants(source);
+        int shield = 30 * ThreeMagnetshroom.NetworkWeight(source.board, connected);
+        foreach (Plant plant in connected)
+            if (plant != null && plant.board == source.board && plant.thePlantHealth > 0)
+                plant.GetShield(shield);
     }
 
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)

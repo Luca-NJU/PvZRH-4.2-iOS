@@ -26,9 +26,9 @@ public class MinerZombie : Zombie
         }
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         bool digging = GameAPP.theGameStatus == 0 && theStatus == (int)ZombieStatus.Miner_digging;
         if (digging)
             MinerUpdate();

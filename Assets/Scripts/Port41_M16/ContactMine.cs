@@ -59,7 +59,11 @@ public abstract class ContactMine : Plant
     }
     public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        if (detonated && reason == DieReason.Default) ExplodeOnContact();
+        if (!detonated && reason is DieReason.Default or DieReason.ByShovel or DieReason.CrashInWater or DieReason.Crash)
+        {
+            detonated = true;
+            ExplodeOnContact();
+        }
     }
     protected abstract void ExplodeOnContact();
     protected virtual void OnTriggerEnter2D(Collider2D collision)
@@ -76,7 +80,6 @@ public abstract class ContactMine : Plant
         if (BulletHitFilter.TryResolveZombie(collision, out var target) && SearchUniqueZombie(target)
             && target.board == board && target.theZombieRow == thePlantRow && Lawnf.InPcLandStatus(target.theStatus))
         {
-            detonated = true;
             Die();
         }
     }

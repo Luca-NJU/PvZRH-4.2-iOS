@@ -73,6 +73,10 @@ public class Wheel : InGameTool
         if (isPickUp || (int)thePlantType >= 0)
             transform.Rotate(0f, 0f, -90f * Time.deltaTime);
     }
+    private static bool CanPickUp(Plant plant) =>
+        plant != null && plant.thePlantHealth > 0 && !plant.dieMeansLose
+        && plant.thePlantType != 1151 && !(plant is Plantwalker);
+
     public override void Use(Mouse mouse)
     {
         if (mouse != null && mouse.theItemOnMouse == gameObject) mouse.ClearItemOnMouse();
@@ -83,9 +87,9 @@ public class Wheel : InGameTool
         int row = mouse.theMouseRow;
         if ((int)thePlantType < 0)
         {
-            var existing = mouse.GetPlantsOnMouse()?.FirstOrDefault(p => p != null && p.thePlantHealth > 0);
+            var existing = mouse.GetPlantsOnMouse()?.FirstOrDefault(CanPickUp);
             if (existing == null && col >= 0 && row >= 0)
-                existing = Lawnf.Get1x1Plants(col, row).FirstOrDefault(p => p != null && p.thePlantHealth > 0);
+                existing = Lawnf.Get1x1Plants(col, row).FirstOrDefault(CanPickUp);
             if (existing == null) return;
             thePlantType = (PlantType)existing.thePlantType;
             savedData = new SavePlantData(existing);
@@ -134,4 +138,9 @@ public class Wheel : InGameTool
             }
         }
     }
+}
+
+public partial class Plant
+{
+    public bool dieMeansLose;
 }

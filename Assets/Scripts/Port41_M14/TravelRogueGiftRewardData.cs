@@ -37,6 +37,7 @@ using Command = MultipleChoiceMenu3.Command;
 using Option = MultipleChoiceMenu3.Option;
 using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 
+[Serializable]
 public class TravelRogueGiftRewardData
 {
     [InspectorName("概率权重")]

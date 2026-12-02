@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_木桩Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13005;
+        public override AdvBuff BuffType => AdvBuff.Shooting_木桩Max;
         public override string Description => "木桩-弱点洞悉：木桩僵尸受到伤害时会额外对全场血量最高的僵尸造成100%伤害";
 
         public Shooting_木桩Max()

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 30
     maxHealth: 300
     cd: 30
-    cost: 75
+    cost: 125
   notes: 豌豆土豆雷
   layer: Default
   categories:

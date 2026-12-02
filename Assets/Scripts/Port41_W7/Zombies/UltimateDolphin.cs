@@ -25,12 +25,6 @@ public class UltimateDolphin : Zombie
         base.Update();
         if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying) return;
 
-        if (theStatus == (int)ZombieStatus.Raised)
-        {
-            theSpeed *= this.GetExtraState().uniqueSpeed;
-            UnitVisualEffectBridge.GetOrAdd(gameObject).SetPlaybackSpeed(theSpeed);
-        }
-
         if (theSpeed == 0f || attributeCountDown <= 0f) return;
         attributeCountDown = Mathf.Max(0f, attributeCountDown - Time.deltaTime);
         if (attributeCountDown == 0f)
@@ -196,7 +190,8 @@ public class UltimateDolphin : Zombie
 
     public override void SetFreeze(float time) { }
 
-    public override void Charred() => TakeDamage((int)DamageType.Explode, 1800);
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false,
         MixData.PlantType fromType = (MixData.PlantType)(-1))
@@ -205,8 +200,6 @@ public class UltimateDolphin : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage) =>
-        Lawnf.ToInt(GetDamage(damage, type));
 
     public virtual void GetDamage()
     {

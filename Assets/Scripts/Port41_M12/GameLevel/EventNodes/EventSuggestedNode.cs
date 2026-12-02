@@ -31,7 +31,7 @@ namespace GameLevel.EventNodes
 
         protected void Reject(string message)
         {
-            EventNodeDiagnostics.Record(nodeId, "输入无效", message, true);
+            EventNodeDiagnostics.Record(nodeId, "输入无效", message, true, OwnerGraph?.graphId);
             TriggerConnectedNodes("失败");
         }
 

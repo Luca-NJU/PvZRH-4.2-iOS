@@ -53,9 +53,9 @@ public static class Port41Round15Tests
             "E18 the real HoverGardenConfig preserves its authored starting values.");
         var loon = Resources.Load<TextAsset>("audio/music/Loon");
         Require(loon != null && loon.bytes.Length > 0
-            && AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/audio" }).Length == 76,
-            "E18 Loon text and the 76 authored typed audio clips retain separate imports.");
-        Debug.Log("[E18 ASSETS PASS] 13 mode menus, 11 world/pet/player prefabs, HoverGardenConfig, Loon text, and 76 audio clips.");
+            && AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Resources/audio" }).Length == 131,
+            "E18 Loon text and the 131 authored audio clips retain separate imports.");
+        Debug.Log("[E18 ASSETS PASS] 13 mode menus, 11 world/pet/player prefabs, HoverGardenConfig, Loon text, and 131 audio clips.");
     }
 
     private static void ValidatePrefab(string path)

@@ -73,6 +73,15 @@ public static class Port41Round4PlayRunner
 	public static void RunRound31() => Start(31);
 	public static void RunRound96() => Start(96);
 	public static void RunRound97() => Start(97);
+	public static void RunRound98() => Start(98);
+	public static void RunRound99() => Start(99);
+	public static void RunRound100() => Start(100);
+	public static void RunRound101() => Start(101);
+	public static void RunRound102() => Start(102);
+	public static void RunRound103() => Start(103);
+	public static void RunRound104() => Start(104);
+	public static void RunRound105() => Start(105);
+	public static void RunRound106() => Start(106);
 
 	private static void PrepareRealScene()
 	{
@@ -89,7 +98,7 @@ public static class Port41Round4PlayRunner
 		if (round >= 20)
 		{
 			EditorSceneManager.OpenScene(Port41Round20RealTouchTests.ScenePath, OpenSceneMode.Single);
-			SessionState.SetString("Port41.E23.Profile", System.IO.Path.Combine(Application.temporaryCachePath,
+			SessionState.SetString("Port41.E23.Profile", Port41VerificationPaths.Scratch(
 				"Port41-E23-" + Guid.NewGuid().ToString("N")));
 			PrepareRealScene();
 		}
@@ -123,6 +132,15 @@ public static class Port41Round4PlayRunner
 				Port41Round2PrefabTests.ProtectFontCachesDuringBatchValidation();
 				routine = round switch
 				{
+					106 => Port41Round106AllModesParityTests.RunLive(),
+					105 => Port41Round105GlobalUxTests.RunLive(),
+					104 => Port41Round104BlindSpotTests.RunLive(),
+					103 => Port41Round103DeviceBugfixesTests.RunLive(),
+					102 => Port42Batch4VerificationTests.RunLive(),
+					101 => Port42Batch3VerificationTests.RunLive(),
+					100 => Port42Batch2VerificationTests.RunLive(),
+					99 => Port42Batch1VerificationTests.RunLive(),
+					98 => Port41Round98V42ParityTests.RunLive(),
 					97 => Port41Round97AllPlantsAuditTests.RunLive(),
 					96 => Port41Round96MaLiangChomperTests.RunLive(),
 					31 => Port41Round31Authentic41Tests.RunLive(),
@@ -230,7 +248,7 @@ public static class Port41Round4PlayRunner
 		SessionState.EraseString("Port41.E23.Profile");
 		try { (routine as IDisposable)?.Dispose(); }
 		catch (Exception ex) { Debug.LogException(ex); code = 1; }
-		realSceneProfile?.Dispose();
+		// Application.quitting still writes game state after the checks finish.
 		EditorApplication.Exit(code);
 	}
 

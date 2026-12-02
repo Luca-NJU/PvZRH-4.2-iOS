@@ -120,7 +120,7 @@ public class DynamicPlantEvolutionData : PlantEvolutionData
         if (sc.attackDamage > 0)
             plant.GetExtraState().baseAttackDamageOverride = sc.attackDamage;
         if (sc.attackSpeedAdder > 0)
-            plant.attributeCountdown = sc.attackSpeedAdder;
+            plant.attackSpeedAdder = sc.attackSpeedAdder;
         plant.UpdateText();
     }
 }

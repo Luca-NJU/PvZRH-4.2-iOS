@@ -101,12 +101,22 @@ namespace GameLevel.EventNodes
             if (menuPanel != null)
             {
                 menuPanel.gameObject.SetActive(true);
-                menuPanel.anchoredPosition = localPosition;
+                // The graph position determines placement. Keep the palette inside the page.
+                menuPanel.anchorMin = menuPanel.anchorMax = menuPanel.pivot = new Vector2(0.5f, 0.5f);
+                menuPanel.anchoredPosition = Vector2.zero;
+                transform.SetAsLastSibling();
             }
         }
         private bool CanConnect(NodeTypeInfo info)
         {
-            return gameObject != null && gameObject.activeInHierarchy;
+            var cache = connectionIsInput ? outputs : inputs;
+            if (!cache.TryGetValue(info.typeName, out var ports))
+            {
+                var node = NodeTypeRegistry.CreateNode(info.typeName);
+                ports = connectionIsInput ? node?.GetOutputPorts() : node?.GetInputPorts();
+                cache[info.typeName] = ports;
+            }
+            return ports != null && ports.Any(port => port != null && port.portType == connectionPortType);
         }
         public bool ContainsScreenPoint(Vector2 point)
         {
@@ -184,12 +194,24 @@ namespace GameLevel.EventNodes
             if (menuStructureCreated) return;
             menuStructureCreated = true;
             InitializeLayout();
-            if (copyNodeButton == null && menuPanel != null) copyNodeButton = MakeButton(menuPanel, "复制节点", () => { });
-            if (pasteNodeButton == null && menuPanel != null) pasteNodeButton = MakeButton(menuPanel, "粘贴节点", () => { });
-            if (deleteNodeButton == null && menuPanel != null) deleteNodeButton = MakeButton(menuPanel, "删除节点", DeleteSelectedNodes);
-            if (createGroupButton == null && menuPanel != null) createGroupButton = MakeButton(menuPanel, "创建分组", CreateGroup);
-            if (disbandGroupButton == null && menuPanel != null) disbandGroupButton = MakeButton(menuPanel, "解散分组", DisbandGroup);
-            if (removeFromGroupButton == null && menuPanel != null) removeFromGroupButton = MakeButton(menuPanel, "移出分组", RemoveFromGroup);
+            if (menuPanel == null) return;
+            if (menuPanel.TryGetComponent<LayoutGroup>(out var oldLayout)) oldLayout.enabled = false;
+            if (menuPanel.TryGetComponent<ContentSizeFitter>(out var oldFitter)) oldFitter.enabled = false;
+            if (transform is RectTransform root && root != menuPanel)
+            {
+                root.anchorMin = root.anchorMax = root.pivot = new Vector2(0.5f, 0.5f);
+                root.anchoredPosition = Vector2.zero;
+            }
+            menuPanel.sizeDelta = new Vector2(540f, 320f);
+            actionScroll = MakeScroll(MakeRect(menuPanel, "操作"));
+            categoryScroll = MakeScroll(MakeRect(menuPanel, "分类"));
+            nodeScroll = MakeScroll(MakeRect(menuPanel, "节点"));
+            if (copyNodeButton == null && menuPanel != null) copyNodeButton = MakeButton(actionScroll.content, "复制节点", () => { editor?.CopySelectedNodes(); Hide(); });
+            if (pasteNodeButton == null && menuPanel != null) pasteNodeButton = MakeButton(actionScroll.content, "粘贴节点", () => { editor?.PasteNodes(); Hide(); });
+            if (deleteNodeButton == null && menuPanel != null) deleteNodeButton = MakeButton(actionScroll.content, "删除节点", DeleteSelectedNodes);
+            if (createGroupButton == null && menuPanel != null) createGroupButton = MakeButton(actionScroll.content, "创建分组", CreateGroup);
+            if (disbandGroupButton == null && menuPanel != null) disbandGroupButton = MakeButton(actionScroll.content, "解散分组", DisbandGroup);
+            if (removeFromGroupButton == null && menuPanel != null) removeFromGroupButton = MakeButton(actionScroll.content, "移出分组", RemoveFromGroup);
             Hide();
         }
         private void LateUpdate()
@@ -208,7 +230,7 @@ namespace GameLevel.EventNodes
             if (parent == null) return null;
             var rt = MakeRect(parent, $"MenuBtn_{text}");
             var img = rt.gameObject.AddComponent<Image>();
-            img.color = categoryColor.a > 0f ? categoryColor : new Color32(55, 62, 74, 240);
+            img.color = new Color32(55, 62, 74, 240);
             var btn = rt.gameObject.AddComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => clicked?.Invoke());
@@ -225,7 +247,7 @@ namespace GameLevel.EventNodes
         {
             var rt = EvolutionCardPanel.MakeRect(name, parent);
             var le = rt.gameObject.AddComponent<LayoutElement>();
-            le.preferredHeight = 32f;
+            le.preferredHeight = 42f;
             return rt;
         }
         private ScrollRect MakeScroll(RectTransform panel)
@@ -236,7 +258,18 @@ namespace GameLevel.EventNodes
             if (!panel.TryGetComponent<Image>(out var img)) img = panel.gameObject.AddComponent<Image>();
             img.color = new Color32(28, 32, 40, 235);
             if (!panel.TryGetComponent<ScrollRect>(out var sr)) sr = panel.gameObject.AddComponent<ScrollRect>();
-            if (sr.content == null) sr.content = MakeRect(panel, "Content");
+            panel.sizeDelta = new Vector2(176f, 320f);
+            panel.gameObject.AddComponent<RectMask2D>();
+            sr.horizontal = false;
+            sr.viewport = panel;
+            sr.content = MakeRect(panel, "Content");
+            sr.content.anchorMin = new Vector2(0f, 1f);
+            sr.content.anchorMax = sr.content.pivot = Vector2.one;
+            sr.content.sizeDelta = sr.content.anchoredPosition = Vector2.zero;
+            var layout = sr.content.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.childForceExpandHeight = false;
+            layout.spacing = 3f;
+            sr.content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
             return sr;
         }
         private void OnDestroy()
@@ -257,6 +290,7 @@ namespace GameLevel.EventNodes
                 var btn = MakeButton(categoryScroll.content, cat, () => OpenCategory(c));
                 if (btn != null) categoryButtons[cat] = btn;
             }
+            if (categories.Count > 0) OpenCategory(categories.Keys.First());
             LayoutPanels();
         }
         private void OpenCategory(string category)

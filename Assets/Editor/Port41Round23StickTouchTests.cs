@@ -33,6 +33,7 @@ public static class Port41Round23StickTouchTests
                 yield return Wait(() => Board.Instance != null && InGameUIMgr.Instance != null
                     && GameAPP.theGameStatus == InGame, modeName + " opens the genuine Challenge 197 SeedBank");
                 var board = Board.Instance;
+                board.boardTag.disableSummonZombie = true;
                 var brushes = InGameUIMgr.Instance.cardOnBank.Where(slot => slot != null)
                     .Select(slot => slot.GetComponent<SpecialCard>()).Where(card => card != null)
                     .OrderBy(card => card.theSeedCost).ToArray();
@@ -84,12 +85,13 @@ public static class Port41Round23StickTouchTests
                     var existingDrops = new HashSet<DroppedCard>(board.GetComponentsInChildren<DroppedCard>());
                     var existingZombieCards = new HashSet<IZECard>(board.GetComponentsInChildren<IZECard>());
                     var existingRaiders = Raiders(board);
+                    int expectedRaiders = !selected.isZombie && selected.similarity < .7f
+                        ? board.roadNum * (board.theWave >= 30 ? 3 : 2) : 0;
                     yield return Pick(input, camera, picker, selected.name);
                     var newRaiders = Raiders(board).Except(existingRaiders).ToArray();
-                    Require((selected.similarity >= .48f && newRaiders.Length == 0)
-                        || (selected.similarity < .48f && newRaiders.Length > 0),
-                        $"E26 {fixture.Name} dispatches surprise zombies only below .48 "
-                        + $"(similarity={selected.similarity:F3}, new raiders={newRaiders.Length}).");
+                    Require(newRaiders.Length == expectedRaiders,
+                        $"E26 {fixture.Name} spawns surprise zombies only for plant sketches below 70% similarity "
+                        + $"(similarity={selected.similarity:F3}, raiders={newRaiders.Length}, expected={expectedRaiders}).");
                     Require(Active<MaLiangMenu>() == null && GameAPP.theGameStatus == InGame
                         && Mathf.Approximately(Time.timeScale, battleSpeed) && board.theSun == sunBefore - brush.theSeedCost
                         && brush.CD < brush.fullCD,

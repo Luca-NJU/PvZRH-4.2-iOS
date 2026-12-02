@@ -39,55 +39,57 @@ namespace GameLevel.EventNodes
         public override void Execute()
         {
             var node = Input<FloatVariableNode>("变量", null);
-            if (node != null)
+            if (node == null)
             {
-                float b = Input("操作数", 0f);
-                float a = node.Value;
-                if (!Finite(a) || !Finite(b)) { Reject("运算值必须有限"); return; }
-                float res = a;
-                switch (operation)
-                {
-                    case EventArithmeticOperation.加: res = a + b; break;
-                    case EventArithmeticOperation.减: res = a - b; break;
-                    case EventArithmeticOperation.乘: res = a * b; break;
-                    case EventArithmeticOperation.除: if (Mathf.Approximately(b, 0f)) { Reject("除数不能为0"); return; } res = a / b; break;
-                    case EventArithmeticOperation.取余: if (Mathf.Approximately(b, 0f)) { Reject("除数不能为0"); return; } res = a % b; break;
-                }
-                if (!Finite(res)) { Reject("小数运算溢出，原值保留"); return; }
-                node.Value = res;
+                Complete(false);
+                return;
             }
+            float a = node.Value;
+            float b = Input("操作数", 1f);
+            if (!Finite(a) || !Finite(b))
+            {
+                Reject("运算值必须有限");
+                return;
+            }
+            if ((operation == EventArithmeticOperation.除 || operation == EventArithmeticOperation.取余) && b == 0f)
+            {
+                Reject("除数不能为0");
+                return;
+            }
+            float result = operation switch
+            {
+                EventArithmeticOperation.加 => a + b,
+                EventArithmeticOperation.减 => a - b,
+                EventArithmeticOperation.乘 => a * b,
+                EventArithmeticOperation.除 => a / b,
+                EventArithmeticOperation.取余 => a % b,
+                _ => a
+            };
+            if (!Finite(result))
+            {
+                Reject("小数运算溢出，原值保留");
+                return;
+            }
+            node.Value = result;
             Complete(true);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort("数值A", PortType.Float), InputPort("数值B", PortType.Float) };
+            return new[] { InputPort("触发"), InputPort("变量", PortType.FloatVariable), InputPort("操作数", PortType.Float) };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort("结果", PortType.Float), OutputPort("有效", PortType.Bool) };
+            return new[]
+            {
+                OutputPort("完成"), OutputPort("失败"),
+                OutputPort("变量", PortType.FloatVariable), OutputPort("结果", PortType.Float)
+            };
         }
         public override T GetPortValue<T>(string port, T fallback)
         {
-            if (port != "结果" && port != "有效") return fallback;
-            float a = Input("数值A", 0f);
-            float b = Input("数值B", 0f);
-            bool valid = Finite(a) && Finite(b);
-            float res = 0f;
-            if (valid)
-            {
-                switch (operation)
-                {
-                    case EventArithmeticOperation.加: res = a + b; break;
-                    case EventArithmeticOperation.减: res = a - b; break;
-                    case EventArithmeticOperation.乘: res = a * b; break;
-                    case EventArithmeticOperation.除: if (Mathf.Approximately(b, 0f)) valid = false; else res = a / b; break;
-                    case EventArithmeticOperation.取余: if (Mathf.Approximately(b, 0f)) valid = false; else res = a % b; break;
-                    default: valid = false; break;
-                }
-            }
-            valid = valid && Finite(res);
-            if (port == "有效") return Result(valid, fallback);
-            return valid ? Result(res, fallback) : fallback;
+            if (port != "变量" && port != "结果") return fallback;
+            var variable = Input<FloatVariableNode>("变量", null);
+            return port == "变量" ? Result(variable, fallback) : Result(variable?.Value ?? 0f, fallback);
         }
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {

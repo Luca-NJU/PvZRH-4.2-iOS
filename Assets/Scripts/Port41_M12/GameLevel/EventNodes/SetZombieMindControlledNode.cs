@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class SetZombieMindControlledNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string zombie_PortName;
+        public string trigger_PortName = "触发";
+        public string zombie_PortName = "僵尸";
         private EventNodeBase zombieSourceNode;
         private string zombieSourcePort;
 
@@ -39,18 +39,21 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            var zombie = ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, null);
+            var zombie = ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, null);
             if (zombie == null) return;
             zombie.SetMindControl();
-            if (zombie.isMindControlled) TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Zombie, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return Array.Empty<PortDefinition>();
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

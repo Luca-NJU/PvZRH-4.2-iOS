@@ -15,12 +15,12 @@ MonoBehaviour:
   hasStats: 1
   data:
     thePlantType: GatlingPuff
-    attackInterval: 2.25
+    attackInterval: 1.5
     produceInterval: 0
     attackDamage: 20
     maxHealth: 300
     cd: 50
-    cost: 100
+    cost: 150
   notes: 机枪小喷菇
   layer: Default
   categories:

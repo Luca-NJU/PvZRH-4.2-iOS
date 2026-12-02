@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_铁卫3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13052;
+        public override AdvBuff BuffType => AdvBuff.Shooting_铁卫3;
         public override string Description => "狂战-铁卫：立即获得碾压保护、爆炸保护，并使全体植物立即获得25000护盾";
 
         public Shooting_铁卫3()

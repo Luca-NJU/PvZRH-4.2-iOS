@@ -4,7 +4,7 @@ public class HypnoQueen : HyponoEmperor
 {
     private bool retiring;
 
-    public void Summon()
+    public override void Summon()
     {
         if (retiring || board == null || GameAPP.theGameStatus != 0 || CreateZombie.Instance == null) return;
 
@@ -40,9 +40,8 @@ public class HypnoQueen : HyponoEmperor
     public override void AttributeEvent()
     {
         if (retiring || board == null || GameAPP.theGameStatus != 0) return;
-        if (anim != null) anim.SetTrigger("summon");
-        else Summon();
-        GameAPP.PlaySound(83);
+        base.AttributeEvent();
+        if (board.boardTag.isShooting) SetAttributeCountdown(2.5f);
     }
 
     public override void Die(int reason = 0)

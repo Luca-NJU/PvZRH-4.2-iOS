@@ -3,6 +3,8 @@ using UnityEngine;
 public class LadderZombie : DoorZombie
 {
     protected Plant ladderTarget;
+    private Renderer ladderHand1;
+    private Renderer ladderHand2;
 
     protected override void Awake()
     {
@@ -18,6 +20,20 @@ public class LadderZombie : DoorZombie
 
     protected override void GetHand()
     {
+        Transform inner = transform.Find("Zombie_ladder_innerarm_hand");
+        if (inner != null)
+            ladderHand1 = inner.GetComponent<Renderer>();
+        Transform outer = transform.Find("Zombie_ladder_outerarm_hand2");
+        if (outer != null)
+            ladderHand2 = outer.GetComponent<Renderer>();
+    }
+
+    public virtual void ReleaseLadderHands()
+    {
+        if (ladderHand1 != null)
+            ladderHand1.enabled = false;
+        if (ladderHand2 != null)
+            ladderHand2.enabled = false;
     }
 
     public virtual void AnimSetLadder()
@@ -55,6 +71,7 @@ public class LadderZombie : DoorZombie
     private void RemoveCarriedLadder(string trigger)
     {
         ladderTarget = null;
+        ReleaseLadderHands();
         if (theStatus == (int)ZombieStatus.WithLadder)
             theStatus = (int)ZombieStatus.Default;
         if (theSecondArmor != null)
@@ -62,6 +79,7 @@ public class LadderZombie : DoorZombie
         theSecondArmor = null;
         theSecondArmorHealth = 0;
         theSecondArmorType = 0;
+        theAttackTarget = null;
         anim?.SetTrigger(trigger);
     }
 
@@ -87,6 +105,19 @@ public class LadderZombie : DoorZombie
 
     protected override void SecondArmorFall()
     {
+        int order = TryGetComponent<UnityEngine.Rendering.SortingGroup>(out var group) ? group.sortingOrder + 1 : baseLayer + 29;
+        foreach (Transform child in transform)
+        {
+            if (child.name == "loseLadder")
+            {
+                child.gameObject.SetActive(true);
+                if (child.TryGetComponent<Renderer>(out var r))
+                {
+                    r.sortingLayerName = $"zombie{theZombieRow}";
+                    r.sortingOrder = order;
+                }
+            }
+        }
         LoseLadder();
     }
 

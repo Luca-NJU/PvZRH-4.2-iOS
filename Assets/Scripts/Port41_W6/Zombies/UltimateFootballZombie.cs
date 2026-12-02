@@ -13,11 +13,7 @@ public class UltimateFootballZombie : BlackFootballZombie
         attributeCountDown = 3.0f;
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public virtual void AttackEffect()
     {
@@ -62,15 +58,9 @@ public class UltimateFootballZombie : BlackFootballZombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage)
-    {
-        return Lawnf.ToInt(GetDamage(damage, type));
-    }
 
-    public override void Charred()
-    {
-        TakeDamage((int)DamageType.Explode, 1800);
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     public virtual void AttackEffect(Plant plant)
     {

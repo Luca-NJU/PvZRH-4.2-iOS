@@ -36,7 +36,7 @@ public class NuclearDoomCherry : Plant
         }
         if (radiationPrefab != null && b != null)
         {
-            Instantiate(radiationPrefab, transform.position, Quaternion.identity, b.transform);
+            b.boardAction.CreateRadiation(radiationPrefab, transform.position, dmg, (MixData.PlantType)thePlantType);
         }
         Vector3 shootPos = transform.position + new Vector3(0f, 0.5f, 0f);
         for (int i = 0; i < 8; i++)
@@ -51,7 +51,7 @@ public class NuclearDoomCherry : Plant
     {
         if (board != null && board.zombieArray != null)
         {
-            int dmg = Mathf.Max(300, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 3600));
+            int dmg = Mathf.Max(300, Port41ContentBootstrap.GetPlantAttackDamage(this, 3600));
             var list = new List<GameObject>(board.zombieArray);
             foreach (GameObject zGo in list)
             {

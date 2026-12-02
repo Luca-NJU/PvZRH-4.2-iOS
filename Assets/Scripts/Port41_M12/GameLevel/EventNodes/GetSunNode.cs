@@ -30,8 +30,8 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class GetSunNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string sunAmount_PortName;
+        public string trigger_PortName = "触发";
+        public string sunAmount_PortName = "阳光数量";
         private EventNodeBase sunAmountSourceNode;
         private string sunAmountSourcePort;
 
@@ -40,22 +40,18 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int amount = ReadInput(string.IsNullOrEmpty(sunAmount_PortName) ? "sunAmount" : sunAmount_PortName, ReadInput("阳光", 25));
-            Board.Instance?.GetSun(amount);
-            TriggerConnectedNodes("完成");
+            int amount = ReadInput(string.IsNullOrEmpty(sunAmount_PortName) ? "阳光数量" : sunAmount_PortName, ReadInput("阳光", 50));
+            Board.Instance?.GetSun(amount, true);
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(sunAmount_PortName) ? "sunAmount" : sunAmount_PortName, PortType.Int)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(sunAmount_PortName) ? "阳光数量" : sunAmount_PortName, PortType.Int, legacyName: "sunAmount")
             };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

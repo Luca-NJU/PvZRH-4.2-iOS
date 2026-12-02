@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 8000
     cd: 50
-    cost: 250
+    cost: 300
   notes: 火焰高坚果
   layer: Default
   categories:

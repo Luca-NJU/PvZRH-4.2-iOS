@@ -74,6 +74,7 @@ public partial class Board
 		public bool isRandomMix;
 		public bool isRandomMix2;
 		public bool freeGloveZombie;
+		public bool isGloveZombie { get => freeGloveZombie; set => freeGloveZombie = value; }
 		public bool disableMower;
 		public bool isHappyRandom;
 		public bool oppsiteBuff;
@@ -105,6 +106,7 @@ public partial class Board
 		public bool disableSelectCard;
 		public bool disableInInterlude;
 		public bool noRestart;
+		public bool isTowerDefense { get => isTowerDefence; set => isTowerDefence = value; }
 
 	}
 
@@ -113,11 +115,13 @@ public partial class Board
     public BoardData boardData = new BoardData();
     public List<MixData.PlantType> seedPool = new List<MixData.PlantType>();
     public bool cardBank = true;
+    public bool evebalance = true;
     public int cardCountLimit = 10;
     public int rowNum { get => roadNum; set => roadNum = value; }
     public int theCurrentPlantCount => Lawnf.GetAllPlants(this).Count;
     public bool disableSelectCard { get => boardTag.disableSelectCard; set => boardTag.disableSelectCard = value; }
     private SceneType? _sceneTypeOverride;
+    public SceneType SceneType => sceneType;
     public SceneType sceneType
     {
         get => _sceneTypeOverride ?? (SceneLayout != null ? SceneLayout.Type : (SceneType)UIMgr.GetSceneType(GameAPP.theBoardType, GameAPP.theBoardLevel));
@@ -125,7 +129,7 @@ public partial class Board
     }
     public float timeUntilNextWave { get => nextZombieWaveCountDown; set => nextZombieWaveCountDown = value; }
     public float bulletStrikeP;
-    public float bulletStrikeMultiplier = 1f;
+    public float bulletStrikeMultiplier = 1.5f;
     public float zombieDefenseMultiplier = 1f;
     public float sunEfficiency = 1f;
     public float moneyEfficiency = 1f;
@@ -165,14 +169,24 @@ public partial class Board
         return damageReporter;
     }
 
+    internal CardUI pendingCurseCard;
+
     public void UseSun(float count)
     {
-        if (Lawnf.TravelDebuff(37))
-            count *= 1.5f;
-        int amount = Mathf.RoundToInt(count);
-        theSun -= amount;
-        if (amount > 0 && boardStatistics != null)
-            boardStatistics.sunConsumed += amount;
+        var purchase = pendingCurseCard;
+        pendingCurseCard = null;
+        bool greedyPurchase = purchase != null && Mouse.Instance?.theCardOnMouse == purchase
+            && count == purchase.theSeedCost && Lawnf.TravelAdvanced(AdvBuff.Curse_贪婪诅咒);
+        float multiplier = Lawnf.TravelDebuff(37) ? 1.5f : 1f;
+        void Debit(float price)
+        {
+            int amount = (int)(price * multiplier);
+            theSun -= amount;
+            if (amount > 0 && boardStatistics != null)
+                boardStatistics.sunConsumed += amount;
+        }
+        Debit(count);
+        if (greedyPurchase) Debit(theSun / 2);
     }
 
     public BoxType GetBoxType(int column, int row)
@@ -194,19 +208,19 @@ public partial class Board
 
     public void GetPoint(float count, bool killZombie = false, bool hasEffect = false, UnityEngine.Vector2? effectPosition = null, bool applyBonuses = true)
     {
-        if (killZombie && TravelMgr.Instance != null && TravelMgr.Instance.data != null && TravelMgr.Instance.data.usePoint)
+        if (killZombie && TravelMgr.Instance != null && TravelMgr.Instance.data != null && TravelMgr.Instance.data.Invest)
             return;
         float mult = 1f;
         if (applyBonuses)
         {
             mult = Lawnf.TravelCurse() ? 2f : 1f;
-            if (boardTag.ultimateEndless)
-                mult = Mathf.Max(0f, mult - theCurrentSurvivalRound * 0.1f);
+            if ((isTravel || boardTag.isTravel) && Lawnf.TravelAdvanced(1023))
+                mult = Mathf.Max(0f, mult + 1.2f - theCurrentSurvivalRound * 0.1f);
             count *= mult;
             if (TravelMgr.Instance?.data != null)
                 count += count * TravelMgr.Instance.data.pointsBonus;
         }
-        thePoints += count;
+        thePoints = Mathf.Max(0f, thePoints + count);
     }
 
     public void SetHealthInTravel(Zombie z)
@@ -276,6 +290,19 @@ public partial class Board
     public void ChangeMap(UnityEngine.GameObject map)
     {
         if (map == null) return;
+        for (int i = transform.childCount - 1; i >= 0; i--)
+        {
+            Transform child = transform.GetChild(i);
+            if (child != null && child.gameObject != map && child.name == "Background")
+            {
+                child.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(child.gameObject);
+            }
+        }
+        if (map.transform.parent != transform)
+            map.transform.SetParent(transform, false);
+        map.name = "Background";
+        EvolutionModeDirector.SetFogEnabled(SceneLayout != null && SceneLayout.HasFog);
         EnsureGridSystem();
     }
 
@@ -299,8 +326,22 @@ public partial class Board
     {
         float amount = count * (sunEfficiency <= 0f ? 1f : sunEfficiency);
         if (boardTag.lessSun) amount *= 0.5f;
-        int next = theSun + Mathf.RoundToInt(amount);
-        int limit = allowOverMax ? 9999999 : maxSun;
+        if (AdvantureConfig.data?.CheckTalent((TalentType)14) == true) amount += 5f;
+        int next = theSun + (int)amount;
+        int cap = Lawnf.TravelAdvanced(1012) ? maxSun * 2 : maxSun;
+        if (!allowOverMax && next > cap)
+        {
+            int extraCharge = (next - cap) / 50;
+            if (extraCharge > 0)
+            {
+                foreach (var p in Lawnf.GetAllPlants(this))
+                {
+                    if (p is GoldSunflower gsf && p.thePlantHealth > 0)
+                        gsf.AddExcessSunCharge(extraCharge);
+                }
+            }
+        }
+        int limit = allowOverMax ? 9999999 : cap;
         theSun = Mathf.Clamp(next, 0, Mathf.Max(0, limit));
         if (amount > 0f) OnGetSun();
     }
@@ -405,25 +446,22 @@ public partial class Board
             AdvanceCustomTravelRound();
             return;
         }
-        if (theCurrentSurvivalRound >= 21 && TravelMgr.Instance?.data != null && TravelMgr.Instance.data.Invest)
-        {
-            TravelMgr.Instance.OnBoardEnd(this);
-        }
+        if (this != Instance) return;
+        TravelMgr.Instance?.OnBoardEnd(this);
         theCurrentSurvivalRound++;
         theWave = 0;
         droppedAwardOrOver = false;
-        if (boardTag.randomTravel)
-        {
-            sceneType = MapData_cs.GetRandomTravelSceneType();
-        }
-        SaveMgr.SaveBoard(GameAPP.theBoardLevel);
+        if (TravelMgr.IsLegacyPreset(GameAPP.theBoardLevel))
+            nextTravelScene = TravelMgr.LegacyScene(GameAPP.theBoardLevel, theCurrentSurvivalRound, null);
+
         UIResourcesLoader.PopAll();
         Time.timeScale = GameAPP.gameSpeed;
         if ((isTravel || boardTag.isTravel) && Application.isPlaying)
         {
-            UIMgr.EnterTravelGame(GameAPP.theBoardType, GameAPP.theBoardLevel, theCurrentSurvivalRound);
+            SaveMgr.EnterNextTravelBoard(this);
             return;
         }
+        SaveMgr.SaveBoard(GameAPP.theBoardLevel);
         GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
         InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel, theCurrentSurvivalRound);
     }

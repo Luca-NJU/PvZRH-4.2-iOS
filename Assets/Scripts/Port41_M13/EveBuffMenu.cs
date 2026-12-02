@@ -53,6 +53,7 @@ public class EveBuffMenu : BaseMenu
     public int lookRow;
     public GameObject quitButton;
     private IZBottomMenu hiddenToolbar;
+    private bool draftCompleted;
     private Board openingBoard;
     private EveManager openingManager;
 
@@ -102,7 +103,7 @@ public class EveBuffMenu : BaseMenu
     }
     public override void OnExit()
     {
-        if (look || openingBoard == null || openingBoard != Board.Instance) return;
+        if (!draftCompleted || look || openingBoard == null || openingBoard != Board.Instance) return;
         var status = (GameAPP.GameStatus)GameAPP.theGameStatus;
         if (status != GameAPP.GameStatus.OpenOptions && status != GameAPP.GameStatus.Pause) return;
         Time.timeScale = GameAPP.config != null && GameAPP.config.gameSpeed > 0f ? GameAPP.config.gameSpeed : 1f;
@@ -112,17 +113,18 @@ public class EveBuffMenu : BaseMenu
     }
     private void PerformAISelection(int row)
     {
+        var data = EveManager.Instance?.newEveData;
+        if (data == null) return;
         if (windows != null)
         {
-            var available = windows.FindAll(w => w != null && w.gameObject.activeInHierarchy && !w.selected);
+            var available = windows.FindAll(w => w != null && w.gameObject.activeInHierarchy
+                && !w.selected && !data.CheckBuff(w.buffType, row));
             if (available.Count > 0)
             {
                 SelectOptionGiveRow(available.GetRandom(), row);
                 return;
             }
         }
-        var data = EveManager.Instance?.newEveData;
-        if (data == null) return;
         var all = Enum.GetValues(typeof(EveBuff)).Cast<EveBuff>().ToList();
         all.RemoveAll(b => data.CheckBuff(b, row));
         if (all.Count > 0) data.GetBuff(all.GetRandom(), row);
@@ -146,9 +148,16 @@ public class EveBuffMenu : BaseMenu
             || !UIModalInput.CanReceive(this)) return;
         SelectOptionGiveRow(window, data.selectedRow);
         PerformSelectionsAfterPlayer();
+        draftCompleted = true;
         GameAPP.PlaySound(14);
         PopMenu();
     }
+    public override void PopMenu()
+    {
+        if (look || draftCompleted || openingBoard == null || openingBoard != Board.Instance)
+            base.PopMenu();
+    }
+
     private void SelectOptionGiveRow(EveOptionWindow window, int row)
     {
         EveManager.Instance?.newEveData?.GetBuff(window.buffType, row);
@@ -224,7 +233,7 @@ public class EveBuffMenu : BaseMenu
 
     private void Start()
     {
-        if (quitButton != null) quitButton.SetActive(true);
+        if (quitButton != null) quitButton.SetActive(look);
         if (look) LookWindow();
         else InitWindows();
     }

@@ -29,7 +29,7 @@ namespace GameLevel.EventNodes
 {
     public class GetAllPlantsNode : EventNodeBase
     {
-        public string plants_PortName;
+        public string plants_PortName = "全部植物";
 
         public GetAllPlantsNode()
         {
@@ -40,7 +40,7 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(plants_PortName) ? "plants" : plants_PortName, PortType.PlantList) };
+            return new[] { OutputPort(string.IsNullOrEmpty(plants_PortName) ? "全部植物" : plants_PortName, PortType.PlantList, legacyName: "plants") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {

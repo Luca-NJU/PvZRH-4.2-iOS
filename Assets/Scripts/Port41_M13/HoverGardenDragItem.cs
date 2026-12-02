@@ -62,8 +62,11 @@ public class HoverGardenDragItem : MonoBehaviour, IBeginDragHandler, IEventSyste
     private static HoverGardenDragItem dragSource;
     private HoverGardenManager dragOwner;
     private int dragPointerId;
+    private bool dragUsesTouchInput;
 
     private bool HasStandaloneTouchOwner => TryGetComponent<GardenToolTouch>(out var touch) && touch.isActiveAndEnabled;
+    internal bool DragContactIsLive => !dragUsesTouchInput || (M16WorldPointer.TryRead(dragPointerId, out _, out var phase)
+        && phase != TouchPhase.Canceled);
 
     public HoverGardenDragItem()
     {
@@ -80,6 +83,7 @@ public class HoverGardenDragItem : MonoBehaviour, IBeginDragHandler, IEventSyste
             dragSource = this;
             dragOwner = owner;
             dragPointerId = eventData.pointerId;
+            dragUsesTouchInput = dragPointerId >= 0 && M16WorldPointer.TryRead(dragPointerId, out _, out _);
         }
     }
     public virtual void OnDrag(PointerEventData eventData)
@@ -91,24 +95,27 @@ public class HoverGardenDragItem : MonoBehaviour, IBeginDragHandler, IEventSyste
         if (dragSource != this || eventData == null || eventData.pointerId != dragPointerId) return;
         var owner = dragOwner;
         bool canDrop = OwnsDrag(eventData);
-        dragSource = null;
-        dragOwner = null;
+        bool wasDragged = Dragged;
+        ReleaseDragCapture();
         if (canDrop) owner.EndVisualDrag(eventData.position);
-        else if (Dragged && owner != null) owner.CancelVisualDrag();
-        Dragged = false;
+        else if (wasDragged && owner != null) owner.CancelVisualDrag();
     }
     private bool OwnsDrag(PointerEventData eventData)
     {
-        return !HasStandaloneTouchOwner && Dragged && dragSource == this && dragOwner != null
+        return !HasStandaloneTouchOwner && Dragged && dragSource == this && dragOwner != null && DragContactIsLive
             && dragOwner == HoverGardenManager.Instance && eventData != null && eventData.pointerId == dragPointerId;
     }
     private void OnDisable()
     {
         if (dragSource != this) return;
-        var owner = dragOwner;
-        dragSource = null;
+        if (Dragged && dragOwner != null) dragOwner.CancelVisualDrag();
+        else ReleaseDragCapture();
+    }
+    internal void ReleaseDragCapture()
+    {
+        if (dragSource == this) dragSource = null;
         dragOwner = null;
-        if (Dragged && owner != null) owner.CancelVisualDrag();
+        dragUsesTouchInput = false;
         Dragged = false;
     }
     public virtual void OnPointerClick(PointerEventData eventData)

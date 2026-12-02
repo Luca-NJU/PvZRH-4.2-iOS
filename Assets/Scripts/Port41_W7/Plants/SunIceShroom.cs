@@ -46,7 +46,7 @@ public class SunIceShroom : Producer
     public virtual void AnimExplode()
     {
         if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800);
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
         new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: dmg);
         GameAPP.PlaySound(57, 0.5f, 1f);

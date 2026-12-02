@@ -61,25 +61,7 @@ namespace GameLevel.RogueShooting
             if (token.IsCancellationRequested || board == null || Board.Instance != board || !board.boardTag.rogueShooting)
                 return;
 
-            InitZombieList.InitZombie((int)LevelType.Challenge, GameAPP.theBoardLevel);
-            var schedule = InitZombieList.zombieList;
-            if (schedule == null || GameAPP.zombiePrefab == null) return;
-
-            // The shared scheduler allocates spawn slots. Apply the shooting roster
-            // to those slots when this debuff rebuilds the schedule.
-            int endWave = Mathf.Min(board.theMaxWave - 1, schedule.GetLength(1) - 1);
-            for (int wave = board.theWave + 1; wave <= endWave; wave++)
-            {
-                var pool = ShootingManager.GetZombiePool(wave, ShootingManager.randomType)
-                    .Where(type => GameAPP.zombiePrefab[(int)type] != null).ToArray();
-                if (pool.Length == 0) continue;
-                for (int slot = 0; slot < schedule.GetLength(0); slot++)
-                {
-                    int zombieType = schedule[slot, wave];
-                    if (zombieType >= 0 && !TypeMgr.IsBossZombie(zombieType))
-                        schedule[slot, wave] = (int)pool[UnityEngine.Random.Range(0, pool.Length)];
-                }
-            }
+            InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel);
         }
     }
 }

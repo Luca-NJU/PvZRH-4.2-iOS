@@ -6,20 +6,20 @@ namespace GameLevel.EventNodes
     {
         public IntToFloatNode() { }
 
-        public string int_PortName;
-        public string float_PortName;
+        public string int_PortName = "整数";
+        public string float_PortName = "浮点数";
 
-        private string ValuePort => string.IsNullOrEmpty(int_PortName) ? "int" : int_PortName;
-        private string ResultPort => string.IsNullOrEmpty(float_PortName) ? "float" : float_PortName;
+        private string ValuePort => string.IsNullOrEmpty(int_PortName) ? "整数" : int_PortName;
+        private string ResultPort => string.IsNullOrEmpty(float_PortName) ? "浮点数" : float_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(ValuePort, PortType.Int)
+            InputPort(ValuePort, PortType.Int, legacyName: "int")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(ResultPort, PortType.Float)
+            OutputPort(ResultPort, PortType.Float, legacyName: "float")
         };
 
         public override T GetPortValue<T>(string portName, T defaultValue) =>

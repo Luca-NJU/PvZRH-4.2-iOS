@@ -1,45 +1,27 @@
 using UnityEngine;
 
-public class Bullet_cherryJalapeno : Bullet
+public class Bullet_cherryJalapeno : Bullet_pierce
 {
+    protected override int PenetrationLimit => 1_000_000;
+    protected override bool PierceLobbedImpact => true;
+
     protected override void HitZombie(GameObject zombie)
     {
-        if (Z.Contains(zombie))
+        if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target))
         {
-            hasHitTarget = false;
+            HitLand();
             return;
         }
-        Z.Add(zombie);
-        hitTimes++;
-        if (zombie.TryGetComponent<Zombie>(out var z))
-        {
-            z.TakeDamage(10, Mathf.Max(theBulletDamage, 300));
-            z.SetJalaed();
-            PlaySound(z);
-        }
-        if (GameAPP.particlePrefab[14] != null && Board.Instance != null)
-        {
-            GameObject fx = Object.Instantiate(GameAPP.particlePrefab[14], transform.position, Quaternion.identity, Board.Instance.transform);
-            if (fx.TryGetComponent<BombCherry>(out var bc))
-            {
-                bc.bombRow = theBulletRow;
-                bc.bombType = 2;
-            }
-        }
-        if (hitTimes >= 8)
-        {
-            Die();
-        }
-        else
-        {
-            hasHitTarget = false;
-        }
+
+        new BoardAction(target.board).CreateCherryExplode(transform.position, target.theZombieRow,
+            CherryBombType.Bullet, Damage, (int)fromType);
+        target.KnockBack(0.2f, 2);
     }
 
     public override void HitLand()
     {
-        if (Board.Instance != null)
-            new BoardAction(Board.Instance).CreateCherryExplode(transform.position, theBulletRow, CherryBombType.Normal, Mathf.Max(300, theBulletDamage));
+        new BoardAction(Board.Instance).CreateCherryExplode(transform.position, theBulletRow,
+            CherryBombType.Bullet, Damage, (int)fromType);
         Die();
     }
 }

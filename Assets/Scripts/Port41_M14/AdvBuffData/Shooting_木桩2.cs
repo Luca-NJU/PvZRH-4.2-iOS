@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_木桩2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13003;
+        public override AdvBuff BuffType => AdvBuff.Shooting_木桩2;
         public override string Description => "群攻-木桩：木桩僵尸的均摊比例提升至100%";
 
         public Shooting_木桩2()

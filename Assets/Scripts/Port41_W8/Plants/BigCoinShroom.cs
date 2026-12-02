@@ -45,7 +45,7 @@ public class BigCoinShroom : Producer
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(69, transform.position, thePlantRow);
         GameAPP.PlaySound(66, 0.5f, 1f);
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
-            if (z != null && Lawnf.InLandStatus(z)) z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
+            if (z != null && Lawnf.InLandStatus(z)) z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 900));
         return true;
     }
 }

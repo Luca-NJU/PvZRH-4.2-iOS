@@ -19,18 +19,18 @@ public class ProjectileZombie : Zombie
         theHealth = 1000f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (shadow == null || Mouse.Instance == null) return;
         float x = transform.position.x;
         shadow.transform.SetPositionAndRotation(new Vector3(x, Mouse.Instance.GetLandY(x, theZombieRow), 0f),
             Quaternion.identity);
     }
 
-    protected override void FixedUpdate()
+    protected override void OnFixedUpdate()
     {
-        base.FixedUpdate();
+        base.OnFixedUpdate();
         if (GameAPP.theGameStatus == 0 && theStatus != 1) RbUpdate();
     }
 
@@ -59,7 +59,7 @@ public class ProjectileZombie : Zombie
     protected override void BodyTakeDamage(int theDamage) => theHealth -= theDamage;
     public override bool CanAttack(IDamageable target) => false;
     public virtual void CanAttack() { }
-    public virtual void PositionUpdate() { }
+    public override void PositionUpdate() { }
     public override void AddPoisonLevel() { }
     public override void BeSmall(float scale = 0.7f) { }
     public override void Buttered(float time = 4f, bool sprite = true) { }

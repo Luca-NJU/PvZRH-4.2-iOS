@@ -73,10 +73,14 @@ public class Zuma : MonoBehaviour
     public List<ZumaBall> ballSegmentList = new List<ZumaBall>();
     [SerializeField]
     private List<BackSegment> backSegmentList = new List<BackSegment>();
-    private readonly float backSpeed = 0.08f;
+    private const float BackSpeed = 15f;
     private readonly List<ZumaBall> searchDestoryList = new List<ZumaBall>();
     private readonly List<ZumaBall> fallBackList = new List<ZumaBall>();
-    private const float BallSpacingProgress = 0.03f;
+    private MapConfig map;
+    // ZumaBall and both path samplers expose normalized progress. Convert PC sample units at that boundary.
+    private float BallSpacingProgress => 1f / Mathf.Max(1, PathPointCount - 1);
+    private int PathPointCount => map != null && map.pathPointList?.Count > 1
+        ? map.pathPointList.Count : BezierPathController.Instance?.ballPointList.Count ?? 0;
 
     public Zuma()
     {
@@ -84,8 +88,8 @@ public class Zuma : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        if (headSpeed <= 0f) headSpeed = 0.045f;
-        if (maxSpeed <= 0f) maxSpeed = 0.25f;
+        map = GetComponent<MapConfig>();
+        headSpeed = maxSpeed = 15f;
     }
     internal void RemoveBallFromChain(ZumaBall ball)
     {
@@ -146,7 +150,7 @@ public class Zuma : MonoBehaviour
             int g = 0;
             while (cur != null && g++ < 512)
             {
-                if (cur.IsArriveFailHole())
+                if (cur.progress >= 1f)
                 {
                     gameOver = true;
                     GameAPP.PlaySound(40);
@@ -200,7 +204,7 @@ public class Zuma : MonoBehaviour
         }
         var head = ballSegmentList[0];
         if (head == null) { RemoveSegmentAt(0); return; }
-        head.progress = Mathf.Min(1f, head.progress + Mathf.Max(0.01f, headSpeed) * Time.deltaTime);
+        head.progress = Mathf.Min(1f, head.progress + headSpeed * BallSpacingProgress * Time.deltaTime);
         UpdateBallProgress(head);
         var cur = head;
         int g = 0;
@@ -212,19 +216,18 @@ public class Zuma : MonoBehaviour
             cur = cur.Next;
         }
         var tail = ballSegmentList[ballSegmentList.Count - 1]?.Tail;
-        if (summonBallCount < maxBallCount && tail != null && tail.ISExitStartHole() && tail.progress >= BallSpacingProgress)
+        while (summonBallCount < maxBallCount && tail != null && tail.progress >= BallSpacingProgress)
         {
             var added = SpawnRoadBall(Mathf.Max(0f, tail.progress - BallSpacingProgress));
             tail.Next = added;
             added.Pre = tail;
+            tail = added;
         }
     }
 
     private ZumaBall SpawnRoadBall(float progress)
     {
-        var path = BezierPathController.Instance;
-        Vector3 start = path != null ? path.GetPosition(progress) : transform.position;
-        var ball = CreateBall(start, Quaternion.identity, GetRoadBallType());
+        var ball = CreateBall(GetPathPosition(progress), Quaternion.identity, GetRoadBallType());
         ball.theBallStatus = ZumaBall.BallStatus.OnRoad;
         ball.progress = progress;
         summonBallCount++;
@@ -274,7 +277,7 @@ public class Zuma : MonoBehaviour
             int trailingIndex = segment + 1;
             ballSegmentList.Insert(trailingIndex, after);
             ShiftBackSegments(trailingIndex, 1);
-            StartBack(segment, backSpeed);
+            StartBack(segment, BackSpeed);
         }
 
         foreach (var ball in run)
@@ -312,7 +315,7 @@ public class Zuma : MonoBehaviour
 
     private void SegmentBack(BackSegment segment)
     {
-        float distance = segment.speed * Time.deltaTime;
+        float distance = segment.speed * BallSpacingProgress * Time.deltaTime;
         for (var ball = ballSegmentList[segment.segment]; ball != null; ball = ball.Next)
         {
             ball.progress = Mathf.Max(0f, ball.progress - distance);
@@ -372,9 +375,10 @@ public class Zuma : MonoBehaviour
     }
     private IEnumerator Start()
     {
-        yield return null;
         if (ballSegmentList.Count == 0 && !gameOver)
-            ballSegmentList.Add(SpawnRoadBall(0.05f));
+            ballSegmentList.Add(SpawnRoadBall(0f));
+        yield return new WaitForSeconds(2f);
+        headSpeed = maxSpeed = 1.5f;
     }
     private void StartBack(int segment, float speed, int combo = 1)
     {
@@ -399,9 +403,16 @@ public class Zuma : MonoBehaviour
 
     private void UpdateBallProgress(ZumaBall ball)
     {
-        if (ball == null) return;
-        if (BezierPathController.Instance != null)
-            ball.transform.position = BezierPathController.Instance.GetPosition(ball.progress);
+        if (ball != null && PathPointCount > 1)
+            ball.transform.position = GetPathPosition(ball.progress);
+    }
+
+    private Vector3 GetPathPosition(float progress)
+    {
+        if (map != null && map.pathPointList?.Count > 1)
+            return map.GetPosition(progress);
+        var path = BezierPathController.Instance;
+        return path != null ? path.GetPosition(progress) : transform.position;
     }
     private void Victory()
     {

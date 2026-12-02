@@ -38,7 +38,7 @@ public class UltimateBigSniper : Shooter
         return Lawnf.GetNearestZombie(transform.position, anyRow ? -1 : thePlantRow, rangeX);
     }
 
-    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
+    protected override GameObject FireShot() { if (board == null) return null; int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); var _portGo = Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); return _portGo; }
 
     public virtual void AnimShoot2Start()
     {
@@ -54,7 +54,7 @@ public class UltimateBigSniper : Shooter
 
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
     }
     public virtual LineRenderer DrawLine(Vector2 start, Vector2 end, bool isExtra = false, GameObject prefab = null)
     {
@@ -96,12 +96,13 @@ public class UltimateBigSniper : Shooter
         {
             if (h.collider != null && h.collider.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
             {
-                z.TakeDamage(0, dmg);
+                z.TakeSourcedDamage(DamageType.Normal, dmg, (MixData.PlantType)thePlantType);
                 if (Lawnf.TravelUltimate(20))
                     AoeDamage.MidBomb(z.transform.position, 1.5f, zombieLayer, z.theZombieRow, dmg / 2, (int)thePlantType);
                 ParticleManager.Instance?.SetParticle(27, z.transform.position, Mathf.Clamp(z.theZombieRow, 0, 11));
             }
         }
+        ConsumeHealthIfHigh();
         GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
     }
     public virtual void Instead()
@@ -117,8 +118,8 @@ public class UltimateBigSniper : Shooter
     }
     public override bool OnClicked(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        if (mouse == null || board == null) return false;
+        CreateCannonTarget(mouse);
         return true;
     }
     public override void OnCreate(int theColumn, int theRow)
@@ -146,10 +147,28 @@ public class UltimateBigSniper : Shooter
         Vector2 start = laserStart != null ? (Vector2)laserStart.position : (Vector2)transform.position;
         HitZombies(start, angle, (MixData.PlantType)thePlantType);
     }
-    public virtual void SetTargetByMouse()
+    public override void SetTargetByMouse(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 107, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        targetPlant = null;
+        if (mouse == null) return;
+        foreach (Plant p in Lawnf.Get1x1Plants(mouse.theMouseColumn, mouse.theMouseRow))
+        {
+            if (p != null && (p.thePlantType == 949 || p.thePlantType == 982))
+                targetPlant = p;
+        }
+        if (targetPlant == null) return;
+        if (targetPlant.thePlantHealth <= 0 || targetPlant.thePlantColumn <= thePlantColumn + 1
+            || (targetPlant.thePlantType != 949 && targetPlant.thePlantType != 982))
+        {
+            targetPlant = null;
+            return;
+        }
+        if (targetPlant.transform != null)
+        {
+            float limit = (maxAngle > 0f ? maxAngle : 60f) * 3f;
+            if (Mathf.Abs(CalculateAngle(targetPlant.transform.position)) > limit)
+                targetPlant = null;
+        }
     }
     public virtual Bullet Shoot1()
     {
@@ -167,27 +186,40 @@ public class UltimateBigSniper : Shooter
 
     private float ApplyLowHealthBonus(float dmg)
     {
-        int lvl = Lawnf.TravelUltimateLevel(14);
-        if (lvl == 2 && thePlantHealth < thePlantMaxHealth * 0.5f)
+        int lvl = Lawnf.TravelUltimateLevel(21);
+        if (lvl == 2 && thePlantHealth <= thePlantMaxHealth / 16)
         {
-            return dmg * 1.5f;
+            return dmg * 2f;
         }
         return dmg;
     }
 
     private float ApplyUltimateBuffs(float dmg)
     {
-        if (Lawnf.TravelUltimate(15)) return dmg * 3.0f;
+        if (Lawnf.TravelUltimate(20)) return dmg * 3.0f;
         return dmg;
     }
 
-    protected virtual int GetDamage(int damage)
+    protected override int GetDamage(int damage)
     {
-        if (Lawnf.TravelUltimate(15) && thePlantHealth < thePlantMaxHealth)
+        if (Lawnf.TravelUltimate(21))
         {
-            return Mathf.Max(1, damage / 2);
+            int lowThreshold = thePlantMaxHealth / 16;
+            if (thePlantHealth > lowThreshold)
+                return Mathf.FloorToInt((float)thePlantHealth / Mathf.Max(1, thePlantMaxHealth) * damage);
+            return damage >= lowThreshold * 2 ? 1 : 0;
         }
         return Mathf.Max(0, damage);
+    }
+
+    public override void TakeDamage(int damage)
+    {
+        if (damage > 0 && Lawnf.TravelUltimate(21))
+        {
+            damage = GetDamage(damage);
+            if (damage <= 0) return;
+        }
+        base.TakeDamage(damage);
     }
 
     private float CalculateAngle(Vector2 targetPosition)
@@ -228,22 +260,20 @@ public class UltimateBigSniper : Shooter
         float dmg = CalculateBaseDamage();
         dmg = ApplyLowHealthBonus(dmg);
         dmg = ApplyUltimateBuffs(dmg);
-        if (Lawnf.TravelUltimate(14) && thePlantHealth == thePlantMaxHealth) dmg *= 3.0f;
         return Mathf.Max(1, Mathf.RoundToInt(dmg));
     }
 
     private float CalculateBaseDamage()
     {
-        float ratio = thePlantMaxHealth > 0 ? (float)thePlantHealth / thePlantMaxHealth : 1f;
-        float mult = Mathf.Clamp(2.0f - ratio, 1.0f, 3.0f);
-        return Mathf.Max(20f, attackDamage * mult);
+        float ratio = thePlantMaxHealth > 0 ? Mathf.Clamp01((float)thePlantHealth / thePlantMaxHealth) : 1f;
+        return Mathf.Max(20f, attackDamage * (3f - 2f * ratio));
     }
 
     private void ConsumeHealthIfHigh()
     {
-        if (thePlantHealth > thePlantMaxHealth * 0.5f)
+        if (thePlantHealth > thePlantMaxHealth / 16)
         {
-            TakeDamage(Mathf.Max(10, thePlantMaxHealth / 20));
+            TakeDamage(Mathf.Max(1, thePlantMaxHealth / 20));
         }
     }
 

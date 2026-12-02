@@ -12,16 +12,16 @@ public class UltimateGatlingBlover : Shooter
     {
         base.Awake();
         isFly = true;
-        if (Lawnf.TravelUltimate(3)) AddSpeed(1f);
     }
 
     protected override void Start()
     {
         base.Start();
+        if (Lawnf.TravelUltimate(3)) AddSpeed(1f);
         if (board == null || Lawnf.GetPlantCount((MixData.PlantType)thePlantType, board) <= board.roadNum * 2)
             return;
 
-        Lawnf.SetDroppedCard(GetShotOrigin(), MixData.PlantType.SuperCherryGatling);
+        Lawnf.SetDroppedCard(GetShotOrigin(), MixData.PlantType.UltimateGatling);
         InGameText.Instance?.EnableText("究极浮空樱桃机枪数量已达上限", 3f);
         Die();
     }
@@ -54,12 +54,13 @@ public class UltimateGatlingBlover : Shooter
         if (!LaunchCherry(origin, damage)) return;
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
 
-        if (!Lawnf.TravelAdvanced(3006) || !HasDoomScaredyOnTile()) return;
-        for (int i = 0; i < 7 && i < coordination; i++)
+        if (!Lawnf.TravelAdvanced(AdvBuff.无限火力) || !HasDoomScaredyOnTile()) return;
+        int extraShots = Mathf.Min(7, Mathf.FloorToInt(coordination));
+        for (int i = 0; i < extraShots; i++)
         {
             Vector3 offset = new Vector3(Random.Range(-0.5f, 0.5f), Random.Range(-0.5f, 0.5f), 0f);
-            float multiplier = i == 6 ? 1f + Mathf.Max(0f, coordination - 7f) : 1f;
-            LaunchCherry(origin + offset, Mathf.RoundToInt(damage * multiplier));
+            int bonus = i == 6 ? (int)(100f * Mathf.Max(0f, coordination - 7f)) : 0;
+            LaunchCherry(origin + offset, damage + bonus);
         }
         coordination += 0.05f;
     }
@@ -103,7 +104,7 @@ public class UltimateGatlingBlover : Shooter
         if (deathStarted) return;
         deathStarted = true;
         if (reason == (int)DieReason.ByShovel && board != null)
-            Lawnf.SetDroppedCard(GetShotOrigin(), MixData.PlantType.SuperCherryGatling);
+            Lawnf.SetDroppedCard(GetShotOrigin(), MixData.PlantType.UltimateGatling);
         base.Die(reason);
     }
 

@@ -2,7 +2,7 @@ using UnityEngine;
 
 public static class Port41BulletHelper
 {
-    public static GameObject SpawnBullet(float x, float y, int row, int bulletType, int movingWay, int damage = -1)
+    public static GameObject SpawnBullet(float x, float y, int row, int bulletType, int movingWay, int damage = -1, int fromPlantType = -1)
     {
         if (Board.Instance == null || CreateBullet.Instance == null)
         {
@@ -22,6 +22,8 @@ public static class Port41BulletHelper
                     b.theBulletType = bulletType;
                     b.theBulletRow = row;
                     b.theMovingWay = movingWay;
+                    if (fromPlantType >= 0)
+                        b.fromType = (MixData.PlantType)fromPlantType;
                     if (damage > 0)
                     {
                         b.theBulletDamage = damage;
@@ -39,16 +41,17 @@ public static class Port41BulletHelper
 
         int safeType = (bulletType >= 0 && GameAPP.bulletPrefab[bulletType] != null) ? bulletType : 0;
         GameObject stdGo = CreateBullet.Instance.SetBullet(x, y, row, safeType, movingWay);
-        if (stdGo != null && damage > 0 && stdGo.TryGetComponent<Bullet>(out var sb))
+        if (stdGo != null && stdGo.TryGetComponent<Bullet>(out var sb))
         {
-            sb.theBulletDamage = damage;
+            if (damage > 0) sb.theBulletDamage = damage;
+            if (fromPlantType >= 0) sb.fromType = (MixData.PlantType)fromPlantType;
         }
         return stdGo;
     }
 
-    public static GameObject SpawnLobbedBullet(float x, float y, int row, GameObject targetZombie, int bulletType, int damage = -1, float arcHeight = 1.6f, float flightTime = 0.8f)
+    public static GameObject SpawnLobbedBullet(float x, float y, int row, GameObject targetZombie, int bulletType, int damage = -1, float arcHeight = 1.6f, float flightTime = 0.8f, int fromPlantType = -1)
     {
-        GameObject go = SpawnBullet(x, y, row, bulletType, -1, damage);
+        GameObject go = SpawnBullet(x, y, row, bulletType, -1, damage, fromPlantType);
         if (go == null)
         {
             return null;

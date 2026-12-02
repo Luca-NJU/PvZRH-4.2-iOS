@@ -37,8 +37,7 @@ public class PVPRandomManager : MonoBehaviour
     public int p2Health = 10;
     private float speed = 1f;
     private float timer;
-    private float timerUntilStart;
-    private float pendingSun;
+    private float timerUntilStart = 15f;
 
     private bool InActivePlay => isActiveAndEnabled && board != null && board == Board.Instance && !board.over
         && GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame;
@@ -64,13 +63,25 @@ public class PVPRandomManager : MonoBehaviour
         playerZombieGrids.Clear();
         aiPlantGrids.Clear();
         aiZombieGrids.Clear();
-        int rows = board != null ? Mathf.Max(1, board.roadNum) : 6;
-        for (int r = 0; r < rows; r++)
+        if (board == null) return;
+        sun = 500f;
+        int divider = board.config?.redLineColumn ?? 5;
+        for (int col = 0; col < board.columnNum; col++)
         {
-            for (int c = 0; c <= 4; c++)
+            for (int row = 0; row < board.roadNum; row++)
             {
-                if (r < 3) { playerPlantGrids.Add(new Vector2Int(c, r)); aiZombieGrids.Add(new Vector2Int(8 - c, r)); }
-                else { aiPlantGrids.Add(new Vector2Int(c, r)); playerZombieGrids.Add(new Vector2Int(8 - c, r)); }
+                bool left = col < divider;
+                bool top = row < 3;
+                bool plantSide = top && left;
+                bool zombieSide = !top && !left;
+                var cells = top ? (left ? playerPlantGrids : aiZombieGrids)
+                    : (left ? aiPlantGrids : playerZombieGrids);
+                var cell = new Vector2Int(col, row);
+                cells.Add(cell);
+                var guard = new GameObject("PVP planting rule").AddComponent<PVPRandomPlantingRule>();
+                guard.transform.SetParent(board.transform, false);
+                guard.Initialize(board, cell, plantSide, zombieSide);
+                Board.TrackInstance(ref board.griditemArray, guard.gameObject);
             }
         }
         GameAPP.ChangeMusic(MusicType.UltimateBattle);
@@ -85,87 +96,67 @@ public class PVPRandomManager : MonoBehaviour
             if (texts[i] != null)
                 texts[i].text = $"{p1Health} : {p2Health}";
         }
-        float dt = Time.deltaTime * speed;
-        timer += dt;
-        timerUntilStart += dt;
-        sun += dt * 25f;
-        AccruePlayerSun(dt * 25f);
-        if (timer >= 4f)
+        if (timerUntilStart > 0f)
         {
-            timer = 0f;
-            AISetPlant();
-            AISetZombie();
-        }
-        if (timerUntilStart >= 180f)
-        {
+            timerUntilStart -= Time.deltaTime;
+            if (Lawnf.GetAllPlants(board).Count == 0 && timerUntilStart > 0f) return;
             timerUntilStart = 0f;
             InGameText.Instance?.TimeOver();
         }
-    }
-
-    private void AccruePlayerSun(float amount)
-    {
-        // Board.GetSun rounds each credit. Keep fractional income until it reaches a whole sun.
-        float rate = board.sunEfficiency > 0f ? board.sunEfficiency : 1f;
-        if (board.boardTag.lessSun) rate *= 0.5f;
-        pendingSun += amount * rate;
-        int credit = Mathf.FloorToInt(pendingSun);
-        if (credit <= 0) return;
-        pendingSun -= credit;
-        board.GetSun(credit / rate, false);
-    }
-
-    private void AISetPlant()
-    {
-        if (board == null || CreatePlant.Instance == null || aiPlantGrids.Count == 0) return;
-        var avail = new List<Vector2Int>(aiPlantGrids);
-        for (int i = avail.Count - 1; i >= 0; i--)
+        speed = Mathf.Min(10f, speed + Time.deltaTime * 0.01f);
+        timer -= Time.deltaTime * speed;
+        if (timer <= 0f)
         {
-            var plants = Lawnf.Get1x1Plants(avail[i].x, avail[i].y);
-            if (plants != null && plants.Count > 0 && Lawnf.IsUltiPlant(plants[0].thePlantType))
-                avail.RemoveAt(i);
+            timer += 1f;
+            sun += 37.5f;
+            board.GetSun(25f, true);
         }
-        if (avail.Count == 0) return;
-        var pos = avail.GetRandom();
-        var pool = GameAPP.resourcesManager != null ? GameAPP.resourcesManager.allPlants : null;
-        if (pool == null || pool.Count == 0) return;
-        var pick = pool.GetRandom();
-        CreatePlant.Instance.SetPlant(pos.x, pos.y, (int)pick, isFreeSet: true);
-    }
-
-    private void AISetZombie()
-    {
-        if (board == null || aiZombieGrids.Count == 0) return;
-        var pos = aiZombieGrids.GetRandom();
-        if (CreateZombie.Instance != null)
-            CreateZombie.Instance.SetZombie(pos.x, pos.y, UnityEngine.Random.Range(0, 6), 0f, false);
-    }
-
-    public bool PlayerSetPlant()
-    {
-        if (!InActivePlay || CreatePlant.Instance == null || playerPlantGrids.Count == 0) return false;
-        var avail = new List<Vector2Int>(playerPlantGrids);
-        for (int i = avail.Count - 1; i >= 0; i--)
+        if (sun >= 200f)
         {
-            var plants = Lawnf.Get1x1Plants(avail[i].x, avail[i].y);
-            if (plants != null && plants.Count > 0 && Lawnf.IsUltiPlant(plants[0].thePlantType))
-                avail.RemoveAt(i);
+            sun -= 200f;
+            PlacePlantPresent(aiPlantGrids);
+            PlaceZombiePresent(aiZombieGrids);
         }
-        if (avail.Count == 0) return false;
-        var pos = avail.GetRandom();
-        var pool = GameAPP.resourcesManager != null ? GameAPP.resourcesManager.allPlants : null;
-        if (pool == null || pool.Count == 0) return false;
-        var pick = pool.GetRandom();
-        return CreatePlant.Instance.SetPlant(pos.x, pos.y, (int)pick, isFreeSet: true) != null;
     }
 
-    public void PlayerSetZombie()
+    internal void BuildHand(InitBoard init)
     {
-        if (!InActivePlay || playerZombieGrids.Count == 0) return;
-        var pos = playerZombieGrids.GetRandom();
-        if (CreateZombie.Instance != null)
-            CreateZombie.Instance.SetZombie(pos.x, pos.y, UnityEngine.Random.Range(0, 6), 0f, false);
+        foreach (int type in new[] { 256, 250 })
+            for (int i = 0; i < 6; i++)
+            {
+                var card = init.CreateCard(type, true, true, false);
+                if (card == null) continue;
+                card.theSeedCost = 100;
+                card.fullCD = 7.5f;
+            }
+        foreach (var action in new[] { FunctionCardType.RandomPlacePlantCard, FunctionCardType.RandomPlaceZombieCard })
+        {
+            var card = init.CreateCard(action);
+            if (card != null) card.theSeedCost = 100;
+        }
     }
+
+    private bool PlacePlantPresent(List<Vector2Int> cells)
+    {
+        if (board.createPlant == null || GameAPP.plantPrefab[256] == null) return false;
+        var available = cells.Where(cell => !Lawnf.Get1x1Plants(cell.x, cell.y)
+            .Any(p => p != null && (p.thePlantType == 256 || Lawnf.IsUltiPlant(p.thePlantType)))).ToList();
+        if (available.Count == 0) return false;
+        var pos = available.GetRandom();
+        foreach (var plant in Lawnf.Get1x1Plants(pos.x, pos.y))
+            if (plant != null) plant.Die();
+        return board.createPlant.SetPlant(pos.x, pos.y, 256, isFreeSet: true) != null;
+    }
+
+    private bool PlaceZombiePresent(List<Vector2Int> cells)
+    {
+        if (cells.Count == 0 || board.createPlant == null) return false;
+        var pos = cells.GetRandom();
+        return board.createPlant.SetPlant(pos.x, pos.y, 250, isFreeSet: true) != null;
+    }
+
+    public bool PlayerSetPlant() => InActivePlay && PlacePlantPresent(playerPlantGrids);
+    public void PlayerSetZombie() { if (InActivePlay) PlaceZombiePresent(playerZombieGrids); }
 
     private void DamagePlayer1()
     {
@@ -209,4 +200,28 @@ public class PVPRandomManager : MonoBehaviour
             DamagePlayer1();
         }
     }
+}
+
+internal sealed class PVPRandomPlantingRule : GridItem
+{
+    private bool plantSide;
+    private bool zombieSide;
+
+    internal void Initialize(Board owner, Vector2Int cell, bool allowPlant, bool allowZombie)
+    {
+        board = owner;
+        theItemColumn = cell.x;
+        theItemRow = cell.y;
+        itemType = 26;
+        theItemType = (GridItemType)itemType;
+        plantSide = allowPlant;
+        zombieSide = allowZombie;
+    }
+
+    public override bool CanPlant(int seedType) => seedType switch
+    {
+        256 => plantSide,
+        250 => zombieSide,
+        _ => true
+    };
 }

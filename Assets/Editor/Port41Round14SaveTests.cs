@@ -12,7 +12,7 @@ internal static class Port41Round14SaveTests
 {
     internal static void Run()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E17SaveTest-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E17SaveTest-" + Guid.NewGuid().ToString("N"));
         var warnings = new List<string>();
         try
         {

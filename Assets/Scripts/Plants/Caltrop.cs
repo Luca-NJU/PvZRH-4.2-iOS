@@ -25,7 +25,7 @@ public class Caltrop : Attacker
 		Physics2D.OverlapBoxAll(shadow.transform.position, Vector2.one, 0f);
 
 	protected virtual void HitContactTarget(Zombie zombie) =>
-		zombie.TakeDamage(4, this.ScaleMaLiangDamage(20));
+		zombie.TakeSourcedDamage(DamageType.Shieldless, attackDamage, (MixData.PlantType)thePlantType);
 
 	protected virtual void ReadyToAttack()
 	{
@@ -56,19 +56,21 @@ public class Caltrop : Attacker
 	protected virtual void KillCar()
 	{
 		// The animation event owns the hit. Compound colliders can report the same vehicle twice.
+		int unprotectedHits = 0;
 		foreach (var collider in GetContactColliders())
 		{
 			var vehicle = FindPuncturableVehicle(collider);
 			if (vehicle != null && vehiclesThisHit.Add(vehicle))
 			{
 				vehicle.gameObject.SendMessage("KillByCaltrop", SendMessageOptions.DontRequireReceiver);
-				GameAPP.PlaySound(77);
+				GameAPP.PlaySound(77, 0.5f, 1f);
+				if (!TryProtectByCaltropPumpkin(vehicle))
+					unprotectedHits++;
 			}
 		}
-		int count = vehiclesThisHit.Count;
 		vehiclesThisHit.Clear();
-		if (count != 0)
-			OnVehiclesPunctured(count);
+		if (unprotectedHits != 0)
+			OnVehiclesPunctured(unprotectedHits);
 	}
 
 	protected virtual void OnVehiclesPunctured(int count)

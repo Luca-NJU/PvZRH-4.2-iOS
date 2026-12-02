@@ -248,7 +248,7 @@ public sealed class M13ProgressionView : MonoBehaviour
     private static string PlantLabel(string key)
     {
         if (!string.IsNullOrEmpty(key) && Enum.TryParse<MixData.PlantType>(key, true, out var type)
-            && AlmanacMgr.TryGetPlantInfo((int)type, out var info) && !string.IsNullOrEmpty(info.name))
+            && AlmanacMgr.TryGetLatestPlantInfo((int)type, out var info) && !string.IsNullOrEmpty(info.name))
             return info.name;
         return string.IsNullOrEmpty(key) ? "未命名阶段" : key;
     }

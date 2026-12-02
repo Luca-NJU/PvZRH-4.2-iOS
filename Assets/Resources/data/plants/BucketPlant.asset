@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 2000
     cd: 30
-    cost: 100
+    cost: 50
   notes: 铁桶
   layer: Default
   categories: []

@@ -96,6 +96,11 @@ public class TravelMenu : BaseMenu
         }
     }
 
+    private void OnEnable()
+    {
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
+    }
+
     public void LookRoute() => PushMenuUp("TravelLookMenu");
 
     public void ChangePage()
@@ -104,6 +109,7 @@ public class TravelMenu : BaseMenu
         bool custom = !curstomPage.activeSelf;
         curstomPage.SetActive(custom);
         presetPage.SetActive(!custom);
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
     }
     public void EnterGame()
     {

@@ -11,6 +11,7 @@ public class BombCherry : MonoBehaviour
 	internal float maLiangDamageMultiplier = 1f;
 	internal int? projectileDamage;
 	internal bool physicalCherry;
+	internal bool hitsAirborne;
 	internal System.Action<Zombie> zombieAction;
 	internal bool detonateOnStart = true;
 	internal float projectileRadius = 1.5f;
@@ -19,13 +20,13 @@ public class BombCherry : MonoBehaviour
 
 	public GameObject targetPlant;
 
-	private Plant thePlant;
-
 	private Board board;
 	private bool detonated;
 	private bool appliesDolphinFragile;
-
-	private const int plantSmallExplodeDamage = 300;
+	private bool sputtering = true;
+	private int damageToPlant;
+	private bool EnemyCherryBullet => isFromZombie
+		&& (CherryBombType)bombType is CherryBombType.Bullet or CherryBombType.BulletAll;
 
 	private void Start() { if (detonateOnStart) Detonate(); }
 
@@ -38,10 +39,14 @@ public class BombCherry : MonoBehaviour
 		base.transform.position = new Vector3(position.x, position.y, 1f);
 		if (isFromZombie)
 		{
+			sputtering = !AdvantureData.GetResult((int)AdvantureLevel.Day4, (int)MissionResult.Second);
+			damageToPlant = !sputtering ? 300 : Lawnf.EveBalaced() ? 80 : 1000;
 			// PC uses the board's Raised Dolphin state at detonation time.
 			appliesDolphinFragile = Lawnf.GetAllZombies(board).Exists(zombie =>
 				zombie.theZombieType == (int)ZombieType.UltimateDolphin && zombie.theStatus == (int)ZombieStatus.Raised);
-			ZombieExplode(position, projectileDamage.HasValue ? projectileRadius : 1.5f);
+			float radius = projectileDamage.HasValue ? projectileRadius : 1.5f;
+			ZombieExplode(position, radius);
+			PetPaper.NotifyCherryExplosion(board, position, bombRow, radius, projectileMaxRow);
 		}
 		else if (projectileDamage.HasValue || bombType == 2)
 		{
@@ -73,7 +78,7 @@ public class BombCherry : MonoBehaviour
 				HitFriendlyBlast(zombie);
 			}
 		}
-		PetPaper.NotifyCherryExplosion(board, explosionPosition, bombRow, explosionRadius, 1);
+		PetPaper.NotifyCherryExplosion(board, explosionPosition, bombRow, explosionRadius, projectileMaxRow);
 	}
 
 	internal static void HandlePlants(Plant plant, bool realCherry)
@@ -104,11 +109,13 @@ public class BombCherry : MonoBehaviour
 	private void HitFriendlyBlast(Zombie zombie)
 	{
 		if (zombie.isMindControlled || zombie.theStatus == 1) return;
+		int petBonus = !isFromZombie ? PetPaper.GetActiveCherryBlastBonus(board) : 0;
 		if (projectileDamage.HasValue)
 		{
 			if (Mathf.Abs(zombie.theZombieRow - bombRow) > projectileMaxRow || !CanHitWithProjectileBlast(zombie))
 				return;
-			int damageFromProjectile = projectileDamage.Value;
+			int mult = 1 + petBonus + (!isFromZombie && (bombType == 2 || bombType == 5) && Lawnf.TravelAdvanced(AdvBuff.力大砖飞) ? 2 : 0);
+			int damageFromProjectile = projectileDamage.Value * mult;
 			if (zombie.theZombieType == (int)ZombieType.CherryNutZombie)
 				damageFromProjectile /= 2;
 			if (bombType == (int)CherryBombType.IceCharry) zombie.SetFreeze(4f);
@@ -126,7 +133,11 @@ public class BombCherry : MonoBehaviour
 		if (bombType == 2)
 		{
 			if (zombie.theStatus != 7)
-				zombie.TakeDamage(10, Mathf.RoundToInt(300 * maLiangDamageMultiplier));
+			{
+				int mult = 1 + petBonus + (!isFromZombie && Lawnf.TravelAdvanced(AdvBuff.力大砖飞) ? 2 : 0);
+				int smallDmg = Mathf.RoundToInt(300 * maLiangDamageMultiplier) * mult;
+				zombie.TakeDamage(10, smallDmg);
+			}
 			return;
 		}
 		int damage = Mathf.RoundToInt(1800 * maLiangDamageMultiplier);
@@ -143,7 +154,8 @@ public class BombCherry : MonoBehaviour
 	private bool CanHitWithProjectileBlast(Zombie target)
 	{
 		ZombieStatus status = (ZombieStatus)target.theStatus;
-		if (!isFromZombie && bombType == (int)CherryBombType.BulletAll && status == ZombieStatus.Flying)
+		if (!isFromZombie && ((bombType == (int)CherryBombType.BulletAll && status == ZombieStatus.Flying)
+			|| (hitsAirborne && TypeMgr.IsAirborneZombie(target))))
 			return true;
 		return status switch
 		{
@@ -157,70 +169,84 @@ public class BombCherry : MonoBehaviour
 
 	private void ZombieExplode(Vector2 explosionPosition, float explosionRadius)
 	{
-		if (targetPlant != null)
+		Plant directHit = targetPlant != null ? targetPlant.GetComponent<Plant>() : null;
+		if (directHit != null)
 		{
-			thePlant = targetPlant.GetComponent<Plant>();
-			if (thePlant.isNut && GameAPP.difficulty <= 3)
-			{
-				PlantTakeDamage(thePlant);
+			if (Lawnf.GetAllZombies(board).Exists(zombie =>
+				zombie.theZombieType == (int)ZombieType.UltimatePaperZombie
+				&& !zombie.isMindControlled && zombie.theStatus != (int)ZombieStatus.Paper_lookPaper))
+				PaperExplode(directHit);
+
+			bool canPierce = sputtering && !(directHit.isShort && GameAPP.difficulty != 5)
+				&& !directHit.isNut && !TypeMgr.BigNut(directHit.thePlantType)
+				&& (MixData.PlantType)directHit.thePlantType is not
+					(MixData.PlantType.Firecracker or MixData.PlantType.CherryJalapeno);
+			int column = directHit.thePlantColumn;
+			int row = directHit.thePlantRow;
+			PlantTakeDamage(directHit);
+			if (!canPierce)
 				return;
-			}
-			GameObject[] plantArray = board.plantArray;
-			foreach (GameObject gameObject in plantArray)
+
+			bool affectsOtherRows = !Lawnf.EveBalaced();
+			foreach (Plant plant in Lawnf.Get3x3Plants(column, row))
 			{
-				if (gameObject == null)
-				{
-					continue;
-				}
-				Plant component = gameObject.GetComponent<Plant>();
-				if (component.thePlantRow == bombRow)
-				{
-					if (Mathf.Abs(component.thePlantColumn - thePlant.thePlantColumn) <= 1)
-					{
-						PlantTakeDamage(component);
-					}
-				}
-				else if (component.thePlantRow == thePlant.thePlantRow + 1 && !board.isEveStarted)
-				{
-					if (component.thePlantColumn == thePlant.thePlantColumn)
-					{
-						PlantTakeDamage(component);
-					}
-				}
-				else if (component.thePlantRow == thePlant.thePlantRow - 1 && !board.isEveStarted && component.thePlantColumn == thePlant.thePlantColumn)
-				{
-					PlantTakeDamage(component);
-				}
+				if (plant == null || plant == directHit) continue;
+				if ((plant.thePlantRow == row && Mathf.Abs(plant.thePlantColumn - column) == 1)
+					|| (affectsOtherRows && plant.thePlantColumn == column && Mathf.Abs(plant.thePlantRow - row) == 1))
+					PlantTakeDamage(plant);
 			}
 		}
-		Collider2D[] array = Physics2D.OverlapCircleAll(explosionPosition, explosionRadius);
-		HashSet<Zombie> projectileHits = projectileDamage.HasValue ? new HashSet<Zombie>() : null;
-		foreach (Collider2D collider2D in array)
+
+		bool affectsPlants = directHit == null && !EnemyCherryBullet && targetPlant == null;
+		int layers = LayerMask.GetMask("Zombie", "MindControlledZombie", "Plant");
+		var hitZombies = new HashSet<Zombie>();
+		var hitPlants = affectsPlants ? new HashSet<Plant>() : null;
+		int damage = projectileDamage ?? 300;
+		foreach (Collider2D collider in Physics2D.OverlapCircleAll(explosionPosition, explosionRadius, layers))
 		{
-			if (!collider2D.CompareTag("Zombie"))
+			if (affectsPlants && collider.TryGetComponent<Plant>(out var plant)
+				&& collider.contactCaptureLayers.value != 0
+				&& Mathf.Abs(plant.thePlantRow - bombRow) <= projectileMaxRow && hitPlants.Add(plant))
 			{
+				PlantTakeDamage(plant);
 				continue;
 			}
-			if (!collider2D.TryGetComponent<Zombie>(out var component2) || !component2.isMindControlled)
-				continue;
-			if (projectileDamage.HasValue)
+			if (!BulletHitFilter.TryResolveZombie(collider, out var zombie)
+				|| Mathf.Abs(zombie.theZombieRow - bombRow) > projectileMaxRow
+				|| !hitZombies.Add(zombie)) continue;
+
+			if (!zombie.isMindControlled)
 			{
-				if (Mathf.Abs(component2.theZombieRow - bombRow) > projectileMaxRow || !projectileHits.Add(component2))
-					continue;
-				int damage = projectileDamage.Value;
-				if (component2.theZombieType == (int)ZombieType.CherryNutZombie)
-					damage /= 2;
-				else if (!CanHitWithProjectileBlast(component2))
-					continue;
-				if (damage > 0)
-					component2.TakeSourcedDamage(DamageType.Explode, damage, projectileSource);
+				if (zombie.theZombieType == (int)ZombieType.CherrySubmarine)
+				{
+					if (zombie.theOriginSpeed < 4f) zombie.theOriginSpeed += 0.1f;
+					zombie.Recover(damage / 2);
+					zombie.UpdateHealthText();
+				}
 				continue;
 			}
-			if (component2.theZombieType == 107)
-				component2.TakeDamage(10, 150);
-			else if (Mathf.Abs(component2.theZombieRow - bombRow) <= 1)
-				component2.TakeDamage(10, 300);
+
+			bool cherryNut = zombie.theZombieType == (int)ZombieType.CherryNutZombie;
+			if (cherryNut || InLandBlastRange((ZombieStatus)zombie.theStatus))
+				zombie.TakeSourcedDamage(DamageType.Explode, cherryNut ? damage / 2 : damage, projectileSource);
 		}
+	}
+
+	private static bool InLandBlastRange(ZombieStatus status) => status is not
+		(ZombieStatus.Dying or ZombieStatus.Snokle_inWater or ZombieStatus.Flying
+		or ZombieStatus.Miner_digging or ZombieStatus.Imp_fly or ZombieStatus.Polo_bigJump
+		or ZombieStatus.Boss or ZombieStatus.Bungi_wating or ZombieStatus.Bungi_down
+		or ZombieStatus.Bungi_up or ZombieStatus.Bungi_awake);
+
+	private void PaperExplode(Plant directHit)
+	{
+		Vector3 position = directHit.shadow != null ? directHit.shadow.transform.position : directHit.transform.position;
+		ParticleManager.Instance?.SetParticle(ParticleType.BombCloud_white, position + Vector3.up * 0.7f, directHit.thePlantRow);
+		int column = directHit.thePlantColumn;
+		int row = directHit.thePlantRow;
+		foreach (Plant plant in Lawnf.Get3x3Plants(column, row))
+			if (plant != null && (plant.thePlantColumn == column || plant.thePlantRow == row))
+				ApplyPlantDamage(plant, 300);
 	}
 
 	private void PlantTakeDamage(Plant plant)
@@ -228,9 +254,7 @@ public class BombCherry : MonoBehaviour
 		if (plant == null || TypeMgr.IsCaltrop(plant.thePlantType) || TypeMgr.FlyingPlants(plant.thePlantType))
 			return;
 
-		int damage = board.isEveStarted ? 80 : 1000;
-		if (AdvantureConfig.data != null && AdvantureConfig.data.GetResult(AdvantureLevel.Day4, MissionResult.Second))
-			damage = 300;
+		int damage = damageToPlant;
 
 		ApplyFragileDamage(plant, damage);
 		if (plant.thePlantHealth <= 0) return;
@@ -305,7 +329,7 @@ public class BombCherry : MonoBehaviour
 
 	private void ApplyPlantDamage(Plant plant, int damage)
 	{
-		var type = physicalCherry ? DamageType.PhysicalCherryExplode : DamageType.CherryExplode;
+		var type = physicalCherry || EnemyCherryBullet ? DamageType.PhysicalCherryExplode : DamageType.CherryExplode;
 		plant.TakeDamage(damage, (int)type);
 	}
 }

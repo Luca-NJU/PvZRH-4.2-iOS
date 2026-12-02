@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 120
     maxHealth: 1000
     cd: 50
-    cost: 550
+    cost: 600
   notes: 巨型地刺王
   layer: Default
   categories:

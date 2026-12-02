@@ -6,6 +6,19 @@ namespace GameLevel
     public abstract class SnowAdvantureLevelData : LevelData
     {
         public override LevelType LevelType => LevelType.NewAdvanture;
+        internal static int ArrivedStage
+        {
+            get
+            {
+                var progress = GameAPP.config?.levelComplete;
+                if (progress != null)
+                    for (int stage = 9; stage >= 1; stage--)
+                        if (progress.TryGetClearanceRate(LevelType.NewAdvanture, stage, out float rate) && rate > 0f)
+                            return stage + 1;
+                return 1;
+            }
+        }
+
         public override bool Passed
         {
             get
@@ -15,7 +28,7 @@ namespace GameLevel
                     || (progress != null && progress.TryGetClearanceRate(LevelType, LevelNumber, out float rate) && rate > 0f);
             }
         }
-        public override int MaxWave => 20;
+        public override int MaxWave => LevelNumber <= 2 ? 10 : LevelNumber <= 4 ? 20 : LevelNumber <= 6 ? 30 : 40;
         public override SceneType SceneType => LevelNumber >= 7 ? SceneType.Snow_6 : SceneType.Snow;
         public override string Name => $"雪原：第{LevelNumber}关";
 

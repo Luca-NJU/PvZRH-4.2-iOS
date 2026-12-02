@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 public static class Port41Round18InventoryTests
 {
     private const string ResourceRoot = "Assets/Resources/ui/";
-    private const int PrefabTarget = 257;
+    private const int PrefabTarget = 258;
     private const float PixelTolerance = 2f;
 
     private readonly struct Viewport
@@ -170,7 +170,7 @@ public static class Port41Round18InventoryTests
         Port41EngineeringTests.Require(report.hardIssues == 0,
             "E21 actionable layout findings: " + string.Join(" | ", report.findings.Where(item => item.severity == "hard")
                 .Take(8).Select(item => $"{item.asset} {item.viewport} {item.kind} {item.hierarchy}")) + $". See {file}.");
-        Debug.Log("[E21 INVENTORY PASS] All 257 authored UI prefabs and scene canvases resolved and met enforced 4:3 invariants.");
+        Debug.Log("[E21 INVENTORY PASS] All 258 authored UI prefabs and scene canvases resolved and met enforced 4:3 invariants.");
     }
 
     private static AssetSummary NewSummary(Inventory report, string path, string role)

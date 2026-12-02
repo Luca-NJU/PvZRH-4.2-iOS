@@ -38,7 +38,11 @@ namespace GameLevel
         public override void OnBoardStart(Board board)
         {
             base.OnBoardStart(board);
-            SnowMap.QuickSnow();
+            if (board == null) return;
+            EventManager.AddListener(GameEvent.BoardWaveAdd, () =>
+            {
+                if (board == Board.Instance && board.theWave == board.theMaxWave) SnowMap.QuickSnow();
+            }, board);
         }
         public override void OnAnimUIOver(Board board)
         {

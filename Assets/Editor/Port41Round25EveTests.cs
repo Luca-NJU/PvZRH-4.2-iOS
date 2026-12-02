@@ -19,7 +19,7 @@ public static class Port41Round25EveTests
     public static IEnumerator RunLive(Camera camera, Port41Round20TouchInput input, Action<string> capture,
         bool exerciseTeamPicker = false)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "port41-r25-eve-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("port41-r25-eve-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(directory);
         float previousScale = Time.timeScale;
         try
@@ -69,42 +69,31 @@ public static class Port41Round25EveTests
             Require(!board.isAutoEve, "the authored AutoEve button turns autoplay back off");
 
             yield return Tap(camera, input, MethodAction(panel, "NewEveMode"));
+            var teamControls = panel.transform.Find("NewEveOptions");
+            Require(eve.newEve && teamControls != null && teamControls.gameObject.activeInHierarchy
+                && Object.FindObjectOfType<EveBuffMenu>() == null,
+                "New Eve waits at the authored team controls before opening the buff picker");
+            int selectedRow = exerciseTeamPicker ? 2 : 0;
+            var team = teamControls.Find($"Team{selectedRow + 1}")?.GetComponent<UIButton>();
+            Require(team != null, "the authored New Eve team control is bound");
+            yield return Tap(camera, input, team.HitGraphic);
+            Require(eve.newEveData.selectedRow == selectedRow && Object.FindObjectOfType<EveBuffMenu>() == null,
+                "touch selects the intended team and leaves buff selection awaiting confirmation");
+            if (exerciseTeamPicker) capture?.Invoke("r25-eve-team-picker");
+            yield return Tap(camera, input, MethodAction(panel, "SelectConfirm"));
             yield return Wait(() => Object.FindObjectOfType<EveBuffMenu>() != null, "New Eve's authored buff selection");
             yield return null;
             var menu = Object.FindObjectOfType<EveBuffMenu>();
             var option = menu.windows.First(window => window != null && window.isActiveAndEnabled && window.Interactable);
             var buff = option.buffType;
-            int selectedRow = eve.newEveData.selectedRow;
-            Require(eve.newEve && eve.gameUpdate == null && Time.timeScale == 0f,
+            Require(eve.gameUpdate == null && Time.timeScale == 0f && menu.quitButton != null
+                && !menu.quitButton.activeInHierarchy,
                 "New Eve's choice pauses combat while the player selects");
             capture?.Invoke("r25-eve-buff-selection");
             yield return Tap(camera, input, option.HitGraphic);
             yield return Wait(() => Object.FindObjectOfType<EveBuffMenu>() == null && eve.gameUpdate != null, "buff pick resumes real combat");
             Require(eve.newEveData.CheckBuff(buff, selectedRow) && Time.timeScale > 0f,
                 "the committed buff persists in row state and combat resumes");
-            if (exerciseTeamPicker)
-            {
-                yield return null;
-                var teamControls = panel.transform.Find("NewEveOptions");
-                Require(teamControls != null && teamControls.gameObject.activeInHierarchy,
-                    "E29 the team controls return after buff selection.");
-                capture?.Invoke("r25-eve-team-picker");
-                var team3 = teamControls.Find("Team3")?.GetComponent<UIButton>();
-                Require(team3 != null, "E29 the authored team 3 control is bound.");
-                yield return Tap(camera, input, team3.HitGraphic);
-                Require(eve.newEveData.selectedRow == 2, "E29 tapping team 3 changes the live selected team.");
-                yield return Tap(camera, input, MethodAction(panel, "SelectConfirm"));
-                yield return Wait(() => Object.FindObjectOfType<EveBuffMenu>() != null, "E29 team 3 buff choices");
-                yield return null;
-                var replay = Object.FindObjectOfType<EveBuffMenu>();
-                var quit = replay.quitButton?.GetComponent<UIButton>();
-                Require(quit != null, "E29 the real buff picker exposes its authored close control.");
-                yield return Tap(camera, input, quit.HitGraphic);
-                yield return Wait(() => Object.FindObjectOfType<EveBuffMenu>() == null && eve.gameUpdate != null,
-                    "E29 closing the picker resumes the actual team 3 round");
-                Require(teamControls.GetComponent<CanvasGroup>().alpha == 1f && Time.timeScale > 0f,
-                    "E29 close restores both team controls and live combat.");
-            }
             Debug.Log("[E28 EVE] Authored entry, real wave, AutoEve on/off, round scoring, formation save and New Eve choice verified.");
         }
         finally

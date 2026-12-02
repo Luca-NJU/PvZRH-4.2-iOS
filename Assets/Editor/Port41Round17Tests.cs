@@ -40,7 +40,7 @@ public static class Port41Round17Tests
 
     private static IEnumerator TestViewsLive()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E20-views-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E20-views-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         var host = new GameObject("E20 mode views", typeof(Canvas), typeof(GraphicRaycaster), typeof(EventSystem));
         var events = host.GetComponent<EventSystem>();

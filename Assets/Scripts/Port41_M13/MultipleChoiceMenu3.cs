@@ -39,8 +39,9 @@ public class MultipleChoiceMenu3 : BaseMenu
     {
         public string title;
         public string text;
-        public PlantType plant = (PlantType)254;
+        public PlantType plant = PlantType.Nothing;
         public ZombieType zombie = (ZombieType)(-1);
+        internal object buff;
         public Sprite previewSprite;
         public string previewMark;
         public bool showPreview = true;
@@ -107,6 +108,7 @@ public class MultipleChoiceMenu3 : BaseMenu
     public TheButton ButtonTemplate => buttonTemplate;
     public IReadOnlyList<Command> Commands => commands;
     public bool InputBlocked => inputBlockers.Count != 0 || inputReleasedFrame == Time.frameCount;
+    internal bool AllowGenericClose { get; set; } = true;
     public int InputRevision { get; private set; }
     public int OptionCount => options.Count;
     public int FilteredOptionCount => results.Count;
@@ -323,7 +325,7 @@ public class MultipleChoiceMenu3 : BaseMenu
         return buttons.Count >= commands.Count ? buttons[commands.Count - 1] : null;
     }
 
-    public Option RegisterOption(string title, string text, UnityAction call, PlantType plantType = (PlantType)254,
+    public Option RegisterOption(string title, string text, UnityAction call, PlantType plantType = PlantType.Nothing,
         ZombieType zombieType = (ZombieType)(-1), Quality frameType = 0, bool interactable = true,
         Sprite previewSprite = null)
     {
@@ -358,6 +360,9 @@ public class MultipleChoiceMenu3 : BaseMenu
             window.gameObject.SetActive(option != null);
             if (option == null)
             {
+                previewImages[i].sprite = null;
+                previewImages[i].enabled = false;
+                previewMarks[i].enabled = false;
                 BindExtras(i, null);
                 continue;
             }
@@ -407,9 +412,10 @@ public class MultipleChoiceMenu3 : BaseMenu
         if (option.showPreview && previewBlockers.Count == 0 && sprite == null)
         {
             if ((int)option.zombie >= 0)
-                sprite = EvolutionZombieIndex.GetPortrait((int)option.zombie);
-            else if ((int)option.plant != 254)
-                sprite = ModeInventorySources.PlantPortrait((int)option.plant);
+                sprite = Round17MenuBindings.GetZombiePortrait((int)option.zombie)
+                    ?? EvolutionZombieIndex.GetPortrait((int)option.zombie);
+            else if ((int)option.plant >= 0)
+                sprite = Round17MenuBindings.GetPlantPortrait((int)option.plant);
         }
         image.sprite = sprite;
         image.enabled = option.showPreview && previewBlockers.Count == 0 && sprite != null;
@@ -445,8 +451,9 @@ public class MultipleChoiceMenu3 : BaseMenu
         if (buttonTemplate == null || toolbar == null) return;
         previousPage.enabled = page > 0;
         nextPage.enabled = page + 1 < PageCount;
-        int extras = PageCount > 1 ? 3 : 1;
-        int total = commands.Count + extras;
+        bool showClose = AllowGenericClose && TravelRogueManager.Instance?.Menu != this;
+        int paging = PageCount > 1 ? 2 : 0;
+        int total = commands.Count + paging + (showClose ? 1 : 0);
         while (buttons.Count < total) buttons.Add(Instantiate(buttonTemplate, toolbar, false));
         var counts = new Dictionary<RectTransform, int>();
         for (int i = 0; i < buttons.Count; ++i)
@@ -460,7 +467,7 @@ public class MultipleChoiceMenu3 : BaseMenu
             }
             int auxiliaryIndex = i - commands.Count;
             Command command = i < commands.Count ? commands[i]
-                : auxiliaryIndex == extras - 1 ? close : auxiliaryIndex == 0 ? previousPage : nextPage;
+                : auxiliaryIndex == paging ? close : auxiliaryIndex == 0 ? previousPage : nextPage;
             CommandSlot slot = commandSlots.Find(entry => entry != null && entry.rect != null && entry.name == command.slot);
             RectTransform destination = slot?.rect ?? toolbar;
             counts.TryGetValue(destination, out int position);

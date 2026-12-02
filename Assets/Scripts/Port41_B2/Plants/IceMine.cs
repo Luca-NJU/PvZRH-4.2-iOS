@@ -62,8 +62,8 @@ public class IceMine : PotatoMine
     {
         if (exploded || board == null) return;
         exploded = true;
-        StartCoroutine(Freeze());
-        Vector2 origin = shadow.transform.position;
+        Vector2 origin = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
+        board.StartCoroutine(FreezeRoutine(board, thePlantColumn, thePlantRow, origin + Vector2.up * 0.5f, zombieLayer, attackDamage, thePlantType));
         Die();
         AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, attackDamage, thePlantType);
         ParticleManager.Instance?.SetParticle(149, origin);
@@ -73,32 +73,41 @@ public class IceMine : PotatoMine
 
     private IEnumerator Freeze()
     {
+        if (board == null) yield break;
+        Vector2 origin = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
+        yield return FreezeRoutine(board, thePlantColumn, thePlantRow, origin + Vector2.up * 0.5f, zombieLayer, attackDamage, thePlantType);
+    }
+
+    private static IEnumerator FreezeRoutine(Board targetBoard, int startCol, int startRow, Vector2 startOrigin, LayerMask layer, int atkDmg, int plantType)
+    {
+        if (targetBoard == null) yield break;
         var seen = new HashSet<Zombie>();
         var queue = new Queue<Zombie>();
-        FreezeNeighbors(thePlantColumn, thePlantRow, shadow.transform.position + Vector3.up * 0.5f, seen, queue);
-        while (queue.Count > 0)
+        FreezeNeighbors(startCol, startRow, startOrigin, seen, queue, layer, atkDmg, plantType);
+        while (queue.Count > 0 && targetBoard != null)
         {
             yield return new WaitForSeconds(0.15f);
+            if (targetBoard == null) yield break;
             int count = queue.Count;
             while (count-- > 0)
             {
                 Zombie frozen = queue.Dequeue();
                 if (frozen == null) continue;
-                FreezeNeighbors(frozen.Column, frozen.theZombieRow, frozen.Position + Vector2.up * 0.5f, seen, queue);
+                FreezeNeighbors(frozen.Column, frozen.theZombieRow, frozen.Position + Vector2.up * 0.5f, seen, queue, layer, atkDmg, plantType);
             }
         }
     }
 
-    private void FreezeNeighbors(int column, int row, Vector2 origin, HashSet<Zombie> seen, Queue<Zombie> queue)
+    private static void FreezeNeighbors(int column, int row, Vector2 origin, HashSet<Zombie> seen, Queue<Zombie> queue, LayerMask layer, int atkDmg, int plantType)
     {
         ParticleManager.Instance?.SetParticle(85, origin, row);
-        foreach (var hit in Physics2D.OverlapCircleAll(origin, 2f, zombieLayer))
+        foreach (var hit in Physics2D.OverlapCircleAll(origin, 2f, layer))
         {
             if (!BulletHitFilter.TryResolveZombie(hit, out var target) || !Lawnf.InPcLandStatus(target.theStatus)
                 || target.isMindControlled || Mathf.Abs(target.Column - column) > 1 || Mathf.Abs(target.theZombieRow - row) > 1
                 || !seen.Add(target)) continue;
             target.SetFreeze(4f);
-            target.TakeSourcedDamage(DamageType.IceAll, attackDamage / 3, (MixData.PlantType)thePlantType);
+            target.TakeSourcedDamage(DamageType.IceAll, atkDmg / 3, (MixData.PlantType)plantType);
             queue.Enqueue(target);
         }
     }

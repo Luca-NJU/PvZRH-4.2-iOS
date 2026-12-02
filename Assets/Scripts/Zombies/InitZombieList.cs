@@ -190,7 +190,7 @@ public partial class InitZombieList : MonoBehaviour
 
 	private static readonly List<int> zombieInLandNormal = new List<int>
 	{
-		2, 4, 8, 5, 3, 100, 9, 101, 103, 107,
+		2, 4, 8, 5, 3, (int)ZombieType.BucketPolevaulterZombie, 100, 9, 101, 103, 107,
 		16, 111, 108, 106, 24, 25, 28, 32, 31, 33, 45
 	};
 
@@ -203,7 +203,7 @@ public partial class InitZombieList : MonoBehaviour
 
 	private static readonly List<int> zombieInPoolNormal = new List<int>
 	{
-		2, 4, 8, 5, 3, 100, 9, 101, 103, 107,
+		2, 4, 8, 5, 3, (int)ZombieType.BucketPolevaulterZombie, 100, 9, 101, 103, 107,
 		16, 111, 108, 106, 17, 19, 24, 25, 28, 32, 31, 33, 113, 45
 	};
 
@@ -289,7 +289,19 @@ public partial class InitZombieList : MonoBehaviour
 		return list;
 	}
 
-	private static List<int> GetRandomZombiesFromTravel() => GetRandomReadyZombies(zombieInTravel, 2);
+	private static List<int> GetRandomZombiesFromTravel()
+	{
+		var candidates = zombieInTravel.FindAll(IsZombiePrefabReady);
+		var picks = new List<int>();
+		// The land picker rolls its stopping threshold after each draw.
+		for (int i = 0; candidates.Count > 0 && i < Random.Range(5, 9); i++)
+		{
+			int index = Random.Range(0, candidates.Count);
+			picks.Add(candidates[index]);
+			candidates.RemoveAt(index);
+		}
+		return picks;
+	}
 
 	public static void InitZombie(int theLevelType, int theLevelNumber, int theSurvivalRound = 0)
 	{
@@ -297,6 +309,7 @@ public partial class InitZombieList : MonoBehaviour
 		var levelType = (LevelType)theLevelType;
 		bool isSurvival = levelType == LevelType.Survival;
 		bool isChallenge = levelType == LevelType.Challenge;
+		bool travel1 = isChallenge && theLevelNumber == (int)ChallengeLevel.Travel1;
 		bool isMaLiang = isChallenge && theLevelNumber == (int)ChallengeLevel.MaLiang;
 		bool fruitNinja2 = (isChallenge && theLevelNumber == (int)ChallengeLevel.FruitNinjia2)
 			|| (activeBoard != null && activeBoard.boardTag.isFruitNinjia2);
@@ -323,7 +336,7 @@ public partial class InitZombieList : MonoBehaviour
 			InitChallengeWave(theLevelNumber);
 			break;
 		case LevelType.Survival:
-			InitSurvivalWave(theLevelNumber);
+			InitSurvivalWave(theLevelNumber, survivalRound);
 			break;
 		case LevelType.TowerLevel:
 			theMaxWave = TowerData.GetWave(theLevelNumber);
@@ -332,24 +345,29 @@ public partial class InitZombieList : MonoBehaviour
 		GameLevel.LevelManager.TryGetLevelData(levelType, theLevelNumber, out var levelData);
 		bool isRogueTravel = levelData is TravelRogueLevelData || (activeBoard != null && TravelRogueManager.IsLevel);
 		int authoredWaves = levelData?.MaxWave ?? 0;
-		// The first 39 challenges use their original wave table even when catalog data exists.
-		bool legacyChallenge = isChallenge && theLevelNumber >= 1 && theLevelNumber <= 39;
-		if (authoredWaves > 0 && !legacyChallenge) theMaxWave = Mathf.Clamp(authoredWaves, 1, 1024);
+		// Travel1 keeps its authored ten-wave limit. Its roster is initialized below.
+		bool useChallengeWaveTable = isChallenge && theLevelNumber >= 2 && theLevelNumber <= 39;
+		if (travel1) theMaxWave = 10;
+		else if (authoredWaves > 0 && !useChallengeWaveTable) theMaxWave = Mathf.Clamp(authoredWaves, 1, 1024);
+		if (levelType == LevelType.NewAdvanture && theLevelNumber >= 1 && theLevelNumber <= 9)
+			theMaxWave = theLevelNumber <= 2 ? 10 : theLevelNumber <= 4 ? 20 : theLevelNumber <= 6 ? 30 : 40;
+		if (levelType == LevelType.Advanture && GameAPP.advantureZhouMu > 1)
+			theMaxWave += 10;
 		if (activeBoard != null) activeBoard.theMaxWave = theMaxWave;
 
-		int slotCount = Lawnf.TravelDebuff(1006) ? 100 : midMap ? 75 : 50;
-		if (isMaLiang)
-		{
-			// PC rejects the next spawn when the current list count *exceeds* this limit.
-			if (activeBoard != null && activeBoard.boardTag.isBigMap) slotCount = 100;
-			if (Lawnf.TravelDebuff(1007)) slotCount /= 2;
-			slotCount++;
-		}
+		int slotCount = Lawnf.TravelDebuff(1006) || (activeBoard != null && activeBoard.boardTag.isBigMap)
+			? 100 : midMap ? 75 : 50;
+		if (Lawnf.TravelDebuff(TravelDebuff.精英部队)) slotCount /= 2;
+		// The PC accepts the entry at the limit before rejecting further additions.
+		slotCount++;
 		InitList(slotCount);
 		bool usesSurvivalPool = isSurvival && theLevelNumber >= 1
-			&& theLevelNumber <= (int)SurvivalLevel.OriginalEndless && !isRogueTravel;
-		var spawnZombies = usesSurvivalPool ? null : levelData?.SpawnZombies;
-		if (spawnZombies != null && spawnZombies.Count > 0)
+			&& theLevelNumber < (int)SurvivalLevel.OriginalEndless && !isRogueTravel;
+		// A legacy DrawCards roster may still be registered under Challenge 1.
+		var spawnZombies = usesSurvivalPool || travel1 ? null : levelData?.SpawnZombies;
+		if (travel1)
+			LandHard();
+		else if (spawnZombies != null && spawnZombies.Count > 0)
 			AllowZombies(spawnZombies);
 		else if (isSurvival || theSurvivalRound > 0)
 			SurvivalZombieTypeSpawn(theLevelNumber, survivalRound);
@@ -386,11 +404,15 @@ public partial class InitZombieList : MonoBehaviour
 			3 => 7,
 			_ => 10
 		};
+		if (levelType == LevelType.TowerLevel ||
+			(activeBoard != null && (activeBoard.isTowerDefense || activeBoard.boardTag.isTowerDefence)))
+			multiplier /= 2;
 		float cfgMult = activeBoard != null && activeBoard.config != null
 			? activeBoard.config.zombieCountMultiplier : 0f;
-		if (fruitNinja) cfgMult = Mathf.Max(5f, cfgMult);
-		if (cfgMult > 0f) multiplier = Mathf.Max(1, (int)(multiplier * cfgMult));
-		if (midMap) multiplier = Mathf.Max(1, (int)(multiplier * 1.5f));
+		if (fruitNinja && !(isChallenge && theLevelNumber == 202)) cfgMult = Mathf.Max(5f, cfgMult);
+		if (cfgMult > 0f) multiplier = (int)(multiplier * cfgMult);
+		if (midMap) multiplier = (int)(multiplier * 1.5f);
+		if (activeBoard != null && activeBoard.boardTag.smallZombie) multiplier *= 3;
 
 		if (isChallenge && activeBoard != null && (activeBoard.boardTag.billiardBall || activeBoard.boardTag.isBrick))
 		{
@@ -436,8 +458,8 @@ public partial class InitZombieList : MonoBehaviour
 				if (allowZombieTypeSpawn[63] && IsZombiePrefabReady(63)) AddZombieToList(63, wave);
 				if (allowZombieTypeSpawn[254] && IsZombiePrefabReady(254)) AddZombieToList(254, wave);
 				zombiePoint *= 2;
+				UltimateBoss(wave);
 			}
-			UltimateBoss(wave);
 
 			List<int> finalRoster = null;
 			int lastSlot = slotCount - 1;
@@ -660,199 +682,106 @@ public partial class InitZombieList : MonoBehaviour
 		return cost;
 	}
 
-	private static void InitAdvWave(int theLevelNumber)
+	// PC WaveManager tables at RVAs 0x9615DC and 0x961730.
+	private static void InitAdvWave(int level)
 	{
-		switch (theLevelNumber)
+		theMaxWave = level switch
 		{
-		case 1:
-		case 2:
-		case 3:
-		case 10:
-		case 11:
-		case 12:
-		case 19:
-		case 20:
-			theMaxWave = 10;
-			break;
-		case 4:
-		case 5:
-		case 6:
-		case 13:
-		case 14:
-		case 15:
-		case 21:
-		case 22:
-			theMaxWave = 20;
-			break;
-		case 7:
-		case 8:
-		case 9:
-		case 16:
-		case 17:
-		case 18:
-		case 23:
-		case 24:
-			theMaxWave = 30;
-			break;
-		case 25:
-		case 26:
-		case 27:
-		case 36:
-		case 45:
-			theMaxWave = 40;
-			break;
-		case 28:
-		case 29:
-		case 30:
-		case 37:
-		case 38:
-		case 39:
-			theMaxWave = 10;
-			break;
-		case 31:
-		case 32:
-		case 33:
-		case 40:
-		case 41:
-		case 42:
-			theMaxWave = 20;
-			break;
-		case 34:
-		case 35:
-		case 43:
-		case 44:
-			theMaxWave = 30;
-			break;
-		}
+			4 or 5 or 6 or 13 or 14 or 15 or 21 or 22 or 30 or 31 or 39 or 40 => 20,
+			7 or 8 or 9 or 16 or 17 or 18 or 23 or 24 or 32 or 33 or 41 or 42 => 30,
+			25 or 26 or 27 or 34 or 35 or 36 or 43 or 44 or 45 => 40,
+			_ => 10
+		};
 	}
 
-	private static void InitChallengeWave(int theLevelNumber)
+	private static void InitChallengeWave(int level)
 	{
-		switch (theLevelNumber)
+		theMaxWave = level switch
 		{
-		case 1:
-		case 2:
-		case 3:
-		case 4:
-		case 5:
-		case 6:
-			theMaxWave = 40;
-			break;
-		case 7:
-		case 8:
-		case 10:
-		case 11:
-		case 19:
-		case 20:
-		case 22:
-		case 23:
-			theMaxWave = 30;
-			break;
-		case 9:
-		case 12:
-		case 21:
-		case 24:
-		case 25:
-		case 28:
-		case 31:
-		case 32:
-		case 34:
-		case 35:
-		case 36:
-		case 38:
-			theMaxWave = 40;
-			break;
-		case 13:
-		case 14:
-		case 15:
-		case 16:
-		case 17:
-		case 18:
-		case 26:
-		case 27:
-		case 33:
-		case 39:
-			theMaxWave = 100;
-			break;
-		case (int)ChallengeLevel.BilliardBall:
-		case (int)ChallengeLevel.BilliardBall2:
-		case (int)ChallengeLevel.BilliardBall3:
-		case (int)ChallengeLevel.LoonGame:
-		case (int)ChallengeLevel.BrickBall:
-		case (int)ChallengeLevel.BrickEndless:
-		case (int)ChallengeLevel.BrickBall2:
-			theMaxWave = WaveManager.GetMaxWave(LevelType.Challenge, theLevelNumber);
-			break;
-		default:
-			theMaxWave = 20;
-			break;
-		}
+			7 or 8 or 10 or 11 or 19 or 20 or 22 or 23 or 86 => 30,
+			1 or 2 or 3 or 4 or 5 or 6 or 9 or 12 or 21 or 24 or 25 or 28 or 31 or 32 or 34 or 35 or 36 or 38
+				or 40 or 42 or 44 or 45 or 46 or 50 or 51 or 54 or 55 or 56 or 58 or 60 or 61 or 62 or 65 or 66
+				or 67 or 70 or 71 or 72 or 74 or 75 or 76 or 78 or 79 or 82 or 84 or 89 or 90 or 91 or 92 or 94
+				or 100 or 101 or 106 or 107 or 108 or 111 or 113 or 117 or 118 or 121 or 125 or 128 or 130 or 134
+				or 135 or 144 or 150 or 159 or 161 or 162 or 165 or 170 or 173 => 40,
+			43 or 47 or 49 or 64 or 98 => 50,
+			13 or 14 or 15 or 16 or 17 or 18 or 26 or 27 or 33 or 39 or 41 or 48 or 57 or 68 or 69 or 73 or 80
+				or 81 or 83 or 85 or 87 or 88 or 93 or 95 or 96 or 97 or 104 or 105 or 109 or 110 or 112 or 114
+				or 119 or 120 or 136 or 138 or 148 or 151 or 152 or 153 or 154 or 155 or 156 or 157 or 158 or 167
+				or 168 or 169 or 174 => 100,
+			143 => GameAPP.difficulty <= 1 ? 90 : 100,
+			145 => 200,
+			149 => 1000,
+			172 => 10,
+			_ => 20
+		};
 	}
 
-	private static void InitSurvivalWave(int theLevelNumber)
+	private static void InitSurvivalWave(int level, int round)
 	{
-		switch (theLevelNumber)
+		int roundCap;
+		switch ((SurvivalLevel)level)
 		{
-		case 1:
-		case 2:
-		case 3:
-			theMaxWave = 10;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 5;
-			break;
-		case 4:
-		case 5:
-		case 6:
+		case SurvivalLevel.DayHard:
+		case SurvivalLevel.NightHard:
+		case SurvivalLevel.PoolHard:
+		case SurvivalLevel.FogHard:
+		case SurvivalLevel.RoofHard:
 			theMaxWave = 20;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 5;
+			roundCap = 5;
 			break;
-		case 7:
-		case 11:
-		case (int)SurvivalLevel.Travel2:
-		case 15:
-		case 17:
-		case 18:
-		case 19:
-		case 20:
-		case 22:
-		case 23:
-		case 26:
-		case 27:
-		case 28:
-		case 29:
-		case 31:
-		case 32:
-		case 33:
-		case 39:
+		case SurvivalLevel.PoolEndless:
+		case SurvivalLevel.EndlessTower:
+		case SurvivalLevel.EndlessSuperRandom:
+		case SurvivalLevel.DayEndless:
+		case SurvivalLevel.NightEndless:
+		case SurvivalLevel.FogEndless:
+		case SurvivalLevel.RoofEndless:
+		case SurvivalLevel.SnowEndless:
+		case SurvivalLevel.EndlessTravel:
+		case SurvivalLevel.EndlessReversePool:
+		case SurvivalLevel.EndlessBigPool:
+		case SurvivalLevel.EndlessRoofPool:
+		case SurvivalLevel.TowerDayEndless:
+		case SurvivalLevel.TowerNightEndless:
+		case SurvivalLevel.EndlessPool_crisis:
+		case SurvivalLevel.OriginalEndless:
 			theMaxWave = 20;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = int.MaxValue;
+			roundCap = int.MaxValue;
 			break;
-		case 8:
-		case 16:
-		case 25:
-		case 34:
-		case 35:
-		case 36:
-		case 37:
-		case 38:
+		case SurvivalLevel.UltimateEndless:
+			theMaxWave = round <= 15 ? 10 : 20;
+			roundCap = int.MaxValue;
+			break;
+		case SurvivalLevel.ClassicTravel:
+		case SurvivalLevel.Travel2:
+		case SurvivalLevel.Travel_hell:
+		case SurvivalLevel.RandomTravel:
+		case SurvivalLevel.Travel_curse:
+		case SurvivalLevel.Travel_hell2:
+		case SurvivalLevel.Travel_curse2:
+		case SurvivalLevel.Travel_invest:
+		case SurvivalLevel.Travel_invest2:
 			theMaxWave = 20;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 9;
+			roundCap = 21;
 			break;
-		case 21:
+		case SurvivalLevel.TravelRound:
 			theMaxWave = 20;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 6;
+			roundCap = 22;
 			break;
-		case (int)SurvivalLevel.QuickTravel:
+		case SurvivalLevel.QuickTravel:
 			theMaxWave = 20;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 7;
+			roundCap = 7;
 			break;
-		case (int)SurvivalLevel.CustomTravel:
+		case SurvivalLevel.CustomTravel:
 			theMaxWave = 20;
-			break;
+			return;
 		default:
 			theMaxWave = 10;
-			if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = 5;
+			roundCap = 5;
 			break;
 		}
+		if (Board.Instance != null) Board.Instance.theSurvivalMaxRound = roundCap;
 	}
 
 	private static bool IsZombiePrefabReady(int zombieType)
@@ -882,7 +811,7 @@ public partial class InitZombieList : MonoBehaviour
 
 	private static void SurvivalZombieTypeSpawn(int theLevelNumber, int theRound)
 	{
-		if (theLevelNumber == 11 || theLevelNumber == 31 || theLevelNumber == 32)
+		if (theLevelNumber == 31 || theLevelNumber == 32)
 		{
 			AllowZombies(TowerData.GetEndlessType((SurvivalLevel)theLevelNumber, theRound));
 			return;
@@ -908,7 +837,8 @@ public partial class InitZombieList : MonoBehaviour
 		}
 		if (theLevelNumber == 15)
 		{
-			AllowRange(105, 110);
+			if (theRound <= 5) AllowZombieIfReady(105);
+			AllowZombieIfReady(110);
 			if (theRound >= 2) AllowZombieIfReady(215);
 			return;
 		}
@@ -918,7 +848,10 @@ public partial class InitZombieList : MonoBehaviour
 			|| theLevelNumber == 12 || theLevelNumber == 24 || theLevelNumber == 25 || theLevelNumber == 26)
 		{
 			var scene = board != null ? board.sceneType : (SceneType)UIMgr.GetSceneType((int)LevelType.Survival, theLevelNumber);
-			SetTravelZombie(theLevelNumber, theRound, scene);
+			if (theLevelNumber == (int)SurvivalLevel.Travel2)
+				AllowTravel2Roster(theRound, scene);
+			else
+				SetTravelZombie(theLevelNumber, theRound, scene);
 			return;
 		}
 
@@ -945,62 +878,38 @@ public partial class InitZombieList : MonoBehaviour
 		}
 
 		AllowZombieIfReady(4);
-		switch (theLevelNumber)
+		switch ((SurvivalLevel)theLevelNumber)
 		{
-		case 1:
-		case 2:
-		case 17:
-		case 18:
+		case SurvivalLevel.DayNormal:
+		case SurvivalLevel.NightNormal:
+		case SurvivalLevel.RoofNormal:
 			LandNormal();
 			break;
-		case 3:
-		case 9:
+		case SurvivalLevel.PoolNormal:
+		case SurvivalLevel.FogNormal:
 			PoolNormal();
 			break;
-		case 4:
-		case 5:
-		case 22:
-		case 39:
-			LandHard();
-			if (theLevelNumber == 22) Travel();
-			break;
-		case 13:
-			LandNormal();
-			RoofHard();
-			break;
-		case 14:
-		case 20:
-			LandHard();
-			RoofHard();
-			break;
-		case 23:
+		case SurvivalLevel.SnowEndless:
 			LandHard();
 			SnowHard();
 			break;
-		case 6:
-		case 7:
-		case 10:
-		case 19:
-		case 27:
-		case 28:
-		case 29:
+		case SurvivalLevel.UltimateEndless:
 			PoolHard();
-			if (theLevelNumber == 29) RoofHard();
-			AllowLateSurvivalTravel(theRound);
+			if (theRound > 15) TravelWater();
+			if (theRound >= 30)
+			{
+				TravelWater();
+				if (theRound % 5 == 0) TravelUltimate(2);
+			}
 			break;
-		case 8:
-		case 16:
-		case 21:
-		case 30:
-		case 34:
-		case 35:
-		case 36:
-		case 37:
-		case 38:
-			LandHard();
-			if (theRound > 3 || theLevelNumber >= 16) PoolHard();
-			Travel();
-			AllowLateSurvivalTravel(theRound);
+		case SurvivalLevel.PoolHard:
+		case SurvivalLevel.PoolEndless:
+		case SurvivalLevel.FogHard:
+		case SurvivalLevel.FogEndless:
+		case SurvivalLevel.EndlessReversePool:
+		case SurvivalLevel.EndlessBigPool:
+		case SurvivalLevel.EndlessRoofPool:
+			PoolHard();
 			break;
 		default:
 			LandHard();
@@ -1008,14 +917,46 @@ public partial class InitZombieList : MonoBehaviour
 		}
 	}
 
-	private static void AllowLateSurvivalTravel(int round)
+	// Travel2 and QuickTravel have separate land groups in the PC roster dispatcher.
+	private static readonly int[][] Travel2LandGroups =
 	{
-		if (round > 15) TravelWater();
-		if (round >= 30 && round % 5 == 0)
+		new[] { 0, 2, 4, 8, 210 },
+		new[] { 4, 9, 16, 15, 30, 36, 112, 34, 104 },
+		new[] { 5, 203, 104, 15, 9, 204, 109, 21 },
+		new[] { 10, 207, 6, 3, 20, 202 },
+		new[] { 16, 201, 18, 40, 210, 203 },
+		new[] { 102, 203, 104, 112, 26, 205, 209, 24, 30, 208 },
+		new[] { 26, 205, 25, 29, 28, 208, 202, 204 },
+		new[] { 10, 207, 34, 209, 208, 40, 210, 33 },
+		new[] { 35, 38, 39, 36, 16, 201, 18, 203, 209 },
+		new[] { 112, 29, 26, 30, 28, 204, 201, 203, 202 }
+	};
+
+	private static void AllowTravel2Roster(int round, SceneType scene)
+	{
+		if (round <= 2)
 		{
-			TravelWater();
-			TravelUltimate(2);
+			AllowRange(Travel2LandGroups[round - 1]);
+			return;
 		}
+		if (round >= 15)
+		{
+			AllowRange(Travel2LandGroups[9]);
+			AllowZombieIfReady(212);
+			return;
+		}
+		int group = Random.Range(2, 10);
+		AllowRange(Travel2LandGroups[group]);
+		if (scene == SceneType.Travel_roof)
+		{
+			int second = Random.Range(2, 9);
+			if (second >= group) second++;
+			AllowRange(Travel2LandGroups[second]);
+			DisallowZombie(201);
+			AllowZombieIfReady(210);
+		}
+		else if (scene == SceneType.Pool || scene == SceneType.NightPool || scene == SceneType.ReversalPool)
+			TravelWaterGroup(Random.Range(0, 2));
 	}
 
 	private static void LandNormal()
@@ -1425,6 +1366,7 @@ public partial class InitZombieList : MonoBehaviour
 		allowZombieTypeSpawn[0] = true;
 		allowZombieTypeSpawn[2] = true;
 		allowZombieTypeSpawn[3] = true;
+		AllowZombieIfReady((int)ZombieType.BucketPolevaulterZombie);
 		allowZombieTypeSpawn[5] = true;
 		allowZombieTypeSpawn[4] = true;
 		allowZombieTypeSpawn[104] = true;
@@ -1441,6 +1383,7 @@ public partial class InitZombieList : MonoBehaviour
 		allowZombieTypeSpawn[0] = true;
 		allowZombieTypeSpawn[2] = true;
 		allowZombieTypeSpawn[3] = true;
+		AllowZombieIfReady((int)ZombieType.BucketPolevaulterZombie);
 		allowZombieTypeSpawn[4] = true;
 		allowZombieTypeSpawn[5] = true;
 		allowZombieTypeSpawn[100] = true;
@@ -1453,6 +1396,7 @@ public partial class InitZombieList : MonoBehaviour
 		allowZombieTypeSpawn[0] = true;
 		allowZombieTypeSpawn[2] = true;
 		allowZombieTypeSpawn[3] = true;
+		AllowZombieIfReady((int)ZombieType.BucketPolevaulterZombie);
 		allowZombieTypeSpawn[4] = true;
 		allowZombieTypeSpawn[8] = true;
 		allowZombieTypeSpawn[9] = true;
@@ -1464,6 +1408,7 @@ public partial class InitZombieList : MonoBehaviour
 		allowZombieTypeSpawn[0] = true;
 		allowZombieTypeSpawn[2] = true;
 		allowZombieTypeSpawn[3] = true;
+		AllowZombieIfReady((int)ZombieType.BucketPolevaulterZombie);
 		allowZombieTypeSpawn[100] = true;
 		allowZombieTypeSpawn[103] = true;
 		allowZombieTypeSpawn[4] = true;

@@ -15,12 +15,12 @@ MonoBehaviour:
   hasStats: 1
   data:
     thePlantType: PeaPuff
-    attackInterval: 2.25
+    attackInterval: 1.5
     produceInterval: 0
     attackDamage: 20
     maxHealth: 300
     cd: 7.5
-    cost: 25
+    cost: 50
   notes: 豌豆小喷菇
   layer: Default
   categories:

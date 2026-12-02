@@ -30,7 +30,7 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class GameWinNode : EventNodeBase
     {
-        public string trigger_PortName;
+        public string trigger_PortName = "触发";
 
         public GameWinNode()
         {
@@ -38,15 +38,11 @@ namespace GameLevel.EventNodes
         public override void Execute()
         {
             Board.Instance?.boardVicotry?.Win();
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[] { InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger") };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
     }
 }

@@ -50,15 +50,7 @@ public class NuclearSquash : Squash
 
     private void SpawnRadiation(Board owner, Vector3 position, int damage)
     {
-        float lifetime = Mathf.Max(0f, 7f - 0.25f * timeOnBoard);
-        if (Lawnf.TravelAdvanced(AdvBuff.核能射线)) lifetime += 3f;
-        if (lifetime <= 0f || radiationPrefab == null) return;
-
-        GameObject effect = Instantiate(radiationPrefab, position, Quaternion.identity, owner.transform);
-        if (effect.TryGetComponent<Radiation>(out var radiation))
-        {
-            radiation.lifeTimer = lifetime;
-            radiation.damage = damage;
-        }
+        owner.boardAction.CreateRadiation(radiationPrefab, position, damage,
+            (MixData.PlantType)thePlantType, -0.25f * timeOnBoard);
     }
 }

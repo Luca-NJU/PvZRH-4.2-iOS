@@ -41,7 +41,7 @@ public class UltimateCorn : Cornpult
         if (board == null)
             return;
 
-        int damage = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
+        int damage = Port41ContentBootstrap.GetPlantAttackDamage(this, 300);
         foreach (Zombie zombie in Lawnf.GetAllZombies(board))
         {
             if (zombie != null && zombie.theStatus != 1

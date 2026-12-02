@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 1000
     cd: 7.5
-    cost: 450
+    cost: 500
   notes: 巨型大嘴花
   layer: Default
   categories:

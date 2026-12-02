@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class FloatToIntNode : EventNodeBase
     {
-        public string float_PortName;
-        public string int_PortName;
+        public string float_PortName = "浮点数";
+        public string int_PortName = "整数";
         private EventNodeBase floatSourceNode;
         private string floatSourcePort;
 
@@ -39,15 +39,15 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort(string.IsNullOrEmpty(float_PortName) ? "float" : float_PortName, PortType.Float) };
+            return new[] { InputPort(string.IsNullOrEmpty(float_PortName) ? "浮点数" : float_PortName, PortType.Float, legacyName: "float") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(int_PortName) ? "int" : int_PortName, PortType.Int) };
+            return new[] { OutputPort(string.IsNullOrEmpty(int_PortName) ? "整数" : int_PortName, PortType.Int, legacyName: "int") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string fp = string.IsNullOrEmpty(float_PortName) ? "float" : float_PortName;
+            string fp = string.IsNullOrEmpty(float_PortName) ? "浮点数" : float_PortName;
             float v = floatSourceNode != null ? floatSourceNode.ReadPortValue(floatSourcePort, 0f) : ReadInput(fp, 0f);
             return ConvertValue((int)v, defaultValue);
         }

@@ -60,18 +60,35 @@ public class ColdEffect : ZombieEffect
 
     public ColdEffect(Zombie zombie, float coldSpeed, float duration)
     {
+        this.zombie = zombie;
+        this.coldSpeed = coldSpeed;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.Cold, out var prev) && prev is ColdEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
+        this.duration = duration;
+        totalDuration = duration;
     }
+
     public override void OnRemove()
     {
         base.OnRemove();
+        if (zombie != null) zombie.ClearCold();
     }
+
     public override void OnStart()
     {
-        if (zombie != null) zombie.SetCold(duration > 0f ? duration : 5f);
+        base.OnStart();
+        if (zombie != null) zombie.ApplyCold(duration, coldSpeed);
     }
-    public override void OnUpdate()
+
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
+        totalDuration = zombie.theSlowCountDown;
     }
 }

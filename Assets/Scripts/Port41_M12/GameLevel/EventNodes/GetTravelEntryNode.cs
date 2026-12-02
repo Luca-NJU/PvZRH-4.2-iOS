@@ -29,34 +29,47 @@ namespace GameLevel.EventNodes
 {
     public class GetTravelEntryNode : EventNodeBase
     {
-        public BuffType buffType;
+        public BuffType buffType = BuffType.AdvancedBuff;
         public int entryIndex;
-        public string trigger_PortName;
+        public string trigger_PortName = "触发";
 
         public GetTravelEntryNode()
         {
         }
         public override void Execute()
         {
-            if (TravelMgr.Instance != null)
+            var manager = TravelMgr.Instance;
+            if (manager == null) return;
+            object entry;
+            switch (buffType)
             {
-                switch (buffType)
-                {
-                    case BuffType.AdvancedBuff: TravelMgr.Instance.GetNormalBuff(entryIndex); break;
-                    case BuffType.Debuff: TravelMgr.Instance.GetDebuff(entryIndex); break;
-                    case BuffType.InvestmentBuff: TravelMgr.Instance.GetInvestBuff((InvestBuff)entryIndex); break;
-                    default: TravelMgr.Instance.GetNormalBuff(entryIndex); break;
-                }
+                case BuffType.AdvancedBuff:
+                    var normal = (AdvBuff)entryIndex;
+                    manager.GetNormalBuff(normal);
+                    entry = normal;
+                    break;
+                case BuffType.UltimateBuff:
+                    var ultimate = (UltiBuff)entryIndex;
+                    manager.GetUltiBuff(ultimate);
+                    entry = ultimate;
+                    break;
+                case BuffType.Debuff:
+                    var debuff = (TravelDebuff)entryIndex;
+                    manager.GetDebuff(debuff);
+                    entry = debuff;
+                    break;
+                default:
+                    return;
             }
-            TriggerConnectedNodes("完成");
+            InGameText.Instance?.ShowText($"获得词条：{manager.GetText(entry)}", 5f, -400f);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[] { InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return Array.Empty<PortDefinition>();
         }
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {

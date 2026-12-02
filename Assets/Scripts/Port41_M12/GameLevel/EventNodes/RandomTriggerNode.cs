@@ -29,10 +29,10 @@ namespace GameLevel.EventNodes
 {
     public class RandomTriggerNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string count_PortName;
-        public string allowRepeat_PortName;
-        public string output_PortName;
+        public string trigger_PortName = "触发";
+        public string count_PortName = "触发数量";
+        public string allowRepeat_PortName = "重复触发";
+        public string output_PortName = "触发";
         private readonly List<int> availableIndices = new List<int>();
 
         public RandomTriggerNode()
@@ -40,10 +40,10 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int c = ReadInput(string.IsNullOrEmpty(count_PortName) ? "count" : count_PortName, 1);
-            bool repeat = ReadInput(string.IsNullOrEmpty(allowRepeat_PortName) ? "allowRepeat" : allowRepeat_PortName, false);
+            int c = ReadInput(string.IsNullOrEmpty(count_PortName) ? "触发数量" : count_PortName, 1);
+            bool repeat = ReadInput(string.IsNullOrEmpty(allowRepeat_PortName) ? "重复触发" : allowRepeat_PortName, false);
             if (c <= 0) return;
-            var targets = OwnerGraph?.GetConnectedNodes(nodeId, string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName);
+            var targets = OwnerGraph?.GetConnectedNodes(nodeId, string.IsNullOrEmpty(output_PortName) ? "触发" : output_PortName);
             if (targets == null || targets.Count == 0) return;
             if (repeat) ExecuteWithRepeat(c, targets);
             else ExecuteWithoutRepeat(c, targets);
@@ -51,6 +51,7 @@ namespace GameLevel.EventNodes
         private void ExecuteWithoutRepeat(int count, List<EventNodeBase> outputTargets)
         {
             availableIndices.Clear();
+            var chosen = new List<EventNodeBase>();
             for (int i = 0; i < outputTargets.Count; i++) availableIndices.Add(i);
             var rng = new System.Random();
             int n = Math.Min(count, availableIndices.Count);
@@ -61,25 +62,33 @@ namespace GameLevel.EventNodes
                 int tmp = availableIndices[i];
                 availableIndices[i] = availableIndices[pick];
                 availableIndices[pick] = tmp;
-                outputTargets[availableIndices[i]]?.Run();
+                chosen.Add(outputTargets[availableIndices[i]]);
             }
+            Runtime?.ExecuteOrdered(chosen);
         }
         private void ExecuteWithRepeat(int count, List<EventNodeBase> outputTargets)
         {
             var rng = new System.Random();
+            var chosen = new List<EventNodeBase>();
             for (int i = 0; i < count; i++)
             {
                 Runtime?.ConsumeIteration(this);
-                outputTargets[rng.Next(outputTargets.Count)]?.Run();
+                chosen.Add(outputTargets[rng.Next(outputTargets.Count)]);
             }
+            Runtime?.ExecuteOrdered(chosen);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(allowRepeat_PortName) ? "count" : count_PortName, PortType.Int, PortDirection.Input), InputPort(string.IsNullOrEmpty(allowRepeat_PortName) ? "allowRepeat" : allowRepeat_PortName, PortType.Bool) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(count_PortName) ? "触发数量" : count_PortName, PortType.Int, legacyName: "count"),
+                InputPort(string.IsNullOrEmpty(allowRepeat_PortName) ? "重复触发" : allowRepeat_PortName, PortType.Bool, legacyName: "allowRepeat")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName, PortType.Trigger, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(output_PortName) ? "触发" : output_PortName, legacyName: "output") };
         }
     }
 }

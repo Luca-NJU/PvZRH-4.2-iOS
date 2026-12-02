@@ -70,7 +70,7 @@ public class CabbageCaltrop : Caltrop
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);
         if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
+            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(this, 300), thePlantType);
     }
     public virtual void OnBulletHitLand()
     {

@@ -85,10 +85,12 @@ internal static class Port41Round3Tests
 	private static void TestLayers(Board board, CreatePlant factory)
 	{
 		const int col = 2, row = 1;
-		board.boxType[col, row] = 2;
+		board.boxType[col, row] = (int)BoxType.Roof;
 		Require(!factory.CheckBox(col, row, Main), "A bare roof rejects an ordinary main plant.");
+		board.boxType[col, row] = (int)BoxType.Dirt;
 		foreach (int id in new[] { 3, 4, 17 })
-			Require(factory.CheckBox(col, row, id), "Bare roof preserves the original nut, mine and spike exceptions.");
+			Require(factory.CheckBox(col, row, id), "Dirt retains the nut, mine and spike placement exceptions.");
+		board.boxType[col, row] = (int)BoxType.Roof;
 
 		Plant pot = Place(factory, col, row, Pot);
 		Require(!factory.CheckBox(col, row, Pot), "Only one pot may occupy a cell.");
@@ -169,14 +171,15 @@ internal static class Port41Round3Tests
 		Require(!factory.CheckBox(col,row,6), "Small puff capacity remains three.");
 		foreach (int free in puffs) board.plantArray[free] = null;
 
-		board.boxType[col,row] = 2;
+		board.boxType[col,row] = (int)BoxType.Roof;
 		Require(!factory.CheckBox(col,row,6), "Small puff cannot occupy an empty roof.");
 		board.boxType[col,row] = 0;
 		var crater = NewChild(board.transform, "Crater").AddComponent<GridItem>();
 		crater.theItemColumn = col;
 		crater.theItemRow = row;
 		board.griditemArray[0] = crater.gameObject;
-		Require(!factory.CheckBox(col,row,Pot) && !factory.CheckBox(col,row,Fly), "Crater blocks layered placements.");
+		Require(!factory.CheckBox(col,row,Pot) && !factory.CheckBox(col,row,Main) && factory.CheckBox(col,row,Fly),
+			"Crater blocks ground-layer placements and allows the floating layer.");
 		board.griditemArray[0] = null;
 		board.iceRoadX[row] = -20;
 		Require(!factory.CheckBox(col,row,Main), "Ice road blocks normal placement.");

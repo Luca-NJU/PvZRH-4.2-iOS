@@ -140,7 +140,7 @@ namespace AutoChess
             int cnt = GetSynergyCount(synergyType);
             int lvl = synergyConfigs.TryGetValue(synergyType, out var cfg) && cfg != null
                 ? cfg.GetLevel(cnt)
-                : (cnt >= 6 ? 3 : (cnt >= 4 ? 2 : (cnt >= 2 ? 1 : 0)));
+                : 0;
             activeSynergies.TryGetValue(synergyType, out var oldLvl);
             if (lvl > 0)
             {
@@ -154,7 +154,7 @@ namespace AutoChess
             int cnt = GetSynergyCount(synergyType);
             int lvl = synergyConfigs.TryGetValue(synergyType, out var cfg) && cfg != null
                 ? cfg.GetLevel(cnt)
-                : (cnt >= 6 ? 3 : (cnt >= 4 ? 2 : (cnt >= 2 ? 1 : 0)));
+                : 0;
             if (lvl <= 0 && activeSynergies.Remove(synergyType))
                 OnSynergyDeactivated?.Invoke(synergyType);
         }
@@ -200,41 +200,61 @@ namespace AutoChess
         public int GetSynergyLevel(SynergyType synergyType)
         {
             if (activeSynergies.TryGetValue(synergyType, out var lvl)) return lvl;
-            int cnt = GetSynergyCount(synergyType);
-            if (synergyConfigs.TryGetValue(synergyType, out var cfg) && cfg != null && cfg.thresholds != null)
-            {
-                int l = 0;
-                for (int i = 0; i < cfg.thresholds.Length; i++) if (cnt >= cfg.thresholds[i]) l = i + 1;
-                return l;
-            }
-            return cnt >= 6 ? 3 : (cnt >= 4 ? 2 : (cnt >= 2 ? 1 : 0));
+            return GetSynergyConfig(synergyType)?.GetLevel(GetSynergyCount(synergyType)) ?? 0;
         }
         private void InitializeSynergies()
         {
             InitializeSynergyConfigs();
         }
+        private void RegisterSynergy(SynergyType st, string displayName, int[] thresholds, float[] l1, float[] l2, float[] l3, string desc)
+        {
+            synergyConfigs[st] = new SynergyConfig
+            {
+                synergyType = st,
+                displayName = displayName,
+                thresholds = thresholds,
+                level1Bonus = l1,
+                level2Bonus = l2,
+                level3Bonus = l3,
+                bonusDescription = desc
+            };
+        }
+
         private void InitializeSynergyConfigs()
         {
             if (synergyConfigs.Count > 0) return;
-            foreach (SynergyType st in Enum.GetValues(typeof(SynergyType)))
-            {
-                synergyConfigs[st] = new SynergyConfig
-                {
-                    synergyType = st,
-                    displayName = st.ToString(),
-                    thresholds = new[] { 2, 4, 6 },
-                    level1Bonus = new[] { 0.1f, 0.15f, 5f },
-                    level2Bonus = new[] { 0.25f, 0.3f, 12f },
-                    level3Bonus = new[] { 0.5f, 0.6f, 25f },
-                    bonusDescription = st.ToString()
-                };
-            }
+            int[] oneTier = { 2 };
+            int[] twoTiers = { 2, 4 };
+            int[] threeTiers = { 2, 4, 6 };
+            RegisterSynergy(SynergyType.None, "无", Array.Empty<int>(), new[] { 0f }, new[] { 0f }, new[] { 0f }, "无效果");
+            RegisterSynergy(SynergyType.列车同行, "列车同行", threeTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "前台植物攻击力+10%/20%/35%");
+            RegisterSynergy(SynergyType.银河学者, "银河学者", threeTiers, new[] { 15f }, new[] { 30f }, new[] { 50f }, "技能伤害+15%/30%/50%");
+            RegisterSynergy(SynergyType.盛会之星, "盛会之星", twoTiers, new[] { 10f, 0.1f }, new[] { 20f, 0.2f }, new[] { 30f, 0.3f }, "暴击率/暴击伤害+10%/20%/30%");
+            RegisterSynergy(SynergyType.昼之半神, "昼之半神", oneTier, new[] { 100f }, new[] { 250f }, new[] { 500f }, "最大生命值+100/250/500");
+            RegisterSynergy(SynergyType.夜之半神, "夜之半神", oneTier, new[] { 15f }, new[] { 30f }, new[] { 50f }, "攻击速度+15%/30%/50%");
+            RegisterSynergy(SynergyType.巡海游侠, "巡海游侠", twoTiers, new[] { 20f }, new[] { 40f }, new[] { 70f }, "追击子弹伤害+20%/40%/70%");
+            RegisterSynergy(SynergyType.公司, "公司", oneTier, new[] { 1f }, new[] { 2f }, new[] { 3f }, "击杀敌人金币+1/2/3");
+            RegisterSynergy(SynergyType.仙舟, "仙舟", twoTiers, new[] { 0.1f }, new[] { 0.2f }, new[] { 0.35f }, "大招充能速度+10%/20%/35%");
+            RegisterSynergy(SynergyType.狼狩, "狼狩", twoTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "移动速度+10%/20%/35%");
+            RegisterSynergy(SynergyType.贝洛伯格, "贝洛伯格", twoTiers, new[] { 15f }, new[] { 30f }, new[] { 50f }, "护甲+15/30/50");
+            RegisterSynergy(SynergyType.星间旅人, "星间旅人", oneTier, new[] { 10f }, new[] { 20f }, new[] { 35f }, "全体伤害+10%/20%/35%");
+            RegisterSynergy(SynergyType.星核猎手, "星核猎手", oneTier, new[] { 0.1f }, new[] { 0.2f }, new[] { 0.35f }, "暴击伤害+10%/20%/35%");
+            RegisterSynergy(SynergyType.战技点_吞咽, "战技点 吞咽", twoTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "吞噬伤害+10%/20%/35%");
+            RegisterSynergy(SynergyType.减益, "减益", twoTiers, new[] { 5f }, new[] { 10f }, new[] { 15f }, "敌人攻击力-5%/10%/15%");
+            RegisterSynergy(SynergyType.追击_追踪子弹, "追击 追踪子弹", threeTiers, new[] { 1f }, new[] { 2f }, new[] { 3f }, "追击子弹数量+1/2/3");
+            RegisterSynergy(SynergyType.击破_快速射击, "击破 快速射击", twoTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "攻击速度+10%/20%/35%");
+            RegisterSynergy(SynergyType.护盾, "护盾", threeTiers, new[] { 50f }, new[] { 100f }, new[] { 200f }, "全体护盾+50/100/200");
+            RegisterSynergy(SynergyType.持续伤害, "持续伤害", twoTiers, new[] { 5f }, new[] { 10f }, new[] { 15f }, "持续伤害+5%/10%/15%");
+            RegisterSynergy(SynergyType.群攻, "群攻", twoTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "范围伤害+10%/20%/35%");
+            RegisterSynergy(SynergyType.燃血, "燃血", oneTier, new[] { 20f }, new[] { 40f }, new[] { 70f }, "低血量伤害+20%/40%/70%");
+            RegisterSynergy(SynergyType.能量_金咖啡豆, "能量 金咖啡豆", oneTier, new[] { 10f }, new[] { 20f }, new[] { 35f }, "能量获取+10%/20%/35%");
+            RegisterSynergy(SynergyType.治疗, "治疗", twoTiers, new[] { 10f }, new[] { 20f }, new[] { 35f }, "治疗效果+10%/20%/35%");
+            RegisterSynergy(SynergyType.量子同频_冷却, "量子同频 冷却", oneTier, new[] { 10f }, new[] { 20f }, new[] { 30f }, "冷却缩减+10%/20%/30%");
         }
-        private static readonly Dictionary<int, List<SynergyType>> PlantSynergies = new PlantData[]
-        {
-            new Sunflower(), new ElectricOnion(), new Garlicfume(), new JalaCaltrop(),
-            new GoldCorn(), new IceScaredy(), new JackboxStar()
-        }.ToDictionary(plant => (int)plant.PlantType, plant => plant.Synergy);
+        private static readonly Dictionary<int, List<SynergyType>> PlantSynergies =
+            AutoChessCatalogPlants.CreateAll60()
+                .GroupBy(plant => (int)plant.PlantType)
+                .ToDictionary(group => group.Key, group => group.First().Synergy);
 
         public void RecalculateAllSynergies()
         {

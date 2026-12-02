@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 300
     cd: 50
-    cost: 575
+    cost: 425
   notes: 摇钱三线路灯花
   layer: Default
   categories:

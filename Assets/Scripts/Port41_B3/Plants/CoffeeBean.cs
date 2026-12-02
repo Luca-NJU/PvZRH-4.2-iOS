@@ -9,12 +9,7 @@ public class CoffeeBean : Plant
     {
         base.Awake();
         isFly = true;
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        AttributeEvent();
+        SetAttributeCountdown(1.5f);
     }
 
     public override void AttributeEvent()

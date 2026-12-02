@@ -23,8 +23,10 @@ internal static class Port41Round4IndexTests
 			Require(AlmanacMgr.TryGetPlantInfo(id, out var text) && !string.IsNullOrWhiteSpace(text.name)
 				&& !string.IsNullOrWhiteSpace(AlmanacMgr.GetDisplayDescription(text)), $"Missing almanac data for {id}.");
 			Require(AlmanacMgr.GetPlantName(id) == plant.nameZh, $"Incorrect index label for {id}.");
-			Require(CardUI.TryGetEvolutionStats(id, out int price, out float cooldown)
-				&& price == plant.cost && Mathf.Approximately(cooldown, PlantData.plantData[id].coolDownTime),
+			bool selectable = CardUI.TryGetEvolutionStats(id, out int price, out float cooldown);
+			Require(plant.cd > 0f
+				? selectable && price == plant.cost && Mathf.Approximately(cooldown, PlantData.plantData[id].coolDownTime)
+				: !selectable && TypeConfiguration.HasPlantCategory(id, PlantCategory.CursePlants),
 				$"Unavailable or mismatched selection card {id}.");
 			names.Add(text.name);
 		}

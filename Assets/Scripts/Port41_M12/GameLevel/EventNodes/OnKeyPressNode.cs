@@ -11,15 +11,15 @@ namespace GameLevel.EventNodes
         public OnKeyPressNode() { }
 
         public KeyCode targetKey;
-        public string trigger_PortName;
+        public string trigger_PortName = "触发";
 
-        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "完成" : trigger_PortName;
+        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName;
 
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(TriggerPort, PortType.Trigger)
+            OutputPort(TriggerPort, PortType.Trigger, legacyName: "完成")
         };
 
         public override void Execute()

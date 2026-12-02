@@ -375,7 +375,19 @@ public class FruitNinjaManager : MonoBehaviour
     private void Start()
     {
         if (board == null) board = Board.Instance;
-        if (board != null && board.boardTag.isFruitNinjia && InGameText.Instance != null)
+        if (board != null && board.boardTag.isFruitNinjia)
+            StartCoroutine(ShowIntroHintWhenInGame());
+    }
+
+    private IEnumerator ShowIntroHintWhenInGame()
+    {
+        while (board != null && board == Board.Instance && !isGameOver
+            && GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame)
+        {
+            yield return null;
+        }
+        if (this == null || board == null || board != Board.Instance || isGameOver) yield break;
+        if (InGameText.Instance != null)
             InGameText.Instance.ShowText("在僵尸身边破坏水果，注意不要让你左下角的分数低于0\n手指滑动屏幕即可切开水果", 7f);
     }
     public bool TryGetBuffCount(FruitBuffType fruitBuffType, out int count)

@@ -61,10 +61,20 @@ public class TravelLookBuff : TravelBuffOptionButton
         if (!TryActivate() || buff == null || TravelMgr.Instance == null) return;
         GameAPP.PlaySound(2);
         var mgr = TravelMgr.Instance;
+        var menu = GetComponentInParent<TravelLookMenu>();
+        bool redeem = menu != null && !menu.showAll && mgr.data != null
+            && Board.Instance != null && Board.Instance.boardTag.isTravel;
         if (buff is UltiBuff ub)
         {
             int lvl = mgr.data != null ? mgr.data.GetBuffLevel(ub) : 1;
-            if (lvl >= 2)
+            if (redeem && lvl == 1 && ((int)ub is 9 or 13 or 21 or 48)
+                && mgr.HasNormalBuff((int)AdvBuff.升级))
+            {
+                mgr.GetUltiBuff(ub, true);
+                mgr.RemoveNormalBuff(AdvBuff.升级);
+                menu.OnBackEnter();
+            }
+            else if (lvl >= 2)
                 SetText(true, 2);
             else
                 InGameText.EnsureToastHost()?.ShowText(mgr.GetText(ub), 2.5f, -400f);
@@ -75,7 +85,18 @@ public class TravelLookBuff : TravelBuffOptionButton
         }
         else if (buff is TravelDebuff td)
         {
-            InGameText.EnsureToastHost()?.ShowText(mgr.GetText(td), 2.5f, -400f);
+            if (redeem && mgr.HasNormalBuff((int)AdvBuff.净化) && mgr.HasDebuff((int)td)
+                && TravelDictionary.debuffData.TryGetValue(td, out var entry))
+            {
+                if (TypeMgr.IsLeaderZombie(entry.Item2))
+                    InGameText.EnsureToastHost()?.ShowText("不可净化领袖词条", 2.5f, -400f);
+                else if (mgr.RemoveDebuff(td))
+                {
+                    mgr.RemoveNormalBuff(AdvBuff.净化);
+                    menu.OnBackEnter();
+                }
+            }
+            else InGameText.EnsureToastHost()?.ShowText(mgr.GetText(td), 2.5f, -400f);
         }
     }
 

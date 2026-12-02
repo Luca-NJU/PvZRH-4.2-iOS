@@ -38,16 +38,18 @@ namespace GameLevel
             (ZombieType)0, (ZombieType)2, (ZombieType)8, (ZombieType)5, (ZombieType)4, (ZombieType)9
         };
 
-        public LookFume()
+        public override void OnBoardAwake(Board board)
         {
+            base.OnBoardAwake(board);
+            if (board == null) return;
+            board.boardTag.disableSelectCard = true;
+            board.boardTag.isLookStar = true;
         }
 
         public override void OnBoardStart(Board board)
         {
             base.OnBoardStart(board);
             if (board == null) return;
-            board.boardTag.disableSelectCard = true;
-            board.boardTag.isLookStar = true;
             if (!board.gameObject.TryGetComponent<LookingStar>(out var star))
                 star = board.gameObject.AddComponent<LookingStar>();
             star.level = Level;

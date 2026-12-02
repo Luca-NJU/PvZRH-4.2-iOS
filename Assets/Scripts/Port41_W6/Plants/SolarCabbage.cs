@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using PlantType = MixData.PlantType;
 
 public class SolarCabbage : Thrower
 {
@@ -11,24 +12,27 @@ public class SolarCabbage : Thrower
         base.Awake();
         back = transform.Find("back")?.GetComponent<SortingGroup>();
         flightTime = 1f;
-        attributeCountdown = 10f;
+        SetAttributeCountdown(10f);
     }
 
     protected override int GetBulletType() => 53;
 
     public override void AttributeEvent()
     {
-        if (board == null || !board.boardTag.isFruitNinjia2) return;
-        attributeCountdown = 3f;
+        if (board == null || (!board.boardTag.rogueShooting && !board.boardTag.isFruitNinjia2)) return;
         flightTime = Mathf.Max(.2f, 1f / this.GetAttributeSpeed());
-        for (int i = 0; i <= this.GetAttributeCount() && solarBombPrefab != null; i++)
+        int extraMeteors = this.GetAttributeCount();
+        if (solarBombPrefab != null && solarBombPrefab.TryGetComponent(out SolarBomb prefab))
         {
-            var go = Instantiate(solarBombPrefab, board.transform);
-            if (!go.TryGetComponent<SolarBomb>(out var bomb)) continue;
-            bomb.dmg = attackDamage;
-            bomb.count = this.GetAttributeCount();
+            for (int i = 0; i <= extraMeteors; i++)
+            {
+                var bomb = Instantiate(prefab, board.transform);
+                bomb.dmg = attackDamage;
+                bomb.count = extraMeteors;
+            }
         }
-        if (Solar.Instance != null) Solar.Instance.SetDamage();
+        SetAttributeCountdown(3f);
+        RefreshSolarDamage();
     }
 
     protected override void UniqueEffect(Bullet bullet)
@@ -40,7 +44,7 @@ public class SolarCabbage : Thrower
             board.UseSun(spent);
             bullet.Damage += spent * 20;
         }
-        if (board.boardTag.isFruitNinjia2) bullet.Damage *= 2;
+        if (board.boardTag.rogueShooting || board.boardTag.isFruitNinjia2) bullet.Damage *= 2;
     }
 
     protected bool BeginSuper()
@@ -59,10 +63,29 @@ public class SolarCabbage : Thrower
         if (Solar.Instance != null && Solar.Instance.deathTime >= 0f)
         {
             anim?.SetTrigger("super");
-            Solar.Instance.SetDamage();
+            RefreshSolarDamage();
         }
         else board.solarCountDown = Mathf.Min(board.solarCountDown, .5f);
         return true;
+    }
+
+    private void RefreshSolarDamage()
+    {
+        var solar = Solar.Instance;
+        if (solar == null) return;
+        solar.SetDamage();
+        if (!board.boardTag.rogueShooting || board.boardTag.isFruitNinjia2) return;
+
+        var sources = Lawnf.GetPlants(PlantType.UltimateCabbage, board);
+        if (sources.Count > 0)
+        {
+            Plant source = sources[0];
+            solar.damage = (int)(source.attackDamage * source.GetAttributeSpeed() * (1 + source.GetAttributeCount()) / 10f);
+            if (Lawnf.TravelAdvanced(3001) && sources.Count >= 6 &&
+                Lawnf.GetPlantCount(909, board) + Lawnf.GetPlantCount(920, board) >= 6)
+                solar.damage *= 5;
+        }
+        solar.deathTime = 1000000f;
     }
 
     public override void OnCreate(int theColumn, int theRow) => PotEffects.CabbagePotEffect(this);

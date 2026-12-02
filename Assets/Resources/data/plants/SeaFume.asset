@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 300
     cd: 7.5
-    cost: 75
+    cost: 25
   notes: 海鲨大喷菇
   layer: Default
   categories:

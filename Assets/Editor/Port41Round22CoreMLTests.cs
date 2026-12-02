@@ -27,7 +27,7 @@ public static class Port41Round22CoreMLTests
             MaLiangLocalRequest.WarmUpCoreML();
             Require(MaLiangCoreMLNative.IsLoaded() == 1
                 && MaLiangLocalRequest.TryGetCoreMLIndexInfo(out int revision, out int refs, out int plants, out int negatives)
-                && revision == 3 && refs == 744 && plants == 718 && negatives == 256,
+                && revision == 3 && refs == 788 && plants == 762 && negatives == 256,
                 "E25 loaded the offline revision-3 model and all bundled references.");
 
             var fixtures = new (PlantType Type, Color32[] Pixels)[]

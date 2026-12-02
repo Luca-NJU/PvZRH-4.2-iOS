@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public class TravelBuffMenu : BaseMenu
 {
     public GameObject cancelButton;
+    public GameObject debuffHint;
     public bool leader;
     public bool withDebuff;
     public bool isDebuff;
@@ -155,6 +157,10 @@ public class TravelBuffMenu : BaseMenu
             pool.RemoveAll(candidate => Equals(candidate, buff));
             yield return new MultipleChoiceMenu3.Option
             {
+                buff = buff,
+                plant = buff is TravelDebuff ? PlantType.Nothing : TravelMgr.GetPlantTypeByAdvBuff(buff),
+                zombie = buff is TravelDebuff debuffType && TravelDictionary.debuffData.TryGetValue(debuffType, out var info)
+                    ? info.Item2 : ZombieType.Nothing,
                 title = GetDisplayTitle(buff),
                 text = travel.GetText(buff),
                 click = () =>
@@ -255,7 +261,9 @@ public class TravelBuffMenu : BaseMenu
 
     public void RefeshOptions(bool refresh = false)
     {
-        if (UIModalInput.CanReceive(this)) RefreshChoices?.Invoke();
+        if (!UIModalInput.CanReceive(this)) return;
+        RefreshChoices?.Invoke();
+        if (this != null && isActiveAndEnabled) Render();
     }
 
     public void SelectBuff(TravelBuffOptionButton window)
@@ -343,9 +351,10 @@ public class TravelBuffMenu : BaseMenu
         {
             var window = windows[i];
             int index = page * windows.Length + i;
-            window.gameObject.SetActive(index < options.Count);
-            if (index >= options.Count) continue;
-            var option = options[index];
+            var option = index < options.Count ? options[index] : null;
+            window.gameObject.SetActive(option != null);
+            window.BindOption(option);
+            if (option == null) continue;
             window.Interactable = option.enabled && !option.sold;
             if (window.introduce != null)
                 window.introduce.text = (selected.Contains(option) ? "✓ " : "") + option.title + "\n" + option.text;
@@ -354,5 +363,11 @@ public class TravelBuffMenu : BaseMenu
         if (refresh != null) refresh.gameObject.SetActive(RefreshChoices != null);
         if (cancelButton != null && ownsRound != null)
             cancelButton.SetActive(!isDebuff || options.Count == 0);
+        if (debuffHint != null)
+        {
+            bool showHint = !temp && !isDebuff && withDebuff && TravelMgr.Instance?.data != null
+                && !TravelMgr.Instance.data.Invest && Lawnf.TravelHell();
+            debuffHint.SetActive(showHint);
+        }
     }
 }

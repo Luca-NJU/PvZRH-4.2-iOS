@@ -41,8 +41,18 @@ public static class Port41Round10Tests
             var clip = GameAPP.GetMusicClip(music);
             if (clip != null) runtimeAudio.Add(AssetDatabase.GetAssetPath(clip));
         }
-        Require(stagedAudio.Count == 76 && stagedAudio.IsSubsetOf(runtimeAudio),
-            "E13 every staged AudioClip must be reachable through the typed catalog.");
+        foreach (var sound in Resources.LoadAll<NewPVZ.SoundDataAsset>("second/data/sounddata"))
+            foreach (var clip in sound.clips)
+                if (clip != null) runtimeAudio.Add(AssetDatabase.GetAssetPath(clip));
+        foreach (var music in Resources.LoadAll<NewPVZ.MusicDataAsset>("second/data/musicdata"))
+            foreach (var clip in new[] { music.preMusic, music.musicClip, music.musicClip_drum })
+                if (clip != null) runtimeAudio.Add(AssetDatabase.GetAssetPath(clip));
+        var comboClips = Resources.LoadAll<AudioClip>("audio/godfruitninja");
+        Require(comboClips.Length == 8, "E13 Fruit Ninja imports all eight combo clips.");
+        runtimeAudio.UnionWith(comboClips.Select(AssetDatabase.GetAssetPath));
+        Require(stagedAudio.Count == 131 && stagedAudio.IsSubsetOf(runtimeAudio),
+            "E13 staged audio must resolve through the legacy catalog, NewPVZ data or Fruit Ninja bank. Missing: "
+            + string.Join(", ", stagedAudio.Except(runtimeAudio)));
         Require(GameAPP.audioPrefab[71] == Resources.Load<AudioClip>("Sound/PlacePlant/plant_water")
             && GameAPP.musicPrefab[12] == Resources.Load<AudioClip>("Music/loon")
             && GameAPP.musicPrefab[13] == Resources.Load<AudioClip>("Music/battle")
@@ -53,11 +63,11 @@ public static class Port41Round10Tests
             && GameAPP.GetMusicClip(global::MusicType.Loon) == GameAPP.musicPrefab[12],
             "E13 legacy selections and typed music selections must both resolve.");
 
-        VerifyPrefabRegistry(GameAPP.particlePrefab, "Assets/Resources/particle", 200);
+        VerifyPrefabRegistry(GameAPP.particlePrefab, "Assets/Resources/particle", 201);
         VerifyPrefabRegistry(GameAPP.gridItemPrefab, "Assets/Resources/griditem", 26);
         ValidatePrefabPaths(FindAssets("Prefab", "Assets/Resources/mower"), 9, "mower");
         ValidatePrefabPaths(FindAssets("Prefab", "Assets/Resources/board"), 33, "board");
-        Debug.Log("[E13 CATALOG PASS] 76 audio clips and 200/26/9/33 particle/grid/mower/board prefabs loaded.");
+        Debug.Log("[E13 CATALOG PASS] 131 audio clips and 201/26/9/33 particle/grid/mower/board prefabs loaded.");
     }
 
     private static void VerifyPrefabRegistry(SparseAssetMap<GameObject> registry, string folder, int total)

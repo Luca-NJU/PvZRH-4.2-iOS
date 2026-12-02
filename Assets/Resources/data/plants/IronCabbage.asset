@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 160
     maxHealth: 2000
     cd: 7.5
-    cost: 100
+    cost: 250
   notes: 铁卷心菜
   layer: Default
   categories:

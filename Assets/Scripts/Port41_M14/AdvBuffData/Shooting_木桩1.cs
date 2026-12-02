@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_木桩1 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13002;
+        public override AdvBuff BuffType => AdvBuff.Shooting_木桩1;
         public override string Description => "群攻-木桩：在场上生成一个木桩僵尸，木桩僵尸会把受到伤害的60%均摊给全场僵尸，可以使用僵尸手套移动木桩僵尸\n木桩会秒杀解除到的魅惑僵尸";
 
         public Shooting_木桩1()

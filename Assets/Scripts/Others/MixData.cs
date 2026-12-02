@@ -32,7 +32,6 @@ public partial class MixData
 		BigWallNut = 255,
 		Present = 256,
 		HyponoEmperor = 900,
-		SuperCherryGatling = 901,
 		JalaSquashTorch = 902,
 		SuperCherryChomper = 903,
 		FinalFume = 904,
@@ -215,6 +214,7 @@ public partial class MixData
 		UltimateHolyStar = 311,
 		UltimateJalaGatling = 312,
 		BlackHoleTorch = 313,
+		FearlessCattail = 314,
 		Tower_peasunflower = 350,
 		Tower_BigSunShroom = 351,
 		Tower_cherryShooter = 352,
@@ -593,6 +593,7 @@ public partial class MixData
 		GarlicThreePeater = 1328,
 		GarlicSniper = 1329,
 		CherryThreePeater = 1330,
+		SuperCherryGatling = 1331,
 		DoomCherry = 1332,
 		CherryHypno = 1333,
 		SeaPumpkin = 1334,
@@ -765,6 +766,23 @@ public partial class MixData
 		GarlicSquash = 1501,
 		SilverSquash = 1502,
 		GoldSquash = 1503,
+		HypnoCaltrop = 1504,
+		SquashPot = 1505,
+		DoomCaltrop = 1506,
+		CaltropUmbrella = 1507,
+		SilverCaltrop = 1508,
+		GoldCaltrop = 1509,
+		SunThreePeater = 1510,
+		ThreeMagnetshroom = 1511,
+		ThreePuff = 1512,
+		SilverThreePeater = 1513,
+		GoldThreePeater = 1514,
+		ThreeHypnoShroom = 1515,
+		StarThreePeater = 1516,
+		AirThreePeater = 1517,
+		ThreeChomper = 1518,
+		ThreeSeaShroom = 1519,
+		LanternSquash = 1520,
 		Ulti_cherryGatling = 3000,
 		Curse_Peashooter = 3500,
 		Curse_Sunflower = 3501,
@@ -779,16 +797,24 @@ public partial class MixData
 		DragonPot = 5005,
 		SuperHypnoDoom_sp = 5006,
 		GoldHypnoDoom_sp = 5007,
-		MagnetSquashNut = 5008
+		MagnetSquashNut = 5008,
+		BigDoomNut = 5009,
+		LongDoomCaltrop = 5010,
 	}
 
 	public static readonly MixMatrixAdapter data = new MixMatrixAdapter();
 	private static readonly Dictionary<(int, int), int> randomRecipes = new Dictionary<(int, int), int>();
 	private static readonly System.Random randomRecipePicker = new System.Random();
+	private static Port41Manifest version42Manifest;
+
+	public static Dictionary<PlantType, List<PlantType>> BaseOfUltimatePlants { get; private set; }
+
 
 	public sealed partial class MixMatrixAdapter
 	{
 		private readonly Dictionary<(int, int), int> recipes = new Dictionary<(int, int), int>();
+		private readonly Dictionary<PlantType, (PlantType left, PlantType right)> firstParents =
+			new Dictionary<PlantType, (PlantType left, PlantType right)>();
 
 		public int this[int a, int b]
 		{
@@ -808,12 +834,35 @@ public partial class MixData
 				}
 
 				recipes[(a, b)] = value;
+				var result = (PlantType)value;
+				if (!firstParents.ContainsKey(result))
+					firstParents.Add(result, ((PlantType)a, (PlantType)b));
 			}
 		}
 
 		internal bool TryGetResult(int first, int second, out int result)
 		{
 			return recipes.TryGetValue((first, second), out result);
+		}
+
+		internal bool TryGetFirstParents(PlantType type, out (PlantType left, PlantType right) parents)
+		{
+			// PC registers these pairs first for de-fusion. Other recipes can still produce the same plant.
+			(PlantType left, PlantType right) canonical = type switch
+			{
+				PlantType.DoubleCherry => (PlantType.Peashooter, PlantType.Cherryshooter),
+				PlantType.CherryGatling => (PlantType.Peashooter, PlantType.CherrySplit),
+				PlantType.GatlingPea => (PlantType.Peashooter, PlantType.SplitPea),
+				PlantType.FireGloom => (PlantType.FireFume, PlantType.GloomShroom),
+				PlantType.IceGloom => (PlantType.IceFumeShroom, PlantType.GloomShroom),
+				_ => (PlantType.Nothing, PlantType.Nothing),
+			};
+			if (canonical.left != PlantType.Nothing && this[(int)canonical.left, (int)canonical.right] == (int)type)
+			{
+				parents = canonical;
+				return true;
+			}
+			return firstParents.TryGetValue(type, out parents);
 		}
 
 		internal bool TryGetParents(int resultPlant, out int a, out int b)
@@ -871,6 +920,140 @@ public partial class MixData
 			randomRecipes[recipe.Key] = candidates[randomRecipePicker.Next(candidates.Count)];
 	}
 
+	public static bool TryGetMix(PlantType first, PlantType second, out PlantType result, bool order = true)
+	{
+		bool found = TryGetMix((int)first, (int)second, out int type, order);
+		result = (PlantType)type;
+		return found;
+	}
+
+	public static bool TryGetDisMix(PlantType plantType, out (PlantType left, PlantType right) parents)
+	{
+		parents = default;
+		if (Lawnf.IsBasicPlant(plantType)) return false;
+		return data.TryGetFirstParents(plantType, out parents);
+	}
+
+	internal static void ApplyVersion42Recipes()
+	{
+		if (version42Manifest == null)
+		{
+			var asset = Resources.Load<TextAsset>("Port41Data/port41_v42_manifest");
+			if (asset != null) version42Manifest = JsonUtility.FromJson<Port41Manifest>(asset.text);
+		}
+		if (version42Manifest == null) return;
+
+		foreach (var recipe in version42Manifest.recipes)
+		{
+			data[recipe.left, recipe.right] = recipe.result;
+			if (!recipe.ordered) data[recipe.right, recipe.left] = recipe.result;
+		}
+
+		foreach (var recipe in Bucket.Recipes)
+		{
+			if (Bucket.TryGetStoredPlant(recipe.Key.bucket, out var card)
+				&& !data.TryGetResult(recipe.Key.plant, (int)card, out _))
+				data[recipe.Key.plant, (int)card] = recipe.Value;
+		}
+
+		HandleSubUlti();
+	}
+
+	private static void HandleSubUlti()
+	{
+		BaseOfUltimatePlants = CreateUltimateBases();
+		foreach (var entry in TravelDictionary.PlantInfo)
+		{
+			var upgrade = entry.Value.Item1;
+			if (!upgrade.HasValue || !BaseOfUltimatePlants.TryGetValue(entry.Key, out var source)) continue;
+			var ingredients = new List<PlantType>(source);
+			BaseOfUltimatePlants[upgrade.Value] = ingredients;
+			if (!TryGetDisMix(upgrade.Value, out var parents)) continue;
+			if (parents.left == entry.Key) ingredients.Add(parents.right);
+			else if (parents.right == entry.Key) ingredients.Add(parents.left);
+		}
+
+		AddUltimateIngredient(976, 23);
+		AddUltimateIngredient(969, 16);
+		AddUltimateIngredient(901, 2);
+		AddUltimateIngredient(939, 2);
+		AddUltimateIngredient(940, 224);
+		AddUltimateIngredient(988, 1);
+		AddUltimateIngredient(988, 6);
+		AddUltimateIngredient(987, 6);
+		AddUltimateIngredient(916, 30);
+		AddUltimateIngredient(923, 30);
+	}
+
+	private static void AddUltimateIngredient(int ultimate, int ingredient)
+	{
+		if (BaseOfUltimatePlants.TryGetValue((PlantType)ultimate, out var ingredients))
+			ingredients.Add((PlantType)ingredient);
+	}
+
+	private static Dictionary<PlantType, List<PlantType>> CreateUltimateBases() => new Dictionary<PlantType, List<PlantType>>
+	{
+		[PlantType.HypnoEmperor] = new List<PlantType> { PlantType.HypnoShroom, PlantType.HypnoShroom },
+		[PlantType.DoomGatling] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.DoomShroom },
+		[PlantType.SuperSunNut] = new List<PlantType> { PlantType.WallNut, PlantType.SunFlower, PlantType.WallNut },
+		[PlantType.ObsidianSpike] = new List<PlantType> { PlantType.IceShroom, PlantType.Jalapeno, PlantType.SpikeRock, PlantType.SpikeRock },
+		[PlantType.SuperThreePeater] = new List<PlantType> { PlantType.ThreePeater, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.Jalapeno },
+		[PlantType.SnowGatlingPuff] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.IceShroom, PlantType.SmallPuff },
+		[PlantType.SolarPot] = new List<PlantType> { PlantType.SunFlower, PlantType.Marigold, PlantType.Pot },
+		[PlantType.EmeraldUmbrella] = new List<PlantType> { PlantType.Umbrellaleaf, PlantType.Marigold, PlantType.Garlic, PlantType.Cabbagepult },
+		[PlantType.CattailLour] = new List<PlantType> { PlantType.CattailPlant, PlantType.Squalour },
+		[PlantType.SuperHypnoDoom] = new List<PlantType> { PlantType.HypnoShroom, PlantType.DoomShroom, PlantType.DoomShroom },
+		[PlantType.GoldThreeTorch] = new List<PlantType> { PlantType.ThreePeater, PlantType.TorchWood, PlantType.Marigold, PlantType.Magnetshroom },
+		[PlantType.LaserUmbrella] = new List<PlantType> { PlantType.Cactus, PlantType.Umbrellaleaf, PlantType.Plantern, PlantType.Plantern },
+		[PlantType.IFVIronPuff] = new List<PlantType> { PlantType.SmallPuff, PlantType.SmallPuff, PlantType.SmallPuff, PlantType.BucketPlant, PlantType.Peashooter, PlantType.Magnetshroom },
+		[PlantType.UltimateMagnet] = new List<PlantType> { PlantType.Magnetshroom, PlantType.Magnetshroom, PlantType.CherryBomb, PlantType.Plantern },
+		[PlantType.DeathChomper] = new List<PlantType> { PlantType.DoomShroom, PlantType.DoomShroom, PlantType.Jalapeno, PlantType.Chomper },
+		[PlantType.NuclearDoomCherry] = new List<PlantType> { PlantType.CherryBomb, PlantType.CherryBomb, PlantType.DoomShroom },
+		[PlantType.SuperCaltrop] = new List<PlantType> { PlantType.Caltrop, PlantType.Caltrop, PlantType.Cornpult, PlantType.Squash },
+		[PlantType.IFVPumpkin] = new List<PlantType> { PlantType.Pumpkin, PlantType.Magnetshroom, PlantType.Magnetshroom },
+		[PlantType.BambooDragon] = new List<PlantType> { PlantType.CherryBomb, PlantType.Jalapeno, PlantType.Firecracker },
+		[PlantType.UltimateIceShroom] = new List<PlantType> { PlantType.DoomShroom, PlantType.IceShroom, PlantType.IceShroom },
+		[PlantType.HypnoCattailGirl] = new List<PlantType> { PlantType.CattailGirl, PlantType.HypnoShroom },
+		[PlantType.HypnoCattailGirl_land] = new List<PlantType> { PlantType.CattailGirl, PlantType.HypnoShroom },
+		[PlantType.EndPumpiner] = new List<PlantType> { PlantType.Pumpkin, PlantType.Pumpkin, PlantType.WallNut, PlantType.PortalPlant },
+		[PlantType.MagnetSquashNut] = new List<PlantType> { PlantType.Squash, PlantType.WallNut, PlantType.WallNut, PlantType.Magnetshroom },
+		[PlantType.BigDoomNut] = new List<PlantType> { PlantType.WallNut, PlantType.DoomShroom, PlantType.WallNut, PlantType.DoomShroom },
+		[PlantType.UltimateDoomGatling] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.DoomShroom, PlantType.DoomShroom },
+		[PlantType.UltimateSunNut] = new List<PlantType> { PlantType.WallNut, PlantType.SunFlower, PlantType.WallNut, PlantType.WallNut },
+		[PlantType.UltimateSnowGatlingPuff] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.IceShroom },
+		[PlantType.SuperThreePeater_sp] = new List<PlantType> { PlantType.ThreePeater, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.Jalapeno },
+		[PlantType.SuperHypnoDoom_sp] = new List<PlantType> { PlantType.HypnoShroom, PlantType.DoomShroom, PlantType.DoomShroom, PlantType.DoomShroom },
+		[PlantType.UltimateChomper] = new List<PlantType> { PlantType.Peashooter, PlantType.WallNut, PlantType.Chomper, PlantType.Chomper, PlantType.CherryBomb },
+		[PlantType.UltimateGatling] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.CherryBomb, PlantType.CherryBomb },
+		[PlantType.UltimateFume] = new List<PlantType> { PlantType.FumeShroom, PlantType.IceShroom, PlantType.DoomShroom, PlantType.IceShroom, PlantType.HypnoShroom },
+		[PlantType.UltimateTorch] = new List<PlantType> { PlantType.TorchWood, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.Squash },
+		[PlantType.UltimateStar] = new List<PlantType> { PlantType.StarFruit, PlantType.Plantern, PlantType.Magnetshroom, PlantType.Magnetshroom, PlantType.Cactus },
+		[PlantType.UltimateGloom] = new List<PlantType> { PlantType.FumeShroom, PlantType.IceShroom, PlantType.DoomShroom, PlantType.GloomShroom, PlantType.IceShroom },
+		[PlantType.UltimateMelon] = new List<PlantType> { PlantType.Cabbagepult, PlantType.Cornpult, PlantType.Melonpult, PlantType.Melonpult, PlantType.Garlic },
+		[PlantType.UltimateCannon] = new List<PlantType> { PlantType.CobCannon, PlantType.IceShroom, PlantType.IceShroom, PlantType.DoomShroom },
+		[PlantType.UltimateTallNut] = new List<PlantType> { PlantType.TallNut, PlantType.TallNut, PlantType.IceShroom, PlantType.Jalapeno },
+		[PlantType.UltimateHypno] = new List<PlantType> { PlantType.ScaredyShroom, PlantType.FumeShroom, PlantType.HypnoShroom, PlantType.HypnoShroom, PlantType.Magnetshroom },
+		[PlantType.UltimateBigGatling] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.ThreePeater, PlantType.Jalapeno, PlantType.IceShroom },
+		[PlantType.UltimateCabbage] = new List<PlantType> { PlantType.Cabbagepult, PlantType.Cabbagepult, PlantType.SunFlower, PlantType.Marigold },
+		[PlantType.UltimatePumpkin] = new List<PlantType> { PlantType.Pumpkin, PlantType.Cactus, PlantType.Blover, PlantType.Magnetshroom, PlantType.Blover },
+		[PlantType.UltimateSpring] = new List<PlantType> { PlantType.FumeShroom, PlantType.Magnetshroom, PlantType.HelmetPlant, PlantType.Melonpult, PlantType.Jalapeno },
+		[PlantType.UltimateKelp] = new List<PlantType> { PlantType.Tanglekelp, PlantType.Squash, PlantType.ThreePeater, PlantType.Marigold, PlantType.Marigold },
+		[PlantType.UltimateCorn] = new List<PlantType> { PlantType.SmallPuff, PlantType.SmallPuff, PlantType.SmallPuff, PlantType.Cornpult, PlantType.Cornpult, PlantType.Magnetshroom, PlantType.PortalPlant },
+		[PlantType.UltimateSpruce] = new List<PlantType> { PlantType.SpruceShooter, PlantType.Shulkflower, PlantType.IceLotus, PlantType.SpruceShooter, PlantType.WaterAloes },
+		[PlantType.UltimateBigChomper] = new List<PlantType> { PlantType.Chomper, PlantType.Chomper, PlantType.Chomper, PlantType.Chomper, PlantType.Plantern },
+		[PlantType.UltimateExplodeCannon] = new List<PlantType> { PlantType.CobCannon, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.CherryBomb },
+		[PlantType.UltimateSunflower] = new List<PlantType> { PlantType.SunFlower, PlantType.SunFlower, PlantType.TorchWood, PlantType.Marigold },
+		[PlantType.UltimateWinterMelon] = new List<PlantType> { PlantType.Melonpult, PlantType.IceShroom, PlantType.Melonpult, PlantType.Magnetshroom, PlantType.PortalPlant },
+		[PlantType.UltimateCattail] = new List<PlantType> { PlantType.CattailPlant, PlantType.Jalapeno, PlantType.Jalapeno, PlantType.CherryBomb },
+		[PlantType.UltimateSeaShroom] = new List<PlantType> { PlantType.SmallPuff, PlantType.SeaShroom, PlantType.SeaShroom, PlantType.Tanglekelp, PlantType.Tanglekelp },
+		[PlantType.UltimateJalapeno] = new List<PlantType> { PlantType.IceShroom, PlantType.IceShroom, PlantType.Jalapeno, PlantType.Jalapeno },
+		[PlantType.UltimateLanternSplit] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Plantern, PlantType.Peashooter, PlantType.PortalPlant },
+		[PlantType.UltimateHelmetGatling] = new List<PlantType> { PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.Peashooter, PlantType.BucketPlant, PlantType.HelmetPlant },
+		[PlantType.UltimateHugeNut] = new List<PlantType> { PlantType.WallNut, PlantType.WallNut, PlantType.TallNut, PlantType.IceShroom, PlantType.Jalapeno },
+		[PlantType.SuperHurricaneBlover] = new List<PlantType> { PlantType.Blover, PlantType.Blover, PlantType.Blover },
+		[PlantType.UltimateFurnace] = new List<PlantType> { PlantType.PineFurnace, PlantType.WaterAloes, PlantType.IceLotus, PlantType.Thorns, PlantType.WaterAloes },
+	};
+
 	public static bool TryGetParents(int resultPlant, out int a, out int b)
 	{
 		return data.TryGetParents(resultPlant, out a, out b);
@@ -884,8 +1067,8 @@ public partial class MixData
 		data[3, 3] = 255;
 		data[1030, 1030] = 1032;
 		data[1, 1] = 1033;
-		data[2, 4] = 4;
-		data[4, 2] = 4;
+		data[2, 4] = 1162;
+		data[4, 2] = 1162;
 		data[0, 1] = 1000;
 		data[1, 0] = 1000;
 		data[0, 2] = 1001;
@@ -934,8 +1117,8 @@ public partial class MixData
 		data[6, 0] = 1018;
 		data[6, 1030] = 1019;
 		data[6, 3] = 1021;
-		data[6, 7] = 6;
-		data[6, 9] = 6;
+		data[6, 7] = 1396;
+		data[6, 9] = 1397;
 		data[6, 8] = 1022;
 		data[6, 10] = 1036;
 		data[6, 11] = 1044;
@@ -954,13 +1137,11 @@ public partial class MixData
 		data[9, 1023] = 1026;
 		data[10, 0] = 1034;
 		data[0, 10] = 1034;
-		data[1034, 6] = 1035;
 		data[6, 1034] = 1035;
 		data[10, 7] = 1037;
 		data[7, 10] = 1037;
 		data[10, 9] = 1038;
 		data[9, 10] = 1038;
-		data[10, 1027] = 1039;
 		data[1027, 10] = 1039;
 		data[10, 8] = 1041;
 		data[8, 10] = 1041;
@@ -981,7 +1162,6 @@ public partial class MixData
 		data[1070, 16] = 1071;
 		data[1070, 10] = 1072;
 		data[1037, 1070] = 1072;
-		data[1070, 1037] = 1072;
 		data[14, 13] = 1047;
 		data[13, 14] = 1047;
 		data[14, 18] = 1055;
@@ -1012,16 +1192,12 @@ public partial class MixData
 		data[1051, 13] = 1066;
 		data[15, 1047] = 1066;
 		data[1067, 10] = 1068;
-		data[10, 1067] = 1068;
 		data[1067, 16] = 1069;
-		data[16, 1067] = 1069;
 		data[1027, 16] = 1073;
-		data[16, 1027] = 1073;
 		data[1060, 16] = 1075;
-		data[16, 1060] = 1075;
 		data[1062, 1060] = 1075;
 		data[1060, 10] = 1074;
-		data[10, 1060] = 1074;
+		ApplyVersion42Recipes();
 	}
 
 	private static void InitTravel()
@@ -1033,12 +1209,8 @@ public partial class MixData
 		data[1075, 1074] = 906;
 		data[1017, 1005] = 901;
 		data[1005, 1017] = 901;
-		data[1059, 1054] = 902;
-		data[1054, 1059] = 902;
 		data[1013, 1016] = 903;
 		data[1016, 1013] = 903;
-		data[1046, 1026] = 904;
-		data[1026, 1046] = 904;
 	}
 
 	private static void SpecialPlant()

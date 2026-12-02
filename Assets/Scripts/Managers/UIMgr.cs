@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TMPro;
 using UnityEngine;
@@ -23,6 +24,22 @@ public class UIMgr : MonoBehaviour
 	public const string MainMenuResource = "ui/prefabs/MainMenu";
 	public const string AdventureMenuResource = "ui/prefabs/AdvantureMenu";
 	public const string PauseMenuResource = "ui/prefabs/PauseMenu";
+
+	internal static bool LevelTutorialsDisabled => GameAPP.config?.disablelevelTutor == true;
+
+	internal static bool UsesEasyTravel(Board board) => board != null && GameAPP.config?.easyTravel == true
+		&& (board.isTravel || board.boardTag.isTravel || GameAPP.theBoardType == (int)LevelType.TravelAdvanture);
+
+	internal static void CompleteEasyTravel(Board board)
+	{
+		if (board == null || board != Board.Instance) return;
+		board.over = true;
+		if (board.boardStatistics != null && board.boardStatistics.gameResult != GameResult.Victory)
+			board.boardStatistics.GameOver(GameResult.Victory);
+		board.ClearTheBoard();
+		SaveInfo.Instance?.SavePlayerData();
+		EnterAdvantureMenu(board.boardTag);
+	}
 
 	public static void EnterMainMenu()
 	{
@@ -145,7 +162,7 @@ public class UIMgr : MonoBehaviour
 		{
 			GameAPP.ChangeMusic(1);
 			var pushed = title.PushPrefab(Resources.Load<GameObject>("ui/prefabs/ChallengeMenu"));
-			ConfigureClassicAdvantureMenu(pushed, focusStage);
+			ConfigureClassicAdvantureMenu(pushed, CheckAdv.LoadStage());
 			return pushed;
 		}
 		ReleaseBoard();
@@ -359,27 +376,7 @@ public class UIMgr : MonoBehaviour
 		else Object.DestroyImmediate(target);
 	}
 
-	private static bool IsTravelSurvival(int levelNumber)
-	{
-		switch (levelNumber)
-		{
-			case 8:
-			case 12:
-			case 16:
-			case 21:
-			case 24:
-			case 25:
-			case 26:
-			case 34:
-			case 35:
-			case 36:
-			case 37:
-			case 38:
-				return true;
-			default:
-				return false;
-		}
-	}
+	private static bool IsTravelSurvival(int levelNumber) => TravelMgr.IsLegacyPreset(levelNumber);
 
 	private static bool IsEndlessSurvival(int levelNumber)
 	{
@@ -454,6 +451,8 @@ public class UIMgr : MonoBehaviour
 
 	public static void EnterGame(int levelType, int levelNumber, GameObject menu = null)
 	{
+		if (menu != null && levelType == (int)LevelType.TowerLevel && !TowerWindowCheck.IsUnlocked(levelNumber)) return;
+		if (levelType == (int)LevelType.Advanture) CheckAdv.BeginClassicLevel(levelNumber, menu);
 		GameAPP.OnModeChanging();
 		ReleaseBoard();
 		ClearCanvas();
@@ -502,7 +501,7 @@ public class UIMgr : MonoBehaviour
 			return;
 		}
 		if (levelType == (int)LevelType.TowerLevel
-			|| (levelType == (int)LevelType.Survival && (levelNumber == 11 || levelNumber == 31 || levelNumber == 32)))
+			|| (levelType == (int)LevelType.Survival && (levelNumber == 31 || levelNumber == 32)))
 		{
 			EnterTowerGame(levelType, levelNumber, menu);
 			return;
@@ -845,11 +844,9 @@ public class UIMgr : MonoBehaviour
 			GameAPP.unlocked[i] = false;
 		}
 		int round = Mathf.Max(1, theRound);
-		global::SceneType scene = levelNumber == 25
-			? MapData_cs.GetRandomTravelSceneType()
-			: MapData_cs.GetTravelSceneType(round);
-		if (levelNumber == 12 || levelNumber == 16 || levelNumber >= 34)
-			scene = MapData_cs.GetNewSceneTypeFromOld(scene);
+		var checkpoint = SaveMgr.ReadRound(levelNumber);
+		bool randomTerrain = levelNumber == (int)SurvivalLevel.RandomTravel || levelNumber == (int)SurvivalLevel.EndlessTravel;
+		var scene = TravelMgr.LegacyScene(levelNumber, round, checkpoint);
 		if (!SceneFactory.TryCreateBoard(scene, out var board, out string error))
 		{
 			Debug.LogWarning(error);
@@ -863,7 +860,7 @@ public class UIMgr : MonoBehaviour
 		board.boardTag.isTravel = true;
 		board.boardTag.enableTravelPlant = true;
 		board.boardTag.enableTravelBuff = true;
-		board.boardTag.randomTravel = levelNumber == 25;
+		board.boardTag.randomTravel = randomTerrain;
 		bool endless = levelNumber == 26;
 		board.isEndless = endless;
 		board.boardTag.isEndless = endless;
@@ -1102,7 +1099,7 @@ public class UIMgr : MonoBehaviour
 		}
 		bool customTravel = entry is TravelLevelData;
 		if (customTravel) TravelMgr.EnsureInstance().PrepareCustomTravel(customTravelCheckpoint);
-		var scene = entry.SceneType;
+		var scene = type == LevelType.Challenge ? (global::SceneType)GetSceneType((int)type, level) : entry.SceneType;
 		GameAPP.theBoardType = (int)type;
 		GameAPP.theBoardLevel = level;
 		GameAPP.theGameStatus = (int)GameAPP.GameStatus.InInterlude;
@@ -1112,6 +1109,11 @@ public class UIMgr : MonoBehaviour
 			EnterMenuForLevelType(type, level, menu);
 			return;
 		}
+		if (type == LevelType.Challenge && (ChallengeLevel)level is ChallengeLevel.DrawCards or ChallengeLevel.LookStar
+			or ChallengeLevel.LookNut or ChallengeLevel.ZombieBattle or ChallengeLevel.ZombieBattle2 or ChallengeLevel.IZ_ai
+			or ChallengeLevel.GloveZombie or ChallengeLevel.DiamondRandom or ChallengeLevel.ElementRandom
+			or ChallengeLevel.PetBattleRandom or ChallengeLevel.PVPRandom)
+			ApplyBoardFlags(board, (int)type, level);
 		if (type == LevelType.Survival && board.theCurrentSurvivalRound <= 0)
 			board.theCurrentSurvivalRound = 1;
 		if (type == LevelType.Survival && (level == 39 || level == 26))
@@ -1161,7 +1163,7 @@ public class UIMgr : MonoBehaviour
 	private static string GetMapName(int theLevelType, int theLevelNumber)
 	{
 		int sceneType = GetSceneType(theLevelType, theLevelNumber);
-		string towerDefenceMap = GetTowerDefenceMap(theLevelNumber);
+		string towerDefenceMap = theLevelType == (int)LevelType.Challenge ? GetTowerDefenceMap(theLevelNumber) : null;
 		if (towerDefenceMap != null)
 		{
 			return towerDefenceMap;
@@ -1254,9 +1256,18 @@ public class UIMgr : MonoBehaviour
 				case ChallengeLevel.SuperPresent:
 				case ChallengeLevel.ImitaterRandom:
 				case ChallengeLevel.ImitaterRandom2:
-				case ChallengeLevel.DiamondRandom:
-				case ChallengeLevel.PetBattleRandom:
 					board.boardTag.isSuperRandom = true;
+					break;
+				case ChallengeLevel.DiamondRandom:
+					board.boardTag.isSuperRandom = true;
+					board.boardTag.enableAllTravelPlant = true;
+					board.disableSelectCard = true;
+					break;
+				case ChallengeLevel.PetBattleRandom:
+					board.theSun = 1500;
+					board.boardTag.isSuperRandom = true;
+					board.boardTag.isUltimateSuperRandom = true;
+					board.boardTag.disableMower = true;
 					break;
 				case ChallengeLevel.OppositeRandom:
 					board.boardTag.isSuperRandom = true;
@@ -1279,8 +1290,11 @@ public class UIMgr : MonoBehaviour
 					break;
 				case ChallengeLevel.DrawCards:
 					board.boardTag.isDrawCards = true;
+					if (board.GetComponent<DrawCardManager>() == null) board.gameObject.AddComponent<DrawCardManager>();
 					break;
 				case ChallengeLevel.ElementRandom:
+					board.boardTag.isSuperRandom = true;
+					board.boardTag.enableTravelPlant = true;
 					board.boardTag.isElementRandom = true;
 					board.boardTag.isConvey = true;
 					break;
@@ -1301,6 +1315,7 @@ public class UIMgr : MonoBehaviour
 					break;
 				case ChallengeLevel.IZ_ai:
 					board.boardTag.Iz_ai = true;
+					if (board.GetComponent<IZManager>() == null) board.gameObject.AddComponent<IZManager>();
 					break;
 				case ChallengeLevel.TravelAll:
 				{
@@ -1314,7 +1329,7 @@ public class UIMgr : MonoBehaviour
 					{
 						foreach (AdvBuff b in Enum.GetValues(typeof(AdvBuff)))
 							if ((int)b != 11000 && !TravelMgr.IsRandomBuff(b)) tm.GetNormalBuff(b);
-						foreach (UltiBuff u in Enum.GetValues(typeof(UltiBuff)))
+						foreach (UltiBuff u in Enum.GetValues(typeof(UltiBuff)).Cast<UltiBuff>().Distinct())
 							tm.GetUltiBuff(u);
 						foreach (TravelDebuff d in Enum.GetValues(typeof(TravelDebuff)))
 							if ((int)d < 1000) tm.GetDebuff(d);
@@ -1388,6 +1403,7 @@ public class UIMgr : MonoBehaviour
 				}
 				case ChallengeLevel.PVPRandom:
 					board.boardTag.pvpRandom = true;
+					board.boardTag.disableSummonZombie = true;
 					break;
 				case ChallengeLevel.ObsidianImp:
 					board.boardTag.isObsidianImp = true;
@@ -1408,6 +1424,9 @@ public class UIMgr : MonoBehaviour
 					break;
 				case ChallengeLevel.GloveZombie:
 					board.boardTag.freeGloveZombie = true;
+					board.boardTag.isConvey = true;
+					board.cardBank = false;
+					board.disableSelectCard = true;
 					break;
 				case ChallengeLevel.HammerZombie:
 				case ChallengeLevel.HammerZombie2:
@@ -1423,7 +1442,11 @@ public class UIMgr : MonoBehaviour
 					board.boardTag.isFlagGame = true;
 					break;
 				case ChallengeLevel.LookStar:
+				case ChallengeLevel.LookNut:
+				case ChallengeLevel.LookFume:
 					board.boardTag.isLookStar = true;
+					var pattern = board.GetComponent<LookingStar>() ?? board.gameObject.AddComponent<LookingStar>();
+					pattern.level = (ChallengeLevel)levelNumber;
 					break;
 				case ChallengeLevel.SeriousSquash2:
 					board.boardTag.isSquash = true;
@@ -1431,6 +1454,7 @@ public class UIMgr : MonoBehaviour
 				case ChallengeLevel.ZombieBattle:
 				case ChallengeLevel.ZombieBattle2:
 					board.boardTag.zombieBattle = true;
+					if (board.GetComponent<ZombieBattleManager>() == null) board.gameObject.AddComponent<ZombieBattleManager>();
 					break;
 				case ChallengeLevel.TreasureMiner:
 					board.boardTag.isTreasure = true;
@@ -1457,10 +1481,16 @@ public class UIMgr : MonoBehaviour
 
 	public static int GetSceneType(int theLevelType, int theLevelNumber, int sceneType = -1)
 	{
-		if (sceneType != -1 && Board.Instance != null && Board.Instance.isTravel)
+		var board = Board.Instance;
+		if (board != null && board.isTravel && theLevelType == GameAPP.theBoardType && theLevelNumber == GameAPP.theBoardLevel)
 		{
-			return sceneType;
+			if (sceneType != -1) return sceneType;
+			if (board.SceneLayout != null) return (int)board.SceneLayout.Type;
 		}
+		if (theLevelType == (int)LevelType.Challenge && theLevelNumber is 50 or 56 or 81 or 83 or 97 or 138)
+			return (int)global::SceneType.SuperDay;
+		if (theLevelType == (int)LevelType.Survival && theLevelNumber == (int)SurvivalLevel.EndlessSuperRandom)
+			return (int)global::SceneType.Day_6;
 		if (GameLevel.LevelManager.TryGetLevelData((LevelType)theLevelType, theLevelNumber, out var ld) && ld != null)
 		{
 			return (int)ld.SceneType;
@@ -1645,5 +1675,37 @@ public class UIMgr : MonoBehaviour
 		default:
 			return 0;
 		}
+	}
+}
+
+public partial class InitBoard
+{
+	private GameObject checkedEndlessHud;
+
+	internal bool CanOpenCardBank(Board owner) => owner != null && board == owner && !owner.isIZ && CheckIfOptionalCard();
+
+	internal void TryAutoEnterEndless(Board owner)
+	{
+		if (owner != Board.Instance || !CanOpenCardBank(owner) || !(owner.isEndless || owner.boardTag.isEndless)
+			|| theInGameUI == null || theInGameUI == checkedEndlessHud || !IsInvoking(nameof(StartMoveRight))
+			|| !theInGameUI.TryGetComponent<InGameUIMgr>(out var hud)) return;
+		checkedEndlessHud = theInGameUI;
+
+		var saved = SaveInfo.Instance?.GetSurvivalData(GameAPP.theBoardLevel)?.cardOnBank;
+		if (saved?.Count > 0)
+		{
+			var deck = new List<GameAPP.LastCards>(saved.Count);
+			foreach (var type in saved) deck.Add(new GameAPP.LastCards { theSeedType = (int)type });
+			hud.RestoreEndlessDeck(deck);
+		}
+		else if (owner.theCurrentSurvivalRound > 1)
+		{
+			hud.RestoreEndlessDeck(GameAPP.lastCards);
+		}
+		else return;
+
+		hud.RememberSelectedDeck();
+		CancelInvoke(nameof(StartMoveRight));
+		StartMoveLeft();
 	}
 }

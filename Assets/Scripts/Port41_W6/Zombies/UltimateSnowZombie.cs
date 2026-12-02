@@ -5,13 +5,13 @@ using UnityEngine.Rendering;
 
 public class UltimateSnowZombie : Zombie
 {
-    [SerializeField] private List<Transform> changeSprites = new List<Transform>();
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
     public List<Transform> shoots;
     public GameObject bigSnowBall;
     public bool boss;
 
     private float bossTimer = 30f;
-    private bool CanUseAbilities => GameAPP.theGameStatus == 0 && theStatus != 1 && board != null;
+    private bool CanUseAbilities => GameAPP.theGameStatus == 0 && theStatus != 1 && board != null && !IsAwaitingVisibleEntrance;
 
     protected override void Awake()
     {
@@ -20,24 +20,27 @@ public class UltimateSnowZombie : Zombie
         attributeCountDown = 3f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (!CanUseAbilities || anim == null) return;
+        base.Tick(dt);
+        if (!CanUseAbilities || theSpeed == 0f || attributeCountDown <= 0f) return;
 
-        if (boss)
-        {
-            anim.SetBool("stand", Column <= 9);
-            bossTimer -= Time.deltaTime;
-            if (bossTimer < 0f)
-            {
-                Garliced();
-                bossTimer = 30f;
-            }
-        }
-
-        attributeCountDown -= Time.deltaTime;
+        attributeCountDown -= dt;
         if (attributeCountDown <= 0f) AttributeEvent();
+    }
+
+    protected override void MoveUpdate(float dt)
+    {
+        base.MoveUpdate(dt);
+        if (!boss || !CanUseAbilities) return;
+        float limit = board.SceneLayout?.WorldX(10) ?? Lawnf.GetBoxXFromColumn(10);
+        anim?.SetBool("stand", Position.x < limit);
+        bossTimer -= dt;
+        if (bossTimer <= 0f)
+        {
+            Garliced();
+            bossTimer = 30f;
+        }
     }
 
     public virtual void AttributeEvent()
@@ -46,7 +49,7 @@ public class UltimateSnowZombie : Zombie
         attributeCount++;
         if (attributeCount == 5) anim.SetTrigger("shoot3");
 
-        int volleyLimit = theHealth < theMaxHealth / 3 ? 2
+        int volleyLimit = theHealth < theMaxHealth / 6 ? 2
             : theHealth < theMaxHealth / 2 ? 10 : 20;
         if (attributeCount > volleyLimit)
         {
@@ -64,23 +67,25 @@ public class UltimateSnowZombie : Zombie
     public virtual Plant SearchPlant()
     {
         if (board == null) return null;
-        var grid = GridSystem.GetOrCreate(board)?.GetGrid(Column, theZombieRow);
-        if (grid?.plants != null)
+        if (board.boardTag.rogueShooting)
+            return Lawnf.GetAllPlants(board).Find(IsTarget);
+
+        GridSystem grid = board.EnsureGridSystem();
+        for (int column = board.columnNum - 1; column >= 0; column--)
         {
-            foreach (var plant in grid.plants)
+            BoardGrid cell = grid.GetGrid(column, theZombieRow);
+            if (cell == null) continue;
+            foreach (Plant plant in cell.plants)
             {
                 if (IsTarget(plant)) return plant;
             }
         }
-        foreach (var plant in Lawnf.GetAllPlants(board))
-        {
-            if (IsTarget(plant)) return plant;
-        }
         return null;
     }
 
-    private static bool IsTarget(Plant plant) => plant != null && plant.thePlantHealth > 0
-        && !TypeMgr.IsPickaxeStar(plant.thePlantType);
+    private bool IsTarget(Plant plant) => plant != null && plant.thePlantHealth > 0 && !plant.isFly
+        && !TypeMgr.IsPickaxeStar(plant.thePlantType)
+        && (plant.shadow != null ? plant.shadow.transform.position.x : plant.transform.position.x) < Position.x;
 
     public virtual void AnimShoot1()
     {
@@ -97,6 +102,8 @@ public class UltimateSnowZombie : Zombie
                 if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) continue;
                 bullet.isZombieBullet = !isMindControlled;
                 bullet.ThrowTo(target, duration: 0.5f);
+                Vector3 destination = target.shadow != null ? target.shadow.transform.position : target.transform.position;
+                bullet.transform.rotation = Lawnf.GetRotateFromSpeed((Vector2)(destination - position));
             }
         }
 
@@ -112,10 +119,11 @@ public class UltimateSnowZombie : Zombie
         bool hit = false;
         foreach (var plant in Lawnf.GetAllPlants(board))
         {
-            if (!BigSnowBall.CanHitPlant(plant)) continue;
+            if (plant == null || plant.thePlantHealth <= 0 || plant.isFly ||
+                (!plant.isPumpkin && plant.GetProtectingPumpkin() == null)) continue;
             float plantX = plant.shadow != null ? plant.shadow.transform.position.x : plant.transform.position.x;
             if (plantX >= x) continue;
-            plant.TakeDamage(theAttackDamage, (int)DamageType.MaxDamage);
+            plant.TakeDamage(theAttackDamage, (int)DamageType.CherryExplode);
             plant.TryBeDisable(5f, false);
             hit = true;
         }
@@ -126,7 +134,7 @@ public class UltimateSnowZombie : Zombie
     {
         if (!CanUseAbilities) return;
         Vector3 center = TryGetComponent<Collider2D>(out var hitbox) ? hitbox.bounds.center : transform.position;
-        CreateParticle.SetParticle(97, center, theZombieRow);
+        ParticleManager.Instance?.Spawn((ParticleType)85, center, 11);
         GameAPP.PlaySound(133, 0.5f, Random.Range(1.3f, 1.8f));
         if (bigSnowBall == null || !bigSnowBall.TryGetComponent<BigSnowBall>(out _)) return;
 
@@ -158,6 +166,8 @@ public class UltimateSnowZombie : Zombie
         for (int volley = 0; volley < volleys; volley++)
         {
             if (!CanUseAbilities || Mouse.Instance == null) yield break;
+            yield return new WaitForSeconds(0.3f);
+            if (!CanUseAbilities) yield break;
             for (int i = 0; i < shotCount; i++)
             {
                 int row = Random.Range(0, board.roadNum);
@@ -170,7 +180,6 @@ public class UltimateSnowZombie : Zombie
                 bullet.isZombieBullet = true;
                 bullet.ThrowTo(new Vector2(targetX, targetY), duration: Random.Range(1f, 2f));
             }
-            if (volley + 1 < volleys) yield return new WaitForSeconds(0.3f);
         }
     }
 
@@ -178,8 +187,11 @@ public class UltimateSnowZombie : Zombie
 
     protected override void OnTriggerStay2D(Collider2D collision)
     {
-        if (CanUseAbilities) CrashEntity(collision);
+        if (CanUseAbilities && collision != null && !Driver_a.TryCrushBigDoomNut(this, collision))
+            CrashLandVehicle(collision, 1f, IgnorePuncture);
     }
+
+    private static void IgnorePuncture() { }
 
     public override void SetCold(float time) { }
     public override void SetFreeze(float time) { }
@@ -193,28 +205,14 @@ public class UltimateSnowZombie : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage)
-    {
-        return (int)System.Math.Min(int.MaxValue, GetDamage(damage, type));
-    }
 
-    public override void Charred()
-    {
-        TakeDamage((int)DamageType.Explode, 1800);
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     protected override void BodyTakeDamage(int theDamage)
     {
-        base.BodyTakeDamage(theDamage);
-        if (changeSprites == null) return;
-        CrackStatus stage = theHealth > theMaxHealth * (2f / 3f) ? CrackStatus.Good
-            : theHealth >= theMaxHealth / 3f ? CrackStatus.Normal : CrackStatus.Bad;
-        foreach (var part in changeSprites)
-        {
-            if (part == null) continue;
-            if (part.TryGetComponent<SpriteRenderer>(out var renderer)) renderer.enabled = stage == CrackStatus.Good;
-            if (part.childCount > 0) part.GetChild(0).gameObject.SetActive(stage == CrackStatus.Normal);
-            if (part.childCount > 1) part.GetChild(1).gameObject.SetActive(stage == CrackStatus.Bad);
-        }
+        theHealth -= theDamage;
+        foreach (Transform part in changeSprites)
+            if (part != null) Lawnf.ChangeSprite(theHealth, theMaxHealth, part.gameObject);
     }
 }

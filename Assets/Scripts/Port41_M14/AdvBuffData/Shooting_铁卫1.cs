@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_铁卫1 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13050;
+        public override AdvBuff BuffType => AdvBuff.Shooting_铁卫1;
         public override string Description => "狂战-铁卫：植物在右4列时，对僵尸额外造成30%伤害";
 
         public Shooting_铁卫1()

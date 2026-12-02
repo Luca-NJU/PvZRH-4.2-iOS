@@ -7,15 +7,37 @@ public class UltimateHypnoPumpkin : HypnoPumpkin
 
     private float pulseTimer;
     private Plant boostedHypno;
-    private int Charge => this.GetAttributeCount() >= 100 && Lawnf.TravelUltimate(17) ? 3
-        : this.GetAttributeCount() >= 50 ? 2 : 1;
+    private bool lastPerpetualBuff;
+    public int HypnoChargeLevel { get; private set; } = 1;
 
     protected override void Start()
     {
         base.Start();
-        pulseTimer = 15f;
+        pulseTimer = Random.Range(6f, 15f);
         this.SetAttributeCountdown(1f);
         GetEnergy(0);
+    }
+
+    public static float GetHypnoInterval(int level) => level == 3 ? 6f : level == 2 ? 10f : 15f;
+
+    public static void HypnoZombie(Plant pumpkin, int level)
+    {
+        if (level <= 0 || pumpkin == null || pumpkin.board == null || pumpkin.shadow == null) return;
+        float bonus = 0.6f * level;
+        Vector2 origin = pumpkin.shadow.transform.position;
+        var hits = Physics2D.OverlapCircleAll(origin + Vector2.up * .5f, 2.25f, pumpkin.zombieLayer);
+        foreach (var collider in hits)
+        {
+            if (!BulletHitFilter.TryResolveZombie(collider, out var target) || !pumpkin.CanHitUniqueZombie(target)
+                || !Lawnf.InPcLandStatus(target.theStatus)) continue;
+            target.SetMindControl();
+            if (!target.isMindControlled) continue;
+            ParticleManager.Instance?.SetParticle(99, origin, pumpkin.thePlantRow);
+            foreach (var plant in Lawnf.Get1x1Plants(pumpkin.thePlantColumn, pumpkin.thePlantRow))
+                if (plant != null && plant.thePlantType != 924)
+                    plant.ModifyTempDamage(PlantDamageAdder.UltimateHypnoPumpkin, bonus, 1f, false);
+            break;
+        }
     }
 
     public override bool OnEat(Zombie eater)
@@ -25,36 +47,17 @@ public class UltimateHypnoPumpkin : HypnoPumpkin
         return true;
     }
 
-    protected override void OnUpdate()
+    protected override void OnUpdate(float dt)
     {
-        pulseTimer -= Time.deltaTime;
-        if (pulseTimer > 0f) return;
-        int charge = Charge;
-        pulseTimer = charge == 3 ? 6f : charge == 2 ? 10f : 15f;
-        float bonus = .6f * charge;
-        Hypnotize(thePlantColumn, thePlantRow, bonus, shadow.transform.position);
-        foreach (var plant in MagnetSystem.GetPlants(this))
-        {
-            if (plant == null || plant.board != board || plant.thePlantType is not (911 or 922)) continue;
-            Hypnotize(plant.thePlantColumn, plant.thePlantRow, bonus, plant.shadow.transform.position);
-        }
-    }
+        bool perpetual = Lawnf.TravelUltimate(UltiBuff.永动机);
+        if (lastPerpetualBuff != perpetual)
+            GetEnergy(0);
 
-    private void Hypnotize(int column, int row, float bonus, Vector2 origin)
-    {
-        var hits = Physics2D.OverlapCircleAll(origin + Vector2.up * .5f, 2.25f, zombieLayer);
-        foreach (var collider in hits)
-        {
-            if (!BulletHitFilter.TryResolveZombie(collider, out var target) || !SearchUniqueZombie(target)
-                || !Lawnf.InPcLandStatus(target.theStatus)) continue;
-            target.SetMindControl();
-            if (!target.isMindControlled) continue;
-            ParticleManager.Instance?.SetParticle(99, origin, row);
-            foreach (var plant in Lawnf.Get1x1Plants(column, row))
-                if (plant != null && plant.thePlantType != 924)
-                    plant.ModifyTempDamage(PlantDamageAdder.UltimateHypnoPumpkin, bonus, 1f, false);
-            break;
-        }
+        pulseTimer -= dt;
+        if (pulseTimer > 0f) return;
+        int charge = HypnoChargeLevel;
+        pulseTimer = GetHypnoInterval(charge);
+        HypnoZombie(this, charge);
     }
 
     public override void AttributeEvent()
@@ -62,12 +65,14 @@ public class UltimateHypnoPumpkin : HypnoPumpkin
         this.SetAttributeCountdown(1f);
         if (m_zombie != null && m_zombie.isMindControlled && m_zombie.theStatus != 1)
         {
-            float ratio = Lawnf.TravelUltimate(18) ? .05f : .1f;
-            m_zombie.TakeSourcedDamage(DamageType.Shieldless, Mathf.Max(1, (int)((m_zombie.theMaxHealth + m_zombie.theFirstArmorMaxHealth) * ratio)),
+            float ratio = Lawnf.TravelUltimate(UltiBuff.普度众生) ? .05f : .1f;
+            float maxHealth = m_zombie.theMaxHealth + m_zombie.theFirstArmorMaxHealth;
+            m_zombie.TakeSourcedDamage(DamageType.Shieldless, Mathf.Max(1, (int)(maxHealth * ratio)),
                 (MixData.PlantType)thePlantType);
             GetEnergy(4);
         }
-        GetEnergy(Charge == 1 ? -1 : -2);
+        int charge = HypnoChargeLevel;
+        GetEnergy(charge == 1 ? -1 : -2);
 
         Plant next = null;
         foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
@@ -76,7 +81,7 @@ public class UltimateHypnoPumpkin : HypnoPumpkin
             boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, 0f);
         boostedHypno = next;
         if (boostedHypno != null)
-            boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, Charge * .6f);
+            boostedHypno.ModifyDamage(PlantDamageAdder.UltimateHypnoPumpkin, charge * .6f);
     }
 
     public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
@@ -101,8 +106,16 @@ public class UltimateHypnoPumpkin : HypnoPumpkin
 
     private void GetEnergy(int value)
     {
-        this.SetAttributeCount(Mathf.Clamp(this.GetAttributeCount() + value, 0, 100));
-        if (c1 != null) c1.SetActive(Charge >= 2);
-        if (c2 != null) c2.SetActive(Charge >= 3);
+        lastPerpetualBuff = Lawnf.TravelUltimate(UltiBuff.永动机);
+        int minEnergy = lastPerpetualBuff ? 50 : 0;
+        int energy = Mathf.Max(this.GetAttributeCount() + value, minEnergy);
+        this.SetAttributeCount(energy);
+        int previous = HypnoChargeLevel;
+        HypnoChargeLevel = energy >= 100 && lastPerpetualBuff ? 3 : energy >= 50 ? 2 : 1;
+        if (c1 != null) c1.SetActive(HypnoChargeLevel >= 2);
+        if (c2 != null) c2.SetActive(HypnoChargeLevel >= 3);
+        this.SetPlantStatus((PlantStatus)((int)PlantStatus.UltimateHypno_Charge1 + HypnoChargeLevel - 1));
+        if (previous != HypnoChargeLevel)
+            pulseTimer *= GetHypnoInterval(HypnoChargeLevel) / GetHypnoInterval(previous);
     }
 }

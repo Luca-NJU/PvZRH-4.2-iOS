@@ -51,11 +51,11 @@ public class Debuff_适应之力 : BaseDebuff
     {
         ListenOnZombieTakeDamage(di =>
         {
-            if (di.zombie != null && di.damage > 100)
+            if (di.zombie != null && di.damage > 0)
             {
-                float armorGain = Mathf.Max(1f, Mathf.Min(1000f, di.damage * 0.01f));
-                if (di.zombie.theFirstArmorMaxHealth > 0)
-                    di.zombie.theFirstArmorHealth = Mathf.Min(di.zombie.theFirstArmorMaxHealth, di.zombie.theFirstArmorHealth + Mathf.RoundToInt(armorGain));
+                float armorGain = Mathf.Min(1000f, di.damage / 100);
+                if (armorGain >= 1f)
+                    di.zombie.ModifyArmor(ArmorBonus.Debuff_适应之力, armorGain, add: true, lim: 1000f);
             }
         });
     }

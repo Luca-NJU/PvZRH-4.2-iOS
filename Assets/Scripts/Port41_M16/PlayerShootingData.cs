@@ -72,6 +72,12 @@ public class PlayerShootingData
         };
         buffActions = new Dictionary<PlayerWeaponBuff, ValueTuple<PlayerWeaponType, Action<PlayerWeapon>>>
         {
+            { PlayerWeaponBuff.Pea_maganize, (PlayerWeaponType.Pea, weapon => weapon.maxMagazine++) },
+            { PlayerWeaponBuff.Pea_count, (PlayerWeaponType.Pea, weapon => weapon.shootCount++) },
+            { PlayerWeaponBuff.Pea_loadSpeed, (PlayerWeaponType.Pea, weapon => weapon.loadingSpeed += 0.3f) },
+            { PlayerWeaponBuff.Puff_maganize, (PlayerWeaponType.Puff, weapon => weapon.maxMagazine++) },
+            { PlayerWeaponBuff.Puff_count, (PlayerWeaponType.Puff, weapon => weapon.shootCount++) },
+            { PlayerWeaponBuff.Puff_loadSpeed, (PlayerWeaponType.Puff, weapon => weapon.loadingSpeed += 0.3f) },
             { PlayerWeaponBuff.Pea_damage, (PlayerWeaponType.Pea, weapon => weapon.damageAdder += 0.3f) },
             { PlayerWeaponBuff.Pea_shootSpeed, (PlayerWeaponType.Pea, weapon => weapon.shootSpeed += 0.3f) },
             { PlayerWeaponBuff.Puff_shootSpeed, (PlayerWeaponType.Puff, weapon => weapon.shootSpeed += 0.3f) },
@@ -81,6 +87,12 @@ public class PlayerShootingData
         };
         BuffData = new Dictionary<PlayerWeaponBuff, string>
         {
+            { PlayerWeaponBuff.Pea_maganize, "豌豆弹匣容量+1" },
+            { PlayerWeaponBuff.Pea_count, "豌豆发射数量+1" },
+            { PlayerWeaponBuff.Pea_loadSpeed, "豌豆装填速度+30%" },
+            { PlayerWeaponBuff.Puff_maganize, "孢子弹匣容量+1" },
+            { PlayerWeaponBuff.Puff_count, "孢子发射数量+1" },
+            { PlayerWeaponBuff.Puff_loadSpeed, "孢子装填速度+30%" },
             { PlayerWeaponBuff.Pea_damage, "豌豆武器伤害+30%" },
             { PlayerWeaponBuff.Pea_shootSpeed, "豌豆武器射速+30%" },
             { PlayerWeaponBuff.Star_count, "杨桃散射数量+2" },
@@ -90,10 +102,11 @@ public class PlayerShootingData
         };
         EvolutionDescription = new Dictionary<PlayerWeaponType, string>
         {
-            { PlayerWeaponType.Pea, "连发加特林豌豆" },
-            { PlayerWeaponType.Star, "全向磁暴杨桃" },
-            { PlayerWeaponType.Fume, "穿甲幽灵喷射" },
-            { PlayerWeaponType.Laser, "超能聚变射线" },
+            { PlayerWeaponType.Pea, "你的豌豆进化为更强大的超级樱桃" },
+            { PlayerWeaponType.Puff, "你的孢子进化为更强大的魅惑孢子" },
+            { PlayerWeaponType.Star, "你的星星进化为更强大的追踪星星" },
+            { PlayerWeaponType.Fume, "你的孢子群进化为更强大的火焰孢子群" },
+            { PlayerWeaponType.Laser, "你的流光激光合并为更强的单个激光，目标数会增加伤害" },
         };
         WeaponDataDic = new Dictionary<PlayerWeaponType, ValueTuple<int, float, float>>
         {
@@ -113,13 +126,44 @@ public class PlayerShootingData
         };
         _weaponBuffsMap = new Dictionary<PlayerWeaponType, PlayerWeaponBuff[]>
         {
-            { PlayerWeaponType.Pea, new[] { PlayerWeaponBuff.Pea_damage, PlayerWeaponBuff.Pea_shootSpeed } },
+            { PlayerWeaponType.Pea, new[] { PlayerWeaponBuff.Pea_maganize, PlayerWeaponBuff.Pea_count, PlayerWeaponBuff.Pea_loadSpeed, PlayerWeaponBuff.Pea_damage, PlayerWeaponBuff.Pea_shootSpeed } },
             { PlayerWeaponType.Star, new[] { PlayerWeaponBuff.Star_count } },
             { PlayerWeaponType.Fume, new[] { PlayerWeaponBuff.Fume_damage } },
-            { PlayerWeaponType.Puff, new[] { PlayerWeaponBuff.Puff_shootSpeed } },
+            { PlayerWeaponType.Puff, new[] { PlayerWeaponBuff.Puff_maganize, PlayerWeaponBuff.Puff_count, PlayerWeaponBuff.Puff_loadSpeed, PlayerWeaponBuff.Puff_shootSpeed } },
             { PlayerWeaponType.Laser, new[] { PlayerWeaponBuff.Laser_damage } },
         };
-        PlayerDescription = new Dictionary<PlayerBuff, ValueTuple<string, int>>();
+        PlayerDescription = new Dictionary<PlayerBuff, ValueTuple<string, int>>
+        {
+            { PlayerBuff.Defence, ("机甲的伤害减免+10%", 0) },
+            { PlayerBuff.ZombieHelp, ("魅惑僵尸产量+1", 5) },
+            { PlayerBuff.LevelUp, ("机甲的等级+1", 0) },
+            { PlayerBuff.Refresh, ("免费刷新次数+2", 0) },
+            { PlayerBuff.BigStar, ("天动万象", 0) },
+            { PlayerBuff.UltimateCactus, ("潮水啊，我已归来", 0) },
+            { PlayerBuff.Solar, ("恭听太阳的轰鸣", 0) },
+            { PlayerBuff.Sun, ("你的阳光数量翻倍了", 0) },
+            { PlayerBuff.Turn, ("将大局逆转吧", 0) },
+            { PlayerBuff.Weapons1, ("此刻每有一种武器，机甲获得25%生命值加成", 1) },
+            { PlayerBuff.Weapons2, ("此刻每有一种武器，金钱产量+5", 1) },
+            { PlayerBuff.Weapons3, ("此刻每有一种武器，抽取词条消耗-7%", 1) },
+            { PlayerBuff.Weapons4, ("此刻每有一种武器，全体伤害+10%", 1) },
+            { PlayerBuff.DamageFromRefresh, ("每次刷新，全体武器获得0.5%伤害加成", 1) },
+            { PlayerBuff.CheapRefresh, ("每次刷新消耗的钱币数量-5", 4) },
+            { PlayerBuff.Money, ("金钱产量+5", 0) },
+            { PlayerBuff.DamageLessHealth, ("所有伤害+30%，机甲血量-25%", 1) },
+            { PlayerBuff.Boss, ("出现金色boss时，获得300金币", 1) },
+            { PlayerBuff.SunFromRefresh, ("每次刷新，阳光+10%", 1) },
+            { PlayerBuff.LevelUpWeapon, ("立即进化你的一个武器", 0) },
+            { PlayerBuff.Invincible, ("你的机甲无敌了，持续15秒", 0) },
+            { PlayerBuff.BulletTime, ("场上僵尸的速度大幅降低", 0) },
+            { PlayerBuff.RightColumn, ("玩家所在位置每靠右一列，伤害+1%", 0) },
+            { PlayerBuff.Strike1, ("玩家的暴击率+5%", 20) },
+            { PlayerBuff.StrikeDamage, ("玩家的暴击伤害+10%", 0) },
+            { PlayerBuff.WeaponUpgrade1, ("若当前持有1号武器，其基础伤害+10%", 1) },
+            { PlayerBuff.WeaponUpgrade2, ("若当前持有2号武器，其基础伤害+20%", 1) },
+            { PlayerBuff.WeaponUpgrade3, ("若当前持有3号武器，其基础伤害+30%", 1) },
+            { PlayerBuff.WeaponUpgrade4, ("若当前持有4号武器，其基础伤害+40%", 1) },
+        };
     }
     public static int GetWave(int level)
     {

@@ -46,7 +46,7 @@ namespace GameLevel.EventNodes
             }
             var val = Input<ZombieType>("值", (ZombieType)0);
             int index = Input("索引", 0);
-            bool ok = index >= 0 && asset.Mutate((int)ListStorageOperation.Add, index, val);
+            bool ok = index >= 0 && asset.Mutate(ListVariableAsset.Insert, index, val);
             Complete(ok);
         }
         public override PortDefinition[] GetInputPorts()

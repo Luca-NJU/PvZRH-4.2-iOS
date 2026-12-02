@@ -39,11 +39,13 @@ using GameLevel.RogueShooting.CurseBuffs;
 using AdvBuffData;
 using ZenGarden;
 using UI;
+using GodFruitNinja;
 
 namespace GameLevel.RogueShooting
 {
     public class ShootingManager : MonoBehaviour
     {
+        internal const int TouchBoardType = 16;
         public static ShootingManager Instance;
         public static RandomZombieType randomType;
         private ShootingAlmanacDirectory unlockCatalog;
@@ -62,9 +64,11 @@ namespace GameLevel.RogueShooting
         public bool cheatHard;
         public bool hellMode;
         public bool continuousMove;
+        private bool maximumQualityDraw;
         private bool upgrading;
         public bool uncrashable;
         private bool canTab;
+        private ShootingTrackHold trackHold;
         public float shieldHealth;
         private bool luckyShow;
         public float reviveTimer;
@@ -92,8 +96,10 @@ namespace GameLevel.RogueShooting
         [SerializeField]
         private float _lucky;
         public readonly Dictionary<PlantType, Dictionary<string, int>> plantBuffRecords = new Dictionary<PlantType, Dictionary<string, int>>();
-        private readonly Dictionary<PlantType, Action<Plant>> reinforceActions = new Dictionary<PlantType, Action<Plant>>();
-        private readonly Dictionary<PlantType, PlantType> revivingPlants = new Dictionary<PlantType, PlantType>();
+        private readonly List<PlayerUnit> playerUnits = new List<PlayerUnit>();
+        private readonly ConditionalWeakTable<Plant, PlantReinforcement> reinforcedPlants =
+            new ConditionalWeakTable<Plant, PlantReinforcement>();
+        public readonly Dictionary<ZombieType, List<ZombieType>> bossSpawnRule = BuildBossSpawnRule();
         private readonly ConditionalWeakTable<Plant, object> protectedPlants = new ConditionalWeakTable<Plant, object>();
         public List<ZombieType> zombieTypes1 = new List<ZombieType>();
         public List<ZombieType> zombieTypes2 = new List<ZombieType>();
@@ -106,6 +112,56 @@ namespace GameLevel.RogueShooting
         public List<PlantType> ExpertPlants = new List<PlantType>();
         private long totalLike;
         private readonly Dictionary<string, ValueTuple<int, int>> Spawns = new Dictionary<string, ValueTuple<int, int>>();
+        public ShootingRecord DuoPartnerRecord { get; private set; }
+        private DuoUnit duoMain;
+        private DuoUnit duoSupport;
+        private Plant duoBuffTarget;
+        private bool applyingDuoBuff;
+        private float duoStartTime;
+        private int duoMoveIndex;
+        private int duoBuffIndex;
+        private int duoUpgradeIndex;
+        private List<BaseBuff> duoFormOptions;
+        private GodFruitNinjaController fruitNinja;
+        public ShootingRecord CurrentRecord { get; private set; }
+        private PlayerUnit recordedUnit;
+        private float recordStartTime;
+        private bool recordFinished;
+        private bool recordSaved;
+        private ShootingRecordArchive recordArchive;
+        private float startingRouteShield;
+        private const float RevivalProtectionSeconds = 1f;
+        private readonly Dictionary<RandomZombieType, ZombieType> showTypes = new Dictionary<RandomZombieType, ZombieType>
+        {
+            { RandomZombieType.Default, (ZombieType)0 },
+            { RandomZombieType.Machine, (ZombieType)40 },
+            { RandomZombieType.Animal, (ZombieType)68 },
+            { RandomZombieType.Pea, (ZombieType)100 },
+            { RandomZombieType.Snow, (ZombieType)49 },
+            { RandomZombieType.Air, (ZombieType)25 },
+        };
+
+        private sealed class PlantReinforcement
+        {
+            public float configurationSpeedBonus;
+        }
+
+        private sealed class PlayerUnit
+        {
+            public PlantType type;
+            public Plant plant;
+            public bool reviving;
+        }
+
+        private sealed class DuoUnit
+        {
+            public PlantType type;
+            public Plant plant;
+            public int column;
+            public int row;
+            public float reviveAt = -1f;
+            public readonly List<BaseBuff> restoreBuffs = new List<BaseBuff>();
+        }
         private ShootingGodCoinRewardLedger godCoinRewards;
         private RogueShootingData rewardData;
         private string rewardPlayerName;
@@ -173,10 +229,12 @@ namespace GameLevel.RogueShooting
         private bool closingTouchSession;
         private int spawnedBossStage;
         private GameObject stageBackground;
+        private List<int> waveSpawnRows;
+        private bool[] originalSpawnMask;
+        private bool[] filteredSpawnMask;
         private MultipleChoiceMenu activeBuffMenu;
         private float? buffMenuTimeScale;
         private bool selectionHintInitialized;
-        private static readonly SceneType[] InitialScenes = { SceneType.NormalBeach, SceneType.Day, SceneType.Swamp };
         private static readonly RandomZombieType[] InitialRoutes = {
             RandomZombieType.Default, RandomZombieType.Machine, RandomZombieType.Animal,
             RandomZombieType.Pea, RandomZombieType.Snow, RandomZombieType.Air
@@ -223,7 +281,7 @@ namespace GameLevel.RogueShooting
             session.previousCameraSize = prevCamSize;
 
             GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
-            GameAPP.theBoardType = 16;
+            GameAPP.theBoardType = TouchBoardType;
             session.HideActiveMenus(menuCanvas);
             if (InGameUIMgr.Instance == null)
             {
@@ -351,6 +409,12 @@ namespace GameLevel.RogueShooting
 
         private void DisposeTouchViews()
         {
+            if (trackHold != null)
+            {
+                trackHold.gameObject.SetActive(false);
+                Destroy(trackHold.gameObject);
+                trackHold = null;
+            }
             if (choiceMenu != null)
             {
                 choiceMenu.gameObject.SetActive(false);
@@ -373,6 +437,10 @@ namespace GameLevel.RogueShooting
 
         private void OnDestroy()
         {
+            EventManager.RemoveListener(GameEvent.OnPlantDeath, OnPlantDeath);
+            EventManager.RemoveOwner(this);
+            RestoreWaveSpawnRows();
+            FinishRecord();
             DisposeTouchViews();
             if (activeBuffMenu != null) activeBuffMenu.PopMenu();
             RestoreBuffMenuTimeScale();
@@ -381,6 +449,8 @@ namespace GameLevel.RogueShooting
 
         private void OnDisable()
         {
+            if (trackHold != null) trackHold.Cancel();
+            RestoreWaveSpawnRows();
             if (touchControls != null) touchControls.CancelAll();
             if (activeBuffMenu != null) activeBuffMenu.PopMenu();
             RestoreBuffMenuTimeScale();
@@ -460,7 +530,7 @@ namespace GameLevel.RogueShooting
             AllPlants = new List<PlantType>
             {
                 (PlantType)0, (PlantType)3, (PlantType)4, (PlantType)5, (PlantType)6,
-                (PlantType)7, (PlantType)9, (PlantType)13, (PlantType)8, (PlantType)16,
+                (PlantType)7, (PlantType)9, (PlantType)13, (PlantType)8, (PlantType)16, (PlantType)25,
                 (PlantType)14, (PlantType)17, (PlantType)21, (PlantType)23, (PlantType)26,
                 (PlantType)32, (PlantType)28, (PlantType)30, (PlantType)39, (PlantType)36,
             };
@@ -491,11 +561,21 @@ namespace GameLevel.RogueShooting
         private void Awake()
         {
             Instance = this;
-            board = Board.Instance;
+            board = GetComponent<Board>() ?? Board.Instance;
+            fruitNinja = GetComponent<GodFruitNinjaController>();
             if (maxPlantCount <= 0) maxPlantCount = 5;
-            InitializeGodCoinRewards();
-            RestPlants = new List<PlantType>(AllPlants);
-            RandomSettings();
+            if (!FruitNinjaMode)
+            {
+                InitializeGodCoinRewards();
+                RestPlants = new List<PlantType>(AllPlants);
+                RandomSettings();
+                canTab = Data != null && Data.victoryTimes >= 20;
+            }
+            else
+            {
+                board = GetComponent<Board>() ?? Board.Instance;
+                RandomSettings();
+            }
         }
         private void AwardEndlessRound(int completedRound, int wave)
         {
@@ -522,6 +602,7 @@ namespace GameLevel.RogueShooting
         }
         public bool CanSelectPlant(PlantType plantType)
         {
+            if (DuoPartnerRecord != null && DuoPartnerRecord.basicPlant == plantType) return false;
             if (AllPlants != null && !AllPlants.Contains(plantType)) return false;
             return PlantUnlocks == null || PlantUnlocks.IsRootUnlocked(plantType);
         }
@@ -545,7 +626,7 @@ namespace GameLevel.RogueShooting
         {
             UpdateRoundData();
             if (endless)
-                InGameUI.Instance?.SetLevelName($"诸神进化：无尽，第{stage}轮");
+                InGameUI.Instance?.SetLevelName($"诸神进化：无尽，第{Mathf.Max(1, stage)}轮");
         }
         public int GetBuffChoiceCount(PlantType plantType, string buffTitle)
         {
@@ -555,19 +636,45 @@ namespace GameLevel.RogueShooting
         }
         public void GetNewPlant(PlantType thePlantType)
         {
-            if (YourPlants != null && !YourPlants.Contains(thePlantType))
-                YourPlants.Add(thePlantType);
-            if (CurrentPlants != null && !CurrentPlants.Contains(thePlantType))
-                CurrentPlants.Add(thePlantType);
-            if (RestPlants != null)
-                RestPlants.Remove(thePlantType);
-            if (CreatePlant.Instance != null)
+            if (TryAddDuoCompanion(thePlantType)) return;
+            if (!CanRecruitPlant(thePlantType)) return;
+            Plant spawned = SpawnPlayerPlant(thePlantType, 0, 0);
+            if (spawned == null) return;
+
+            var unit = new PlayerUnit { type = thePlantType, plant = spawned };
+            playerUnits.Add(unit);
+            YourPlants.Add(thePlantType);
+            RestPlants.Remove(thePlantType);
+            CurrentPlants.Add(thePlantType);
+            currentPlantCount = playerUnits.Count;
+            if (currentPlantCount == 1)
             {
-                int col = Mathf.Clamp(CurrentPlants.Count - 1, 0, 8);
-                int row = RandomRow;
-                CreatePlant.Instance.SetPlant(col, row, (int)thePlantType, isFreeSet: true);
+                if (!FruitNinjaMode) BeginRecord(unit);
+                StartDuoPartner();
             }
-            currentPlantCount = CurrentPlants != null ? CurrentPlants.Count : 0;
+        }
+
+        internal bool SpawnStarter(PlantType preferred)
+        {
+            if (currentPlantCount > 0) return true;
+            if (CanSelectPlant(preferred)) GetNewPlant(preferred);
+            foreach (PlantType alternative in AllPlants)
+            {
+                if (currentPlantCount > 0) break;
+                if (alternative != preferred && CanSelectPlant(alternative))
+                    GetNewPlant(alternative);
+            }
+            return currentPlantCount > 0;
+        }
+
+        private Plant SpawnPlayerPlant(PlantType type, int column, int row)
+        {
+            var factory = CreatePlant.Instance;
+            if (board == null || board != Board.Instance || factory == null || GameAPP.plantPrefab == null ||
+                !GameAPP.plantPrefab.TryGetValue((int)type, out var prefab) || prefab == null)
+                return null;
+            var instance = factory.SetPlant(column, row, (int)type, isFreeSet: true);
+            return instance != null ? instance.GetComponent<Plant>() : null;
         }
         public int GetPlantBuffsCount(PlantType plantType)
         {
@@ -614,6 +721,8 @@ namespace GameLevel.RogueShooting
         }
         public Quality GetRandomQuality(bool checkInGuaranteedMinimum = true, bool canIridescent = false)
         {
+            if (maximumQualityDraw)
+                return canIridescent ? Quality.iridescent : Quality.diamond;
             if (superUpgrade) return Quality.diamond;
             if (checkInGuaranteedMinimum && pityEnabled && noDiamondCount * LuckyMultiplier >= pityThreshold)
             {
@@ -792,39 +901,45 @@ namespace GameLevel.RogueShooting
             if (!string.IsNullOrEmpty(giftName))
                 InGameText.Instance?.ShowText($"收到礼物 {giftName} x{count}", 3f, -400f);
         }
-        private void GoNewScene()
+        private void GoNewScene(bool selectedSettings = false)
         {
-            ApplyStageScene(stage == 2 ? scene2 : scene3);
-            if (endless && stage >= 3)
-            {
-                randomType = RandomZombieType.Random;
-                InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel);
-            }
+            if (stage == 2)
+                ApplyStageScene(scene2);
+            else if (stage == 3)
+                ApplyStageScene(scene3);
+
+            if (!selectedSettings && endless && stage >= 3)
+                randomType = InitialRoutes[UnityEngine.Random.Range(0, InitialRoutes.Length)];
         }
 
         private void ApplyStageScene(SceneType target)
         {
+            SceneType previous = board.SceneLayout?.Type ?? board.sceneType;
             board.sceneType = target;
             if (board.SceneLayout?.Type != target)
             {
-                var background = MapData_cs.GetMap(target, board);
+                var prefab = Resources.Load<GameObject>(GameLevel.Scene.SceneManager.GetBackgroundPath(target));
+                var background = prefab != null
+                    ? Instantiate(prefab, prefab.transform.position, prefab.transform.rotation, board.transform)
+                    : null;
                 var layout = GameLevel.Scene.SceneManager.CreateLayout(target,
                     background != null ? background : board.gameObject);
                 int sun = board.theSun;
+                var mowers = board.mowerArray;
                 board.ApplySceneLayout(layout);
+                if (mowers != null) Array.Copy(mowers, board.mowerArray, Mathf.Min(mowers.Length, layout.Rows));
                 if (stage > 1) board.theSun = sun;
-                if (stageBackground != null)
-                {
-                    stageBackground.SetActive(false);
-                    Destroy(stageBackground);
-                }
-                stageBackground = background;
                 if (background != null)
                 {
+                    ReplaceStageBackground(previous, background);
                     if (!background.TryGetComponent<SortingGroup>(out var sortingGroup))
                         sortingGroup = background.AddComponent<SortingGroup>();
                     sortingGroup.sortingOrder = -200;
                     board.ChangeMap(background);
+                    if (background.GetComponentInChildren<FogMgr>(true) is FogMgr fog)
+                        fog.Bind(board);
+                    if (background.GetComponentInChildren<SnowMap>(true) is SnowMap snow)
+                        snow.Bind(board);
                 }
                 else
                 {
@@ -832,10 +947,33 @@ namespace GameLevel.RogueShooting
                 }
                 EvolutionModeDirector.SetSnowEnvironmentActive(layout.HasSnow);
                 EvolutionModeDirector.SetFogEnabled(layout.HasFog);
-                if (background != null && background.GetComponentInChildren<SnowMap>(true) is SnowMap snow)
-                    snow.Bind(board);
+                foreach (var floor in board.GetComponentsInChildren<FloorMgr>(true))
+                    if (floor.transform.parent == board.transform) floor.Configure(layout);
             }
             GameAPP.ChangeMusic(target.GetMusicType());
+        }
+
+        private void ReplaceStageBackground(SceneType previous, GameObject next)
+        {
+            if (stageBackground != null)
+            {
+                stageBackground.SetActive(false);
+                Destroy(stageBackground);
+            }
+            else
+            {
+                string previousPath = GameLevel.Scene.SceneManager.GetBackgroundPath(previous);
+                var original = previousPath != null ? Resources.Load<GameObject>(previousPath) : null;
+                if (original != null)
+                {
+                    var scenery = new HashSet<string>();
+                    foreach (Transform child in original.transform)
+                        if (!child.TryGetComponent<FloorMgr>(out _)) scenery.Add(child.name);
+                    foreach (Transform child in board.transform)
+                        if (scenery.Contains(child.name)) child.gameObject.SetActive(false);
+                }
+            }
+            stageBackground = next;
         }
         private void InitializeGodCoinRewards()
         {
@@ -869,12 +1007,67 @@ namespace GameLevel.RogueShooting
                 CreateZombie.Instance.SetZombie(9, RandomRow, (int)GetZombieType(wave), 9.5f, false);
             }
         }
-        public void LosePlant(Plant plant)
+        private void OnPlantDeath(object value)
         {
-            if (plant == null) return;
-            PlantType pt = (PlantType)plant.thePlantType;
-            CurrentPlants?.Remove(pt);
-            currentPlantCount = CurrentPlants != null ? CurrentPlants.Count : 0;
+            if (value is Plant plant) LosePlant(plant);
+        }
+
+        public async void LosePlant(Plant plant)
+        {
+            if (plant == null || !isActiveAndEnabled || board == null || board != Board.Instance ||
+                plant.board != board || board.droppedAwardOrOver)
+                return;
+            PlayerUnit unit = playerUnits.Find(candidate => ReferenceEquals(candidate.plant, plant));
+            if (unit == null || unit.reviving) return;
+            PlantType pt = unit.type;
+            float delay = reviveTimer;
+            if (pt == (PlantType)251 || pt == (PlantType)1025 || pt == (PlantType)1054 || pt == (PlantType)217
+                || (pt == (PlantType)13 && plantBuffRecords.ContainsKey(pt)))
+                return;
+            if (Lawnf.TravelDebuff(TravelDebuff.Shooting_神魂不稳))
+                delay *= 1.5f;
+            delay = Mathf.Max(1f, delay);
+            if (InGameText.Instance != null)
+                InGameText.Instance.ShowText($"{Lawnf.GetName(pt)}将在{delay / 1000f:F2}秒后复活", delay / 1000f, -400f);
+            unit.reviving = true;
+            unit.plant = null;
+            try
+            {
+                var token = this.GetCancellationTokenOnDestroy();
+                await UniTask.Delay((int)delay, false, PlayerLoopTiming.Update, token);
+                if (!isActiveAndEnabled || board == null || board.droppedAwardOrOver) return;
+                var revived = SpawnPlayerPlant(unit.type, 0, 0);
+                if (revived == null) return;
+                unit.plant = revived;
+                ProtectRevivedPlant(revived);
+                if (ReferenceEquals(unit, recordedUnit)) SampleRecord();
+                if (Lawnf.TravelDebuff(TravelDebuff.Shooting_积重难返))
+                    reviveTimer += 500f;
+            }
+            catch (OperationCanceledException) { }
+            finally
+            {
+                unit.reviving = false;
+            }
+        }
+
+        private static void ProtectRevivedPlant(Plant plant)
+        {
+            if (Lawnf.TravelDebuff(TravelDebuff.Shooting_冷冻冬眠))
+                plant.TryBeDisable(3f, true);
+            plant.damageProtectionUntil = Mathf.Max(plant.damageProtectionUntil, Time.time + RevivalProtectionSeconds);
+            plant.Timers[(int)PlantTimer.IronCurtain] = Mathf.Max(plant.Timers[(int)PlantTimer.IronCurtain], RevivalProtectionSeconds);
+            FlashRevivedPlant(plant).Forget();
+        }
+
+        private static async UniTask FlashRevivedPlant(Plant plant)
+        {
+            var token = plant.GetCancellationTokenOnDestroy();
+            for (int flash = 0; flash < 3 && plant != null; flash++)
+            {
+                plant.FlashOnce();
+                if (await UniTask.Delay(330, cancellationToken: token).SuppressCancellationThrow()) return;
+            }
         }
         private bool LuckySc(string name, string msg)
         {
@@ -996,9 +1189,11 @@ namespace GameLevel.RogueShooting
         public void RandomSettings()
         {
             randomType = InitialRoutes[UnityEngine.Random.Range(0, InitialRoutes.Length)];
-            scene2 = randomType == RandomZombieType.Snow ? SceneType.NightWinter : SceneType.Night;
-            scene3 = UnityEngine.Random.Range(0, 2) == 0 ? SceneType.Desert : SceneType.ShootingDay;
-            scene1 = InitialScenes[UnityEngine.Random.Range(0, InitialScenes.Length)];
+            for (int round = 1; round <= 3; round++)
+            {
+                var scenes = GetRoundScenes(round);
+                SetRoundScene(round, scenes[UnityEngine.Random.Range(0, scenes.Count)]);
+            }
             if (maxPlantCount <= 0) maxPlantCount = 5;
             if (BaseHealthMulitpier <= 0f) BaseHealthMulitpier = 1f;
             if (BaseDamageMultiplier <= 0f) BaseDamageMultiplier = 1f;
@@ -1046,7 +1241,9 @@ namespace GameLevel.RogueShooting
                     if (buff == null || (buff is UpgradeBuff && !unlocks.IsUpgradeUnlocked(pt, buff.ShowType))) continue;
                     string title = buff.Title;
                     int count = GetBuffChoiceCount(pt, title);
-                    if (count >= buff.MaxCount || !buff.CanAppear || (hasTransformation && title.Contains("质变"))) continue;
+                    if (count >= buff.MaxCount || !buff.CanAppear
+                        || (buff.ShowType != (PlantType)5009 && hasTransformation && title.Contains("质变")))
+                        continue;
                     float appearance = buff.AppearWeight;
                     if (appearance < 1f && UnityEngine.Random.value > LuckyMultiplier * appearance) continue;
 
@@ -1056,10 +1253,12 @@ namespace GameLevel.RogueShooting
                         description += $"\n\n定位：{targetConfig.Role}";
                     else if (buff is GeneralBuff)
                         description += $"\n\n伤害占比：{damageShare:F2}%\n总词条数：{totalChoices}";
+                    var capturedBuff = buff;
                     menu.RegisterOption(title, description, () =>
                     {
-                        buff.OnGet();
+                        capturedBuff.OnGet();
                         RecordBuffChoice(pt, title);
+                        RecordSelectedBuff(capturedBuff, title, capturedBuff.Rarity);
                     }, buff.ShowType, frameType: buff.Rarity);
                 }
             }
@@ -1086,7 +1285,8 @@ namespace GameLevel.RogueShooting
 
         private bool CanRecruitPlant(PlantType type)
         {
-            return (YourPlants == null || !YourPlants.Contains(type))
+            return (DuoPartnerRecord == null || DuoPartnerRecord.basicPlant != type)
+                && (YourPlants == null || !YourPlants.Contains(type))
                 && (CurrentPlants == null || !CurrentPlants.Contains(type));
         }
 
@@ -1230,11 +1430,25 @@ namespace GameLevel.RogueShooting
             if (uncrashable) plant.uncrashable = true;
             if (shieldHealth > 0f) plant.GetShield(shieldHealth);
         }
+        internal bool TryBeginPlantReinforcement(Plant plant, out float configurationSpeedBonus)
+        {
+            if (reinforcedPlants.TryGetValue(plant, out var reinforcement))
+            {
+                configurationSpeedBonus = reinforcement.configurationSpeedBonus;
+                return false;
+            }
+            reinforcedPlants.Add(plant, new PlantReinforcement());
+            configurationSpeedBonus = 0f;
+            return true;
+        }
+
         public void ReinforcePlant(Plant plant)
         {
-            if (plant == null) return;
-            if (reinforceActions.TryGetValue((PlantType)plant.thePlantType, out var act) && act != null)
-                act(plant);
+            if (plant == null || !Config.configs.TryGetValue((PlantType)plant.thePlantType, out var config)) return;
+            float initialSpeed = plant.thePlantSpeed;
+            config.ReinforcePlant(plant);
+            reinforcedPlants.GetValue(plant, _ => new PlantReinforcement()).configurationSpeedBonus =
+                plant.thePlantSpeed - initialSpeed;
         }
         private RogueShootingData ResolveGodCoinRewardData()
         {
@@ -1340,22 +1554,35 @@ namespace GameLevel.RogueShooting
             buffMenuTimeScale = null;
         }
 
-        private void ShowBuff(bool luckyDraw = false)
+        internal void ShowBuff(bool luckyDraw = false)
         {
             if (!TryOpenBuffMenu(out var menu)) return;
-            if (Lawnf.TravelDebuff(TravelDebuff.Shooting_命运无常))
-            {
-                int adjustment = UnityEngine.Random.Range(-27, 24);
-                Lucky += adjustment / 100f;
-                InGameText.Instance?.DelayShow($"命运无常：获得了{adjustment}幸运");
-            }
-
             bool maxTransaction = Lawnf.TravelAdvanced(AdvBuff.Shooting_交易Max);
-            RegisterCoreBuff(menu);
-            RegisterOtherBuff(menu);
-            if (hellMode) RefisterMissionBuff(menu);
-            RegisterExpertBuff(menu);
-            RegisterGetPlantBuff(menu);
+            maximumQualityDraw = !endless && Lawnf.TravelAdvanced(AdvBuff.Shooting_系统1) && RollOffer(0.01f);
+            try
+            {
+                if (maximumQualityDraw)
+                {
+                    GameAPP.PlaySound(125, 0.5f, 1f);
+                    InGameText.Instance?.DelayShow("词条大爆发！");
+                }
+                if (Lawnf.TravelDebuff(TravelDebuff.Shooting_命运无常))
+                {
+                    int adjustment = UnityEngine.Random.Range(-27, 24);
+                    Lucky += adjustment / 100f;
+                    InGameText.Instance?.DelayShow($"命运无常：获得了{adjustment}幸运");
+                }
+
+                RegisterCoreBuff(menu);
+                RegisterOtherBuff(menu);
+                if (hellMode) RefisterMissionBuff(menu);
+                RegisterExpertBuff(menu);
+                RegisterGetPlantBuff(menu);
+            }
+            finally
+            {
+                maximumQualityDraw = false;
+            }
 
             if (maxTransaction)
             {
@@ -1407,12 +1634,11 @@ namespace GameLevel.RogueShooting
             menu.RegisterWindow(Mathf.Min(menu.OptionCount, 5));
         }
 
-        private void ShowHellWaveBuff()
+        private void ShowWaveBuff()
         {
-            if (!hellMode || !CanSpawn || board != Board.Instance || !board.boardTag.rogueShooting
-                || activeBuffMenu != null) return;
+            if (!CanSpawn || board != Board.Instance || currentPlantCount == 0 || activeBuffMenu != null) return;
             int wave = board.theWave;
-            if (wave <= 0 || wave >= board.theMaxWave) return;
+            if (wave <= 0 || wave > board.theMaxWave) return;
             if (wave % 4 == 0)
             {
                 if (Lawnf.TravelAdvanced(AdvBuff.Shooting_交易Max))
@@ -1422,7 +1648,7 @@ namespace GameLevel.RogueShooting
                 }
                 ShowBuff();
             }
-            else if (stage == 1 && (wave == 10 || wave == 50 || wave == 90))
+            else if (hellMode && stage == 1 && (wave == 10 || wave == 50 || wave == 90))
             {
                 LuckyShow(debuffPoint * 0.01f);
             }
@@ -1503,18 +1729,8 @@ namespace GameLevel.RogueShooting
             if (!CanSpawn || board != Board.Instance || stage != completedStage) return;
             if (completedStage != maxStage)
             {
-                if (endless) AwardEndlessRound(completedStage, board.theWave);
-                // Reset before clearing the remaining zombies, which can check board victory on death.
-                board.theWave = 1;
-                board.holdOnTime = 0f;
-                board.newZombieWaveCountDown = 0.5f;
-                stage++;
-                foreach (Zombie zombie in Lawnf.GetAllZombies(board))
-                {
-                    if (zombie != defeated && zombie.theStatus != 1)
-                        zombie.Die(1);
-                }
-                GoNewScene();
+                CompleteRound(completedStage);
+                return;
             }
             ProgressEnd();
         }
@@ -1533,16 +1749,82 @@ namespace GameLevel.RogueShooting
         private void Start()
         {
             if (board == null) board = Board.Instance;
-            UpdateRoundData();
+            if (FruitNinjaMode)
+            {
+                InitializeFruitNinjaProgression();
+                return;
+            }
+            EventManager.AddListener(GameEvent.BoardWaveAdd, UpdateDuoPartner, this);
+            EventManager.AddListener(GameEvent.SpawnOver, RestoreWaveSpawnRows, this);
             EventManager.AddListener(GameEvent.SpawnOver, SummonBoss, this);
             EventManager.AddListener_obj(GameEvent.ZombieDeath, EnterNextRound, this);
+            EventManager.AddListener(GameEvent.OnBoardWin, FinishRecord, this);
             if (board != null && board.boardTag.rogueShooting)
             {
-                EventManager.AddListener(GameEvent.BoardWaveAdd, ShowHellWaveBuff, this);
+                EventManager.AddListener(GameEvent.BoardWaveAdd, ApplyWaveSpawnRows, this);
+                EventManager.AddListener(GameEvent.BoardWaveAdd, ShowWaveBuff, this);
                 EventManager.AddListener_obj(GameEvent.OnPlantCreate, ProtectNewPlant, this);
+                EventManager.AddListener_obj(GameEvent.OnPlantDeath, OnPlantDeath, this);
                 ApplyStageScene(scene1);
             }
+            UpdateStartingRouteShield();
+            UpdateRoundData();
         }
+
+        private void ApplyWaveSpawnRows()
+        {
+            RestoreWaveSpawnRows();
+            if (board == null || board != Board.Instance || board.roadNum <= 0) return;
+
+            var rows = new List<int>(board.roadNum);
+            bool[] originalMask = board.disAllowSetZombie;
+            for (int row = 0; row < board.roadNum; row++)
+            {
+                if (originalMask == null || row >= originalMask.Length || !originalMask[row])
+                    rows.Add(row);
+            }
+            int available = rows.Count;
+            Shooting_慎行Max.FilterSpawnRows(rows);
+            if (rows.Count == available) return;
+
+            // BoardSpawner reads this mask while it builds the wave, including terrain rerouting.
+            originalSpawnMask = originalMask;
+            waveSpawnRows = rows;
+            filteredSpawnMask = new bool[board.roadNum];
+            for (int row = 0; row < filteredSpawnMask.Length; row++)
+                filteredSpawnMask[row] = !rows.Contains(row);
+            board.disAllowSetZombie = filteredSpawnMask;
+        }
+
+        internal void ApplyWaveSpawnRow(Zombie zombie)
+        {
+            if (waveSpawnRows == null || zombie == null || zombie.board != board ||
+                zombie.isMindControlled || TypeMgr.IsBossZombie(zombie.theZombieType) ||
+                waveSpawnRows.Contains(zombie.theZombieRow))
+                return;
+
+            // Some special zombie types override the row after BoardSpawner chooses it.
+            int oldRow = zombie.theZombieRow;
+            int newRow = waveSpawnRows[UnityEngine.Random.Range(0, waveSpawnRows.Count)];
+            float x = zombie.transform.position.x;
+            float yOffset = board.SceneLayout != null
+                ? board.SceneLayout.HeightAtX(newRow, x) - board.SceneLayout.HeightAtX(oldRow, x)
+                : (oldRow - newRow) * (board.roadNum == 5 ? 1.67f : 1.45f);
+            zombie.theZombieRow = newRow;
+            zombie.transform.position += Vector3.up * yOffset;
+            CreateZombie.Instance?.SetLayer(newRow, zombie.gameObject);
+        }
+
+        private void RestoreWaveSpawnRows()
+        {
+            if (filteredSpawnMask == null) return;
+            if (board != null && ReferenceEquals(board.disAllowSetZombie, filteredSpawnMask))
+                board.disAllowSetZombie = originalSpawnMask;
+            filteredSpawnMask = null;
+            originalSpawnMask = null;
+            waveSpawnRows = null;
+        }
+
         private void SummonBoss()
         {
             if (!CanSpawn || board != Board.Instance || !board.boardTag.rogueShooting
@@ -1556,28 +1838,35 @@ namespace GameLevel.RogueShooting
                 return;
             }
 
-            (ZombieType type, int row, float health, MusicType music) = board.sceneType switch
+            (int row, float health, MusicType music) = board.sceneType switch
             {
-                SceneType.Day => (ZombieType.HorseBoss, 2, 100f, MusicType.HorseBoss),
-                SceneType.NormalBeach => (ZombieType.FootballBoss, 2, 100f, MusicType.HorseBoss),
-                SceneType.Swamp => (ZombieType.UltimateFootballDrownBoss, 2, 100f, MusicType.SeaBoss),
-                SceneType.Night => (ZombieType.ZombieBoss, 0, 50f, MusicType.Boss),
-                SceneType.ShootingDay => (ZombieType.ZombieBoss2, 0, 50f, MusicType.Boss2),
-                SceneType.Desert => (ZombieType.JacksonDriverBoss, 2, 50f, MusicType.Boss2),
-                _ => (default(ZombieType), -1, 0f, default(MusicType))
+                SceneType.Day or SceneType.NormalBeach => (2, 100f, MusicType.HorseBoss),
+                SceneType.Swamp => (2, 100f, MusicType.SeaBoss),
+                SceneType.Night => (0, 50f, MusicType.Boss),
+                SceneType.ShootingDay => (0, 50f, MusicType.Boss2),
+                SceneType.Desert => (2, 50f, MusicType.Boss2),
+                _ => (-1, 0f, default(MusicType))
             };
             if (row < 0) return;
 
-            var unit = CreateZombie.Instance.SetZombie(9, row, (int)type, 9.9f);
+            var unit = CreateZombie.Instance.SetZombie(9, row, (int)GetSceneBoss(board.sceneType), 9.9f,
+                isIdle: false, ignoreTerrain: true);
             if (unit == null || !unit.TryGetComponent<Zombie>(out var boss)) return;
             if (boss is HorseBoss horse) horse.spawnCountPerRow = 10;
             RegisterStageBoss(boss, health, music);
         }
         public bool TryGetPlant(PlantType thePlantType, out Plant plant)
         {
+            if (applyingDuoBuff)
+                return TryGetDuoBuffTarget(thePlantType, out plant);
+            if (board != null && board.boardTag.rogueShooting && !FruitNinjaMode)
+            {
+                plant = playerUnits.Find(unit => unit.type == thePlantType && unit.plant != null && unit.plant.theStatus != 1)?.plant;
+                return plant != null;
+            }
             foreach (var p in Lawnf.GetAllPlants(board))
             {
-                if (p != null && (PlantType)p.thePlantType == thePlantType)
+                if (p != null && !IsDuoPartner(p) && (PlantType)p.thePlantType == thePlantType)
                 {
                     plant = p;
                     return true;
@@ -1586,6 +1875,10 @@ namespace GameLevel.RogueShooting
             plant = null;
             return false;
         }
+
+        internal bool IsPlayerPlant(Plant plant) =>
+            playerUnits.Any(unit => ReferenceEquals(unit.plant, plant));
+
         private void Update()
         {
             if (activeBuffMenu == null) RestoreBuffMenuTimeScale();
@@ -1598,11 +1891,48 @@ namespace GameLevel.RogueShooting
                 selectionHintInitialized = true;
                 ShootingAlmanacSelectionHint.Create(InGameUI.Instance);
             }
-            if (GameAPP.theGameStatus != 0) return;
-            if (reviveTimer > 0f) reviveTimer -= Time.deltaTime;
+            if (FruitNinjaMode || board == null || board != Board.Instance || !M16WorldPointer.CanPlay || TouchSkillRouter.ModalOpen)
+            {
+                if (trackHold != null) trackHold.Cancel();
+                return;
+            }
+            if (canTab && (board.boardTag.rogueShooting || GameAPP.theBoardType == TouchBoardType)
+                && trackHold == null && board.theInGameUI != null
+                && board.theInGameUI.TryGetComponent<InGameUI>(out var hud))
+            {
+                var button = hud.CreateTrackingButton();
+                if (button != null) trackHold = button.gameObject.AddComponent<ShootingTrackHold>();
+            }
+            UpdateDuoPartner();
+            var plants = Lawnf.GetAllPlants(board);
+            if (plants != null)
+                plants.RemoveAll(IsDuoPartner);
+            if (canTab && ((trackHold != null && trackHold.IsHeld) || Input.GetKey(KeyCode.Tab))
+                && plants != null && plants.Count == 1)
+            {
+                var solo = plants[0];
+                var zombies = Lawnf.GetAllZombies(board);
+                if (solo != null && zombies != null)
+                {
+                    var target = zombies.Where(z => z != null && z.theStatus != 1 && !z.isMindControlled)
+                        .OrderBy(z => z.transform.position.x)
+                        .FirstOrDefault();
+                    if (target != null && solo.thePlantRow != target.theZombieRow && CreatePlant.Instance != null)
+                    {
+                        CreatePlant.Instance.SetPlant(0, target.theZombieRow, solo.thePlantType, solo.gameObject);
+                    }
+                }
+            }
+            if (Input.GetKeyDown(KeyCode.CapsLock))
+            {
+                continuousMove = !continuousMove;
+                InGameText.Instance?.ShowText($"连续移动模式已{(continuousMove ? "开启" : "关闭")}", 3f, -400f);
+            }
         }
         private void LateUpdate()
         {
+            RestoreWaveSpawnRows();
+            SampleRecord();
             SortProjectiles(board);
         }
 
@@ -1645,29 +1975,39 @@ namespace GameLevel.RogueShooting
         }
         public void UpdateRoundData()
         {
-            if (stage <= 1) BaseHealthMulitpier = healthMultiplier1;
-            else if (stage == 2) BaseHealthMulitpier = healthMultiplier2;
-            else BaseHealthMulitpier = healthMultiplier3;
+            BaseHealthMulitpier = stage <= 1 ? healthMultiplier1 : stage == 2 ? healthMultiplier2 : healthMultiplier3;
+            if (FruitNinjaMode || board == null || !board.boardTag.rogueShooting || board.config == null) return;
+            board.config.zombieHealthMultiplier = BaseHealthMulitpier;
+            board.config.zombieDamageMultiplier = stage <= 1 ? damageMultiplier1 : stage == 2 ? damageMultiplier2 : damageMultiplier3;
+            board.config.zombieSpeedMultiplier = stage <= 1 ? speedMultiplier1 : stage == 2 ? speedMultiplier2 : speedMultiplier3;
         }
         public void UpgradePlant(PlantType from, PlantType to)
         {
-            if (CurrentPlants != null)
+            if (applyingDuoBuff || from == to || !CurrentPlants.Contains(from)) return;
+            if (GameAPP.plantPrefab == null || !GameAPP.plantPrefab.TryGetValue((int)to, out var prefab) || prefab == null)
+                return;
+
+            SampleRecord();
+            bool evolved = false;
+            foreach (PlayerUnit unit in playerUnits)
             {
-                CurrentPlants.Remove(from);
-                if (!CurrentPlants.Contains(to)) CurrentPlants.Add(to);
-            }
-            if (revivingPlants != null) revivingPlants[from] = to;
-            foreach (var p in Lawnf.GetAllPlants(board))
-            {
-                if (p != null && (PlantType)p.thePlantType == from)
+                if (unit.type != from) continue;
+                Plant previous = unit.plant;
+                if (!unit.reviving)
                 {
-                    int col = p.thePlantColumn;
-                    int row = p.thePlantRow;
-                    p.Die();
-                    if (CreatePlant.Instance != null)
-                        CreatePlant.Instance.SetPlant(col, row, (int)to, isFreeSet: true);
+                    if (previous == null) continue;
+                    Plant replacement = SpawnPlayerPlant(to, previous.thePlantColumn, previous.thePlantRow);
+                    if (replacement == null) continue;
+                    unit.plant = replacement;
+                    previous.Die();
                 }
+                unit.type = to;
+                RecordEvolution(unit, from);
+                evolved = true;
             }
+            if (!evolved) return;
+            if (!playerUnits.Any(unit => unit.type == from)) CurrentPlants.Remove(from);
+            if (!CurrentPlants.Contains(to)) CurrentPlants.Add(to);
         }
         private void ZombieBoss()
         {
@@ -1676,6 +2016,673 @@ namespace GameLevel.RogueShooting
         private void ZombieBoss2()
         {
             if (CreateZombie.Instance != null) CreateZombie.Instance.SetZombie(9, 2, 46, 9.5f, false);
+        }
+
+        private void DrownBoss()
+        {
+            var spawn = CreateZombie.Instance;
+            if (spawn == null) return;
+            var unit = spawn.SetZombie(9, 2, 339, 9.9f);
+            if (unit == null || !unit.TryGetComponent<Zombie>(out var boss)) return;
+            RegisterStageBoss(boss, 100f, MusicType.SeaBoss);
+        }
+
+        public bool FruitNinjaMode => fruitNinja != null;
+        public bool IsDuoMode => GameAPP.theBoardType == 1 && GameAPP.theBoardLevel == 203;
+
+        private void InitializeFruitNinjaProgression()
+        {
+            if (board == null) return;
+            BaseHealthMulitpier = healthMultiplier1;
+            BaseDamageMultiplier = damageMultiplier1;
+            BaseSpeedMultiplier = speedMultiplier1;
+            EventManager.AddListener(GameEvent.SpawnOver, SummonBoss, this);
+            EventManager.AddListener_obj(GameEvent.ZombieDeath, EnterNextRound, this);
+            UpdateRoundData();
+            if (scene1 != default)
+                ApplyStageScene(scene1);
+            if (fruitNinja != null) fruitNinja.OnEvolutionSceneChanged();
+        }
+
+        private bool CanChooseRoundSettings
+        {
+            get
+            {
+                if (FruitNinjaMode) return false;
+                return LevelCompletionData.IsCompleted((LevelType)GameAPP.theBoardType, GameAPP.theBoardLevel);
+            }
+        }
+
+        public async UniTask SelectFirstRoundSettings()
+        {
+            if (!CanChooseRoundSettings)
+            {
+                RefreshRoundSpawns();
+                return;
+            }
+            var tcs = new UniTaskCompletionSource();
+            var token = this.GetCancellationTokenOnDestroy();
+            ShowRoundChoices(1, () =>
+            {
+                if (board == null || board != Board.Instance) return;
+                ApplyStageScene(scene1);
+                RefreshRoundSpawns();
+                UpdateStartingRouteShield();
+                GameAPP.theGameStatus = (int)GameAPP.GameStatus.InInterlude;
+                Time.timeScale = GameSpeedMgr.Normalize(GameAPP.gameSpeed);
+                tcs.TrySetResult();
+            });
+            await tcs.Task.AttachExternalCancellation(token);
+        }
+
+        private MultipleChoiceMenu OpenRoundChoice()
+        {
+            if (UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu2, out var menu) == null)
+                return null;
+            menu.confirmMode = true;
+            menu.SetCancelable(false, true);
+            Time.timeScale = 0f;
+            GameAPP.theGameStatus = (int)GameAPP.GameStatus.Pause;
+            return menu;
+        }
+
+        private static List<SceneType> GetRoundScenes(int round)
+        {
+            if (round == 1) return new List<SceneType> { SceneType.NormalBeach, SceneType.Day, SceneType.Swamp };
+            if (round == 2) return new List<SceneType> { SceneType.NightWinter, SceneType.Night };
+            return new List<SceneType> { SceneType.Desert, SceneType.ShootingDay };
+        }
+
+        private static ZombieType GetSceneBoss(SceneType scene)
+        {
+            return scene switch
+            {
+                SceneType.Night => (ZombieType)44,
+                SceneType.NormalBeach => (ZombieType)260,
+                SceneType.ShootingDay => (ZombieType)46,
+                SceneType.NightWinter => (ZombieType)228,
+                SceneType.Desert => (ZombieType)261,
+                SceneType.Swamp => (ZombieType)339,
+                _ => (ZombieType)231,
+            };
+        }
+
+        private void SetRoundScene(int round, SceneType scene)
+        {
+            if (round == 1) scene1 = scene;
+            else if (round == 2) scene2 = scene;
+            else scene3 = scene;
+        }
+
+        private static string GetRouteName(RandomZombieType route)
+        {
+            return route switch
+            {
+                RandomZombieType.Machine => "机械",
+                RandomZombieType.Animal => "动物",
+                RandomZombieType.Pea => "豌豆",
+                RandomZombieType.Snow => "雪原",
+                RandomZombieType.Air => "空军",
+                _ => "默认",
+            };
+        }
+
+        private static string GetZombieNames(IEnumerable<ZombieType> pool)
+        {
+            if (pool == null) return string.Empty;
+            return string.Join("、", pool.Distinct().Select(z => Lawnf.GetName(z)));
+        }
+
+        private string GetRouteZombieNames(RandomZombieType route)
+        {
+            int waveToAdd = endless ? 4 : 5;
+            if (Lawnf.TravelDebuff(TravelDebuff.Shooting_步步紧逼)) waveToAdd--;
+            var all = new List<ZombieType>();
+            int maxW = board != null ? board.theMaxWave : 20;
+            for (int w = 1; w <= maxW; w++)
+            {
+                all.AddRange(GetZombiePool(w, route, waveToAdd));
+                if (w % 10 == 0 && leaders != null && leaders.Count > 0)
+                    all.Add(leaders[0]);
+            }
+            return GetZombieNames(all);
+        }
+
+        private async void ShowRoundChoices(int round, Action onComplete)
+        {
+            var menu = OpenRoundChoice();
+            if (menu == null)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+            menu.RegisterOption("随机", "确认后随机选择本轮的出怪路线", () =>
+            {
+                randomType = InitialRoutes[UnityEngine.Random.Range(0, InitialRoutes.Length)];
+            }, zombieType: (ZombieType)105);
+
+            if (round == 2 || round == 3)
+            {
+                RandomZombieType current = randomType;
+                ZombieType zt = showTypes.TryGetValue(current, out var mapped) ? mapped : (ZombieType)0;
+                menu.RegisterOption("保持当前出怪", $"继续使用{GetRouteName(current)}路线", () =>
+                {
+                    randomType = current;
+                }, zombieType: zt);
+            }
+
+            foreach (var route in InitialRoutes)
+            {
+                RandomZombieType picked = route;
+                ZombieType zt = showTypes.TryGetValue(picked, out var mapped) ? mapped : (ZombieType)0;
+                menu.RegisterOption($"{GetRouteName(picked)}路线", "选择这条路线", () =>
+                {
+                    randomType = picked;
+                }, zombieType: zt);
+            }
+
+            menu.RegisterWindow(Mathf.Min(menu.OptionCount, 5));
+            menu.SetRefreshable(false, 0, enableTurnPage: true);
+            menu.actionOnExit += () => ShowRoundBossChoices(round, onComplete);
+            InGameText.Instance?.ShowText($"请选择第{round}轮回的出怪路线", 5f, 400f);
+            await UniTask.Yield();
+            if (menu != null) menu.transform.SetAsLastSibling();
+        }
+
+        private void ShowRoundBossChoices(int round, Action onComplete)
+        {
+            var menu = OpenRoundChoice();
+            if (menu == null)
+            {
+                onComplete?.Invoke();
+                return;
+            }
+            var scenes = GetRoundScenes(round);
+            menu.RegisterOption("随机", "确认后随机选择本轮的Boss", () =>
+            {
+                if (scenes.Count > 0)
+                    SetRoundScene(round, scenes[UnityEngine.Random.Range(0, scenes.Count)]);
+            }, zombieType: (ZombieType)105);
+
+            foreach (var scene in scenes)
+            {
+                SceneType picked = scene;
+                ZombieType bossType = GetSceneBoss(picked);
+                var pool = bossSpawnRule.TryGetValue(bossType, out var list)
+                    ? new List<ZombieType>(list)
+                    : new List<ZombieType>();
+                if (bossType == (ZombieType)46 && leaders != null)
+                    pool.AddRange(leaders);
+                string title = Lawnf.GetName(bossType);
+                string desc = "boss刷怪池：" + GetZombieNames(pool);
+                menu.RegisterOption(title, desc, () => SetRoundScene(round, picked),
+                    zombieType: bossType == (ZombieType)46 ? (ZombieType)0 : bossType);
+            }
+
+            menu.RegisterWindow(menu.OptionCount);
+            menu.SetRefreshable(false, 0, enableTurnPage: true);
+            menu.actionOnExit += onComplete;
+            InGameText.Instance?.ShowText($"请选择第{round}轮回的Boss", 5f, 400f);
+        }
+
+        private void UpdateStartingRouteShield()
+        {
+            float target = randomType == RandomZombieType.Pea ? 15000f : 0f;
+            shieldHealth += target - startingRouteShield;
+            startingRouteShield = target;
+        }
+
+        private void RefreshRoundSpawns()
+        {
+            if (board == null || FruitNinjaMode) return;
+            InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel);
+        }
+
+        private void CompleteRound(int completedRound)
+        {
+            if (endless && board != null)
+                AwardEndlessRound(completedRound, board.theWave);
+            if (completedRound < 3 && CanChooseRoundSettings)
+            {
+                ProgressEnd();
+                ShowRoundChoices(completedRound + 1, () => StartNextRound(true));
+            }
+            else
+            {
+                StartNextRound(false);
+            }
+        }
+
+        private void StartNextRound(bool selectedSettings)
+        {
+            if (board == null) return;
+            // Reset wave before clearing remaining zombies, which can check board victory on death.
+            board.theWave = 1;
+            board.holdOnTime = 0f;
+            board.newZombieWaveCountDown = 0.5f;
+            stage++;
+            if (fruitNinja != null) fruitNinja.OnEvolutionRoundChanging();
+            foreach (Zombie zombie in Lawnf.GetAllZombies(board))
+            {
+                if (zombie != null && zombie.theStatus != 1)
+                    zombie.Die(1);
+            }
+            GoNewScene(selectedSettings);
+            UpdateRoundData();
+            RefreshRoundSpawns();
+            if (fruitNinja != null) fruitNinja.OnEvolutionSceneChanged();
+            ProgressEnd();
+        }
+
+        public IReadOnlyList<ShootingRecord> DuoRecords
+        {
+            get
+            {
+                try { return RecordArchive.Records; }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[ShootingManager] Failed to load duo records: " + ex.Message);
+                    return Array.Empty<ShootingRecord>();
+                }
+            }
+        }
+
+        private ShootingRecordArchive RecordArchive
+        {
+            get
+            {
+                if (recordArchive == null)
+                    recordArchive = new ShootingRecordArchive(
+                        rewardSavePath ?? EvolutionSaveProfiles.Current.LegacySaves().DirectoryPath,
+                        rewardPlayerName ?? GameAPP.playerName);
+                return recordArchive;
+            }
+        }
+
+        public bool DeleteDuoRecord(ShootingRecord record)
+        {
+            try { return RecordArchive.Delete(record); }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ShootingManager] Failed to delete duo record: " + ex.Message);
+                return false;
+            }
+        }
+
+        private int RecordWave => board != null ? ShootingGodCoinRewards.GetProgressWaves(stage, board.theWave) : 1;
+        private int NextRecordOrder => CurrentRecord != null
+            ? 1 + (CurrentRecord.buffs?.Count ?? 0) + (CurrentRecord.recordUpgrades?.Count ?? 0)
+            : 1;
+
+        public bool SelectDuoRecord(ShootingRecord record)
+        {
+            if (!IsDuoMode || duoMain != null || (CurrentPlants != null && CurrentPlants.Count > 0))
+                return false;
+            if (record != null)
+            {
+                if (!DuoRecords.Contains(record) || !AllPlants.Contains(record.basicPlant))
+                    return false;
+            }
+            DuoPartnerRecord = record;
+            return true;
+        }
+
+        public bool IsDuoPartner(Plant plant)
+        {
+            if (plant == null) return false;
+            if (duoMain != null && duoMain.plant == plant) return true;
+            return duoSupport != null && duoSupport.plant == plant;
+        }
+
+        private bool TryGetDuoBuffTarget(PlantType type, out Plant plant)
+        {
+            plant = duoBuffTarget;
+            return plant != null && plant.theStatus != 1 && (PlantType)plant.thePlantType == type;
+        }
+
+        private void StartDuoPartner()
+        {
+            if (DuoPartnerRecord == null || duoMain != null || board == null) return;
+            duoStartTime = board.time;
+            duoMain = new DuoUnit { type = DuoPartnerRecord.basicPlant };
+            ReadDuoMoves(0f);
+            SpawnDuoUnit(duoMain);
+            UpdateDuoPartner();
+        }
+
+        private void UpdateDuoPartner()
+        {
+            if (duoMain == null || board == null || board.droppedAwardOrOver || GameAPP.theGameStatus != 0)
+                return;
+            float elapsed = board.time - duoStartTime;
+            ReadDuoMoves(elapsed);
+            ApplyDuoGrowth(RecordWave);
+            UpdateDuoRevival(duoMain, elapsed);
+            if (duoSupport != null)
+                UpdateDuoRevival(duoSupport, elapsed);
+        }
+
+        private void ReadDuoMoves(float elapsed)
+        {
+            var moves = DuoPartnerRecord?.movings;
+            if (moves == null || board == null || duoMain == null) return;
+            while (duoMoveIndex < moves.Count && moves[duoMoveIndex].time <= elapsed)
+            {
+                var move = moves[duoMoveIndex++];
+                if (move.theColumn < 0 || move.theColumn >= board.columnNum || move.theRow < 0 || move.theRow >= board.roadNum)
+                    continue;
+                duoMain.column = move.theColumn;
+                duoMain.row = move.theRow;
+                var partner = duoMain.plant;
+                if (partner != null && partner.theStatus != 1 && (partner.thePlantColumn != move.theColumn || partner.thePlantRow != move.theRow))
+                    CreatePlant.Instance?.SetPlant(move.theColumn, move.theRow, partner.thePlantType, partner.gameObject,
+                        isFreeSet: true);
+            }
+        }
+
+        private void ApplyDuoGrowth(int wave)
+        {
+            if (DuoPartnerRecord == null) return;
+            var buffs = DuoPartnerRecord.buffs;
+            var upgrades = DuoPartnerRecord.recordUpgrades;
+            while (true)
+            {
+                RecordBuff nextBuff = buffs != null && duoBuffIndex < buffs.Count ? buffs[duoBuffIndex] : null;
+                RecordUpgrade nextUpgrade = upgrades != null && duoUpgradeIndex < upgrades.Count ? upgrades[duoUpgradeIndex] : null;
+                bool canBuff = nextBuff != null && nextBuff.wave <= wave;
+                bool canUpgrade = nextUpgrade != null && nextUpgrade.wave <= wave;
+                if (!canBuff && !canUpgrade) break;
+                if (canBuff && (!canUpgrade || BuffComesFirst(nextBuff, nextUpgrade)))
+                {
+                    duoBuffIndex++;
+                    GrantDuoBuff(nextBuff);
+                }
+                else
+                {
+                    duoUpgradeIndex++;
+                    EvolveDuoPartner(nextUpgrade);
+                }
+            }
+        }
+
+        private bool BuffComesFirst(RecordBuff buff, RecordUpgrade upgrade)
+        {
+            if (buff == null || upgrade == null) return false;
+            if (buff.wave != upgrade.wave) return buff.wave < upgrade.wave;
+            if (buff.order > 0 && upgrade.order > 0) return buff.order < upgrade.order;
+            return FindDuoBuff(buff.name) != null;
+        }
+
+        private List<BaseBuff> GetDuoFormOptions()
+        {
+            if (duoFormOptions == null)
+            {
+                var prevState = UnityEngine.Random.state;
+                int prevNoDiamond = noDiamondCount;
+                try
+                {
+                    duoFormOptions = duoMain != null && Config.configs.TryGetValue(duoMain.type, out var cfg) && cfg?.Buffs != null
+                        ? new List<BaseBuff>(cfg.Buffs)
+                        : new List<BaseBuff>();
+                }
+                finally
+                {
+                    UnityEngine.Random.state = prevState;
+                    noDiamondCount = prevNoDiamond;
+                }
+            }
+            return duoFormOptions;
+        }
+
+        private BaseBuff FindDuoBuff(string name)
+        {
+            return GetDuoFormOptions().Find(b => b != null && b.Title == name);
+        }
+
+        private void GrantDuoBuff(RecordBuff entry)
+        {
+            if (entry == null || duoMain == null) return;
+            BaseBuff buff = FindDuoBuff(entry.name);
+            if (buff == null) return;
+            if (buff is GeneralBuff gb)
+            {
+                gb.ForceSetQuality(entry.quality);
+                if (entry.amount > 0f && !float.IsInfinity(entry.amount))
+                {
+                    if (buff is DamageBuff)
+                    {
+                        TravelMgr.Instance?.data?.AddDamage(duoMain.type, entry.amount);
+                        if (duoMain.plant != null && duoMain.plant.theStatus != 1)
+                            duoMain.plant.ModifyDamage(PlantDamageAdder.Shooting, entry.amount, true);
+                    }
+                    else if (buff is SpeedBuff)
+                    {
+                        TravelMgr.Instance?.data?.AddSpeed(duoMain.type, entry.amount);
+                        if (duoMain.plant != null && duoMain.plant.theStatus != 1)
+                            duoMain.plant.AddSpeed(entry.amount);
+                    }
+                    return;
+                }
+            }
+            if (!buff.Passive)
+                duoMain.restoreBuffs.Add(buff);
+            if (!buff.Passive && (duoMain.plant == null || duoMain.plant.theStatus == 1))
+                return;
+            ApplyDuoEffect(buff, duoMain.plant);
+        }
+
+        private void ApplyDuoEffect(BaseBuff buff, Plant target)
+        {
+            if (buff == null) return;
+            applyingDuoBuff = true;
+            duoBuffTarget = target;
+            try
+            {
+                buff.OnGet();
+            }
+            finally
+            {
+                duoBuffTarget = null;
+                applyingDuoBuff = false;
+            }
+        }
+
+        private void EvolveDuoPartner(RecordUpgrade upgrade)
+        {
+            if (upgrade == null || duoMain == null || upgrade.sorceType != duoMain.type) return;
+            if (GetDuoFormOptions().Find(b => b is UpgradeBuff && b.ShowType == upgrade.targetType) == null) return;
+            bool respawn = duoMain.plant != null && duoMain.plant.theStatus != 1;
+            if (respawn)
+            {
+                duoMain.column = duoMain.plant.thePlantColumn;
+                duoMain.row = duoMain.plant.thePlantRow;
+                duoMain.plant.Die();
+            }
+            duoMain.type = upgrade.targetType;
+            duoMain.plant = null;
+            duoMain.restoreBuffs.Clear();
+            duoFormOptions = null;
+            if (respawn) SpawnDuoUnit(duoMain);
+        }
+
+        private bool TryAddDuoCompanion(PlantType type)
+        {
+            if (!applyingDuoBuff) return false;
+            if (duoSupport == null)
+            {
+                duoSupport = new DuoUnit { type = type };
+                SpawnDuoUnit(duoSupport);
+            }
+            return true;
+        }
+
+        private void UpdateDuoRevival(DuoUnit unit, float elapsed)
+        {
+            if (unit == null) return;
+            if (unit.plant != null && unit.plant.theStatus != 1) return;
+            if (unit.reviveAt < 0f)
+            {
+                float delay = reviveTimer * (Lawnf.TravelDebuff(TravelDebuff.Shooting_神魂不稳) ? 1.5f : 1f);
+                unit.reviveAt = elapsed + Mathf.Max(1f, delay) / 1000f;
+            }
+            if (elapsed < unit.reviveAt) return;
+            SpawnDuoUnit(unit);
+            if (unit.plant != null && Lawnf.TravelDebuff(TravelDebuff.Shooting_冷冻冬眠))
+                unit.plant.TryBeDisable(3f, true);
+        }
+
+        private void SpawnDuoUnit(DuoUnit unit)
+        {
+            if (unit == null || CreatePlant.Instance == null) return;
+            unit.reviveAt = -1f;
+            var go = CreatePlant.Instance.SetPlant(unit.column, unit.row, (int)unit.type, isFreeSet: true);
+            Plant spawned = go != null ? go.GetComponent<Plant>() : null;
+            unit.plant = spawned;
+            if (spawned == null) return;
+            foreach (var b in unit.restoreBuffs)
+                ApplyDuoEffect(b, spawned);
+            if (spawned.GetComponent<DuoPlantOpacity>() == null)
+                spawned.gameObject.AddComponent<DuoPlantOpacity>();
+            spawned.GetComponentInChildren<HealthSlider>(true)?.RegisterText(new Color(0f, 1f, 1f, 1f), () => "协战");
+        }
+
+        private void BeginRecord(PlayerUnit unit)
+        {
+            if (DuoPartnerRecord != null || CurrentRecord != null || unit.plant == null || board == null) return;
+            recordedUnit = unit;
+            recordStartTime = board.time;
+            CurrentRecord = new ShootingRecord
+            {
+                basicPlant = unit.type,
+                movings = new List<RecordMoving>(),
+                buffs = new List<RecordBuff>(),
+                recordUpgrades = new List<RecordUpgrade>(),
+            };
+            SampleRecord();
+        }
+
+        private void RecordEvolution(PlayerUnit unit, PlantType from)
+        {
+            if (CurrentRecord == null || recordFinished || !ReferenceEquals(unit, recordedUnit)) return;
+            CurrentRecord.recordUpgrades.Add(new RecordUpgrade
+            {
+                wave = RecordWave,
+                order = NextRecordOrder,
+                sorceType = from,
+                targetType = unit.type,
+            });
+            SampleRecord();
+        }
+
+        private void RecordSelectedBuff(BaseBuff buff, string title, Quality quality)
+        {
+            if (buff == null || CurrentRecord == null || recordFinished || buff.ShowType != recordedUnit.type) return;
+            if (buff is UpgradeBuff || buff is StarUpBuff || buff is CurseBuff) return;
+            CurrentRecord.buffs.Add(new RecordBuff
+            {
+                wave = RecordWave,
+                order = NextRecordOrder,
+                name = title,
+                quality = quality,
+                amount = buff is GeneralBuff gb ? gb.GrantedAmount : 0f,
+            });
+        }
+
+        public void RecordPlantMove(Plant plant)
+        {
+            if (recordedUnit != null && ReferenceEquals(plant, recordedUnit.plant)) SampleRecord();
+        }
+
+        private void SampleRecord()
+        {
+            if (CurrentRecord == null || recordFinished || board == null) return;
+            CurrentRecord.recordDuring = board.time - recordStartTime;
+            Plant recordedPlant = recordedUnit.plant;
+            if (recordedPlant == null || recordedPlant.theStatus == 1) return;
+            var moves = CurrentRecord.movings;
+            int col = recordedPlant.thePlantColumn;
+            int row = recordedPlant.thePlantRow;
+            if (moves.Count > 0 && moves[moves.Count - 1].theColumn == col && moves[moves.Count - 1].theRow == row)
+                return;
+            moves.Add(new RecordMoving
+            {
+                time = CurrentRecord.recordDuring,
+                theColumn = col,
+                theRow = row,
+            });
+        }
+
+        private void FinishRecord()
+        {
+            if (CurrentRecord == null || recordSaved) return;
+            SampleRecord();
+            recordFinished = true;
+            try
+            {
+                recordSaved = RecordArchive.Add(CurrentRecord);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[ShootingManager] Failed to save shooting record: " + ex.Message);
+            }
+        }
+
+        private static Dictionary<ZombieType, List<ZombieType>> BuildBossSpawnRule()
+        {
+            return new Dictionary<ZombieType, List<ZombieType>>
+            {
+                { (ZombieType)231, new List<ZombieType> { (ZombieType)304, (ZombieType)256, (ZombieType)305, (ZombieType)251, (ZombieType)257, (ZombieType)338, (ZombieType)253, (ZombieType)255, (ZombieType)306 } },
+                { (ZombieType)260, new List<ZombieType> { (ZombieType)303, (ZombieType)304, (ZombieType)256, (ZombieType)305, (ZombieType)127, (ZombieType)257, (ZombieType)323, (ZombieType)233, (ZombieType)241 } },
+                { (ZombieType)339, new List<ZombieType> { (ZombieType)305, (ZombieType)335, (ZombieType)317, (ZombieType)323, (ZombieType)127, (ZombieType)43, (ZombieType)241, (ZombieType)233, (ZombieType)309, (ZombieType)320 } },
+                { (ZombieType)44, new List<ZombieType> { (ZombieType)233, (ZombieType)241, (ZombieType)320, (ZombieType)305, (ZombieType)323, (ZombieType)127, (ZombieType)252, (ZombieType)257, (ZombieType)338, (ZombieType)326 } },
+                { (ZombieType)228, new List<ZombieType> { (ZombieType)49, (ZombieType)50, (ZombieType)238, (ZombieType)62, (ZombieType)305, (ZombieType)323, (ZombieType)233, (ZombieType)241, (ZombieType)257, (ZombieType)326 } },
+                { (ZombieType)46, new List<ZombieType> { (ZombieType)233, (ZombieType)241, (ZombieType)320, (ZombieType)305, (ZombieType)323, (ZombieType)127, (ZombieType)252, (ZombieType)257, (ZombieType)338, (ZombieType)326 } },
+                { (ZombieType)261, new List<ZombieType> { (ZombieType)338, (ZombieType)323, (ZombieType)326, (ZombieType)305, (ZombieType)233, (ZombieType)241, (ZombieType)320, (ZombieType)302, (ZombieType)301, (ZombieType)300 } },
+            };
+        }
+    }
+
+    internal sealed class ShootingTrackHold : MonoBehaviour, IPointerDownHandler, IPointerUpHandler,
+        IPointerExitHandler, ICancelHandler
+    {
+        private int? contact;
+
+        internal bool IsHeld
+        {
+            get
+            {
+                if (!contact.HasValue) return false;
+                if (!M16WorldPointer.CanPlay || TouchSkillRouter.ModalOpen
+                    || !M16WorldPointer.TryRead(contact.Value, out var screen, out var phase)
+                    || phase == TouchPhase.Ended || phase == TouchPhase.Canceled
+                    || Camera.main == null || !Camera.main.pixelRect.Contains(screen))
+                    Cancel();
+                return contact.HasValue;
+            }
+        }
+
+        public void OnPointerDown(PointerEventData data)
+        {
+            if (!contact.HasValue && data.button == PointerEventData.InputButton.Left
+                && M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen && UIModalInput.CanReceive(this))
+                contact = data.pointerId;
+        }
+
+        public void OnPointerUp(PointerEventData data)
+        {
+            if (contact == data.pointerId) Cancel();
+        }
+
+        public void OnPointerExit(PointerEventData data) => OnPointerUp(data);
+        public void OnCancel(BaseEventData data) => Cancel();
+        internal void Cancel() => contact = null;
+
+        private void OnEnable() => UIModalInput.WorldInputBlocked += Cancel;
+
+        private void OnDisable()
+        {
+            UIModalInput.WorldInputBlocked -= Cancel;
+            Cancel();
         }
     }
 }

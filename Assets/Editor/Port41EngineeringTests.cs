@@ -39,44 +39,61 @@ public static class Port41EngineeringTests
 	{
 		RunBatch(() =>
 		{
-			TestE2();
-			TestE1();
-			TestVisualBridge();
-			BuildSpineShaderBundle();
-			Port41Round2PrefabTests.ProtectFontCachesDuringBatchValidation();
-			TestE4();
-			Port41Round2PrefabTests.ValidateInstantiation();
-			TestE7();
-			TestE8();
-			Port41Round5Tests.TestE9();
-			Port41Round6Tests.TestE10();
-			Port41Round7Tests.TestE11();
-			Port41Round8Tests.TestE12();
-			Port41Round10Tests.TestE13();
-			Port41Round11Tests.TestE14();
-			Port41Round12Tests.TestE15();
-			Port41Round13Tests.TestE16();
-			Port41Round14Tests.TestE17();
-			Port41Round15Tests.TestE18();
-			Port41Round16Tests.TestE19();
-			Port41Round17Tests.TestE20();
-			Port41Round18Tests.TestE21();
-			Port41Round19Tests.TestE22();
-			Port41Round20RealTouchTests.Run();
-			Port41Round21VisionLetterboxTests.Run();
-			Port41Round22ModeTests.Run();
-			Port41Round23FullParityTests.Run();
-			Port41Round24SurrogatePlayTests.Run();
-			Port41Round25GrandUnificationTests.Run();
-			Port41Round26FinalPolishTests.Run();
-			Port41Round27FullMenuRouteTests.Run();
-			Port41Round28ParityTests.Run();
-			Port41Round29ParityTests.Run();
-			Port41Round30ParityTests.Run();
-			Port41Round31Authentic41Tests.Run();
-			Port41Round17RealGameplayTests.Run();
-			Port41Round96MaLiangChomperTests.Run();
-			Port41Round97AllPlantsAuditTests.RunEditMode();
+			var checks = new Action[]
+			{
+				TestE2,
+				TestE1,
+				TestVisualBridge,
+				BuildSpineShaderBundle,
+				Port41Round2PrefabTests.ProtectFontCachesDuringBatchValidation,
+				TestE4,
+				Port41Round2PrefabTests.ValidateInstantiation,
+				TestE7,
+				TestE8,
+				Port41Round5Tests.TestE9,
+				Port41Round6Tests.TestE10,
+				Port41Round7Tests.TestE11,
+				Port41Round8Tests.TestE12,
+				Port41Round10Tests.TestE13,
+				Port41Round11Tests.TestE14,
+				Port41Round12Tests.TestE15,
+				Port41Round13Tests.TestE16,
+				Port41Round14Tests.TestE17,
+				Port41Round15Tests.TestE18,
+				Port41Round16Tests.TestE19,
+				Port41Round17Tests.TestE20,
+				Port41Round18Tests.TestE21,
+				Port41Round19Tests.TestE22,
+				Port41Round20RealTouchTests.Run,
+				Port41Round21VisionLetterboxTests.Run,
+				Port41Round22ModeTests.Run,
+				Port41Round23FullParityTests.Run,
+				Port41Round24SurrogatePlayTests.Run,
+				Port41Round25GrandUnificationTests.Run,
+				Port41Round26FinalPolishTests.Run,
+				Port41Round27FullMenuRouteTests.Run,
+				Port41Round28ParityTests.Run,
+				Port41Round29ParityTests.Run,
+				Port41Round30ParityTests.Run,
+				Port41Round31Authentic41Tests.Run,
+				Port41Round17RealGameplayTests.Run,
+				Port41Round96MaLiangChomperTests.Run,
+				Port41Round97AllPlantsAuditTests.RunEditMode,
+				Port41Round98V42ParityTests.RunEditMode,
+			};
+			var failures = new List<Exception>();
+			foreach (Action check in checks)
+			{
+				try { check(); }
+				catch (Exception error)
+				{
+					failures.Add(error);
+					Debug.LogWarning($"[Port41EngineeringTests FAIL] {check.Method.DeclaringType.Name}.{check.Method.Name}: {error}");
+				}
+			}
+			if (failures.Count > 0)
+				throw new AggregateException("Unity engineering verification failed.", failures);
+			Debug.Log("[PORT41 ENGINEERING PASS] All iOS engineering checks passed.");
 		});
 	}
 
@@ -280,6 +297,7 @@ public static class Port41EngineeringTests
 		try
 		{
 			Require(EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS, "Expected iOS active build target.");
+			using var profile = Port41VerificationPaths.UseSaveProfile();
 			tests();
 			EditorApplication.Exit(0);
 		}
@@ -499,7 +517,7 @@ public static class Port41EngineeringTests
 			.OrderBy(path => path, StringComparer.Ordinal)
 			.ToArray();
 		Require(paths.Length >= 14, "Locate the official Spine URP shader files.");
-		string output = Path.GetFullPath(Path.Combine(Application.dataPath, "../../logs/e3_spine_shader_bundle"));
+		string output = Port41VerificationPaths.Artifact("e3_spine_shader_bundle");
 		Directory.CreateDirectory(output);
 		var bundle = new AssetBundleBuild { assetBundleName = "spine-urp-ios-shaders", assetNames = paths };
 		Require(BuildPipeline.BuildAssetBundles(output, new[] { bundle }, BuildAssetBundleOptions.ForceRebuildAssetBundle, BuildTarget.iOS) != null,

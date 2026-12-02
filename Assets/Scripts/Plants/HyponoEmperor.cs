@@ -5,9 +5,6 @@ public class HyponoEmperor : Plant
 	public int restHealth = 5;
 	public System.Action<Zombie> onSummon;
 
-	[SerializeField]
-	private float summonZombieTime = 30f;
-
 	private static readonly int[] LandZombies = { 15, 118, 35, 104 };
 	private static readonly int[] VeteranLandZombies = { 204, 225, 233, 203 };
 	private static readonly int[] EliteLandZombies = { 305, 306, 302, 212, 220, 223 };
@@ -17,8 +14,7 @@ public class HyponoEmperor : Plant
 	protected override void Start()
 	{
 		base.Start();
-		if (thePlantType == (int)MixData.PlantType.HyponoEmperor)
-			ResetSummonTimer();
+		if (board != null) SetAttributeCountdown(SummonInterval);
 	}
 
 	protected override void Update()
@@ -28,29 +24,23 @@ public class HyponoEmperor : Plant
 		if (restHealth <= 0)
 		{
 			Die();
-			return;
 		}
-		if (GameAPP.theGameStatus != 0 || !this.IsPlantActive() || thePlantSpeed <= 0f
-			|| anim == null || anim.speed == 0f)
-			return;
-
-		summonZombieTime -= Time.deltaTime * this.GetAttributeSpeed();
-		if (summonZombieTime > 0f) return;
-
-		if (thePlantType == (int)MixData.PlantType.HyponoEmperor)
-			ResetSummonTimer();
-		else
-			summonZombieTime = 30f;
-		anim.SetTrigger("summon");
-		GameAPP.PlaySound(83);
 	}
 
-	private void ResetSummonTimer()
+	private float SummonInterval => Lawnf.TravelAdvanced(AdvBuff.撒豆成兵) || board.boardTag.isShooting ? 10f : 30f;
+
+	public override void AttributeEvent()
 	{
-		summonZombieTime = Lawnf.TravelAdvanced(AdvBuff.撒豆成兵) || board.boardTag.isShooting ? 10f : 30f;
+		if (dying || board == null || GameAPP.theGameStatus != 0) return;
+		SetAttributeCountdown(SummonInterval);
+		if (anim != null && anim.runtimeAnimatorController != null)
+			anim.SetTrigger("summon");
+		else
+			Summon();
+		GameAPP.PlaySound(83, 0.5f, 1f);
 	}
 
-	private void Summon()
+	public virtual void Summon()
 	{
 		if (GameAPP.theGameStatus != 0 || board == null || board.roadNum <= 0
 			|| CreateZombie.Instance == null || dying)

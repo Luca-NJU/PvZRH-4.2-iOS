@@ -31,7 +31,7 @@ namespace GameLevel.EventNodes
     {
         private static readonly PortDefinition[] inputs;
         private static readonly PortDefinition[] outputs;
-        public SceneType scene;
+        public SceneType scene = SceneType.Night;
         private string reason;
 
         public ChangeEventMapNode()
@@ -46,15 +46,15 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort("触发"), InputPort("地图") };
+            return new[] { InputPort("触发") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort("完成"), OutputPort("失败"), OutputPort("原因", PortType.String) };
+            return new[] { OutputPort("完成"), OutputPort("失败"), OutputPort("失败原因", PortType.String, legacyName: "原因") };
         }
         public override T GetPortValue<T>(string port, T fallback)
         {
-            return port == "原因" ? Result(reason, fallback) : fallback;
+            return port == "失败原因" || port == "原因" ? Result(reason, fallback) : fallback;
         }
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {

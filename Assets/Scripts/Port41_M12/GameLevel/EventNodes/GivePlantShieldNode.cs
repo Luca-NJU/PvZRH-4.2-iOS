@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class GivePlantShieldNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string plant_PortName;
-        public string shieldAmount_PortName;
+        public string trigger_PortName = "触发";
+        public string plant_PortName = "植物";
+        public string shieldAmount_PortName = "护盾值";
         private EventNodeBase plantSourceNode;
         private string plantSourcePort;
         private EventNodeBase shieldAmountSourceNode;
@@ -42,31 +42,27 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            var p = plantSourceNode != null ? plantSourceNode.ReadPortValue<Plant>(plantSourcePort, null) : ReadInput<Plant>(string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName, null);
+            var p = plantSourceNode != null ? plantSourceNode.ReadPortValue<Plant>(plantSourcePort, null) : ReadInput<Plant>(string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName, null);
             if (p == null)
             {
                 EventNodeDebug.LogWarning($"[GivePlantShieldNode] 植物对象为空，无法增加护盾，节点ID: {nodeId}");
             }
             else
             {
-                float amount = shieldAmountSourceNode != null ? shieldAmountSourceNode.ReadPortValue(shieldAmountSourcePort, 0f) : ReadInput(string.IsNullOrEmpty(shieldAmount_PortName) ? "shieldAmount" : shieldAmount_PortName, 0f);
+                float amount = shieldAmountSourceNode != null ? shieldAmountSourceNode.ReadPortValue(shieldAmountSourcePort, 100f) : ReadInput(string.IsNullOrEmpty(shieldAmount_PortName) ? "护盾值" : shieldAmount_PortName, 100f);
                 p.GetShield(amount);
             }
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName, PortType.Plant),
-                InputPort(string.IsNullOrEmpty(shieldAmount_PortName) ? "shieldAmount" : shieldAmount_PortName, PortType.Float)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName, PortType.Plant, legacyName: "plant"),
+                InputPort(string.IsNullOrEmpty(shieldAmount_PortName) ? "护盾值" : shieldAmount_PortName, PortType.Float, legacyName: "shieldAmount")
             };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

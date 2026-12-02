@@ -102,7 +102,7 @@ public sealed class M13AlmanacBrowser : MonoBehaviour
         var result = new List<Row>();
         foreach (int id in EvolutionCardIndex.GetRegisteredIds())
         {
-            AlmanacMgr.TryGetPlantInfo(id, out var info);
+            AlmanacMgr.TryGetLatestPlantInfo(id, out var info);
             result.Add(new Row
             {
                 category = Category.Plant, title = AlmanacMgr.GetPlantName(id),

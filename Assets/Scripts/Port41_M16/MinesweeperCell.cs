@@ -193,7 +193,7 @@ public class MinesweeperCell : MonoBehaviour, ITouchSkillTarget
             UIMgr.EnterLoseMenu("你踩到了地雷！");
         }
     }
-                    public void OnPotDestroyed()
+    public void OnPotDestroyed()
     {
         ManualReveal();
     }
@@ -216,6 +216,7 @@ public class MinesweeperCell : MonoBehaviour, ITouchSkillTarget
                     if (nb == null || nb.IsRevealed || nb.IsMine || manager.IsFlagged(nb)) continue;
                     nb.isRevealed = true;
                     nb.RefreshAppearance();
+                    nb.OnSafeHit();
                     manager.OnCellRevealed(nr, nc, false);
                     if (nb.SurroundingMines == 0) q.Enqueue((nr, nc));
                 }
@@ -233,14 +234,8 @@ public class MinesweeperCell : MonoBehaviour, ITouchSkillTarget
         }
     }
 
-                private void OnSafeHit()
+    private void OnSafeHit()
     {
-        GameAPP.PlaySound(3);
-        if (marker != null && !isMine)
-        {
-            marker.gameObject.SetActive(true);
-            marker.text = surroundingMines.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        }
-        RefreshAppearance();
+        scaryPot?.RevealMinesweeperClue();
     }
 }

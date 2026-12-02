@@ -1,4 +1,6 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class Grave : GridItem, IDamageable
@@ -7,6 +9,7 @@ public class Grave : GridItem, IDamageable
 
     [SerializeReference]
     private IEffect ability;
+    private readonly List<GameObject> activeSpawnEffects = new List<GameObject>();
 
     public int Row => theItemRow;
     public Team Team { get; set; } = Team.AI;
@@ -87,15 +90,86 @@ public class Grave : GridItem, IDamageable
             Instantiate(effect, transform.position, Quaternion.identity, board != null ? board.transform : null);
     }
 
+    public bool CanSpawnZombie()
+    {
+        var activeBoard = board ?? Board.Instance;
+        if (IsRetiring || activeBoard == null || itemType != (int)GridItemType.Grave)
+            return false;
+        var grid = activeBoard.gridSystem?.GetGrid(theItemColumn, theItemRow);
+        if (grid != null && grid.plants != null)
+        {
+            foreach (var plant in grid.plants)
+            {
+                if (plant != null && (plant.thePlantType == 239 || plant.thePlantType == 361))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    public ZombieType PickZombieType()
+    {
+        var activeBoard = board ?? Board.Instance;
+        if (activeBoard != null)
+        {
+            if (activeBoard.boardTag.rogueShooting)
+                return GameLevel.RogueShooting.ShootingManager.GetZombieType(5);
+            if (activeBoard.boardTag.bungiBattle)
+                return Lawnf.GetRandomBungiType();
+        }
+
+        if (GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == 124)
+        {
+            var pool = new List<ZombieType>
+            {
+                (ZombieType)204, (ZombieType)203, (ZombieType)109, (ZombieType)201,
+                (ZombieType)207, (ZombieType)210, (ZombieType)209, (ZombieType)208, (ZombieType)233
+            };
+            return pool[UnityEngine.Random.Range(0, pool.Count)];
+        }
+
+        if (GameAPP.theBoardType == (int)LevelType.StarAdvanture)
+        {
+            var pool = AdvantureConfig.GetZombieTypes((AdvantureLevel)GameAPP.theBoardLevel);
+            if (pool != null && pool.Count > 0)
+                return pool[UnityEngine.Random.Range(0, pool.Count)];
+        }
+
+        var defaults = new List<ZombieType> { (ZombieType)0, (ZombieType)2, (ZombieType)4 };
+        return defaults[UnityEngine.Random.Range(0, defaults.Count)];
+    }
+
+    public void CancelZombieSpawns()
+    {
+        StopAllCoroutines();
+        for (int i = activeSpawnEffects.Count - 1; i >= 0; i--)
+        {
+            if (activeSpawnEffects[i] != null)
+                Destroy(activeSpawnEffects[i]);
+        }
+        activeSpawnEffects.Clear();
+    }
+
     public void SetZombie()
     {
-        if (IsRetiring || CreateZombie.Instance == null) return;
+        if (!CanSpawnZombie() || CreateZombie.Instance == null) return;
         var activeBoard = board ?? Board.Instance;
-        int wave = activeBoard != null ? activeBoard.theWave : 1;
+        var fx = ParticleManager.Instance?.Spawn((ParticleType)9, transform.position, theItemRow);
+        if (fx != null) activeSpawnEffects.Add(fx);
         int zType = activeBoard != null && activeBoard.boardTag.rogueShooting
-            ? (int)GameLevel.RogueShooting.ShootingManager.GetZombieType(wave)
-            : 0;
+            ? (int)GameLevel.RogueShooting.ShootingManager.GetZombieType(activeBoard.theWave)
+            : (int)PickZombieType();
         CreateZombie.Instance.SetZombie(0, theItemRow, zType, transform.position.x, false);
+    }
+
+    public void SetZombie(ZombieType type, int wave, Action<Zombie> onSpawned = null)
+    {
+        if (!CanSpawnZombie() || CreateZombie.Instance == null) return;
+        var fx = ParticleManager.Instance?.Spawn((ParticleType)9, transform.position, theItemRow);
+        if (fx != null) activeSpawnEffects.Add(fx);
+        var go = CreateZombie.Instance.SetZombie(0, theItemRow, (int)type, transform.position.x, false);
+        if (go != null && onSpawned != null && go.TryGetComponent<Zombie>(out var zombie))
+            onSpawned(zombie);
     }
 
     private IEnumerator MoveAndSummonZombie()

@@ -25,7 +25,7 @@ public static class Port41Round25RewardsTests
         Require(option?.name == "降本增效" && option.description.Contains("6次购买"),
             "free-purchase semantics are sourced from the existing 4.1 investment entry");
 
-        string directory = Path.Combine(Path.GetTempPath(), "port41-r25-abandon-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("port41-r25-abandon-" + Guid.NewGuid().ToString("N"));
         try
         {
             var saves = new EvolutionModeSaves(directory, _ => { });
@@ -58,7 +58,7 @@ public static class Port41Round25RewardsTests
 
     private static IEnumerator WithProfile(Port41Round20TouchInput input, IEnumerator scenario)
     {
-        string root = Path.Combine(Path.GetTempPath(), "port41-r25-rewards-" + Guid.NewGuid().ToString("N"));
+        string root = Port41VerificationPaths.Scratch("port41-r25-rewards-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(root);
         try
         {

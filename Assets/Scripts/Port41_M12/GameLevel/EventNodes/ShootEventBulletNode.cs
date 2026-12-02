@@ -47,7 +47,7 @@ namespace GameLevel.EventNodes
             }
             float col = Input("列", 0f);
             int row = Input("行", 0);
-            float speed = Input("速度", 4f);
+            float speed = Input("速度", 6f);
             float angle = Input("角度", 0f);
             float scale = Input("大小倍率", 1f);
             int dmg = Input("伤害", 20);
@@ -55,20 +55,37 @@ namespace GameLevel.EventNodes
             bool atMouse = Input("在鼠标处", false);
             bool isZombieSide = Input("僵尸阵营", false);
             int bulletId = (int)bType;
-            if (!Finite(col) || !Finite(speed) || !Finite(angle) || !Finite(scale)
-                || row < 0 || row >= b.roadNum || GameAPP.bulletPrefab[bulletId] == null)
+            var mouse = Mouse.Instance;
+            Vector3 pointer = default;
+            if (atMouse)
+            {
+                if (mouse == null || Camera.main == null)
+                {
+                    Complete(false);
+                    return;
+                }
+                pointer = mouse.WorldPointerPosition;
+                row = b.SceneLayout?.NearestRow(pointer) ?? mouse.GetRowFromY(pointer.y);
+                col = EventCombatOperations.FractionalColumn(pointer.x);
+            }
+            if (!Finite(col) || col < -1f || col > b.columnNum + 1 || !Finite(angle)
+                || !Finite(speed) || speed < 0f || speed > 100f
+                || !Finite(scale) || scale < 0.1f || scale > 5f || dmg < 0 || dmg > 1_000_000
+                || row < 0 || row >= b.roadNum || bulletId < 0 || GameAPP.bulletPrefab[bulletId] == null)
             {
                 Reject("子弹参数越界或类型未加载");
                 return;
             }
             if (Runtime != null && !Runtime.TrySpawnBullet())
             {
-                Reject("事件生成次数达到每帧上限");
+                Reject("事件子弹达到每帧或同时存在的数量上限");
                 return;
             }
-            float x = atMouse && Mouse.Instance != null ? Mouse.Instance.transform.position.x : EventCombatOperations.ColumnX(col, Mathf.RoundToInt(col));
-            float y = atMouse && Mouse.Instance != null ? Mouse.Instance.transform.position.y : (Mouse.Instance != null ? Mouse.Instance.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row));
-            var go = Port41BulletHelper.SpawnBullet(x, y, row, bulletId, 0);
+            float x = atMouse ? pointer.x : EventCombatOperations.ColumnX(col, Mathf.RoundToInt(col));
+            float y = atMouse ? pointer.y : (mouse != null ? mouse.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row));
+            var rotation = Quaternion.Euler(0f, 0f, angle);
+            var direction = rotation * (isZombieSide ? Vector2.left : Vector2.right);
+            var go = Port41BulletHelper.SpawnDirectionalBullet(x, y, row, direction, bulletId, dmg, speed);
             if (go == null || !go.TryGetComponent<Bullet>(out var bul))
             {
                 Complete(false);
@@ -76,19 +93,8 @@ namespace GameLevel.EventNodes
             }
             bul.Damage = dmg;
             bul.isZombieBullet = isZombieSide;
-            bul.transform.rotation = Quaternion.Euler(0f, 0f, angle);
-            bul.transform.localScale = Vector3.one * Mathf.Max(0.05f, scale);
-            if (bul.TryGetComponent<Port41DirectionalBulletMover>(out var mover))
-            {
-                bul.theMovingWay = -1;
-                bul.StraightSpeed = 0f;
-                mover.direction = bul.transform.rotation * (isZombieSide ? Vector2.left : Vector2.right);
-                mover.speed = speed;
-            }
-            else
-            {
-                bul.StraightSpeed = speed;
-            }
+            bul.transform.rotation = rotation;
+            bul.SetEventScale(scale);
             fired = Runtime?.TrackBullet(bul) ?? new EventBulletHandle(bul);
             Complete(true);
         }

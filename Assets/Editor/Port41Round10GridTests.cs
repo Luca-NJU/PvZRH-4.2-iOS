@@ -94,8 +94,8 @@ internal static class Port41Round10GridTests
                 "E13 ice shell must suspend the plant and block the cell.");
             lawn.iceRoadX[0] = -2f;
             lawn.ApplyGridHeat(0, int.MaxValue);
-            Require(ice.fired && ice.fireCount == 1 && wrapped.enabled && !lawn.IsPlantingBlocked(5, 0)
-                && lawn.iceRoadX[0] == 15f, "E13 row heat must clear ice and restore the same captured plant.");
+            Require(!ice.fired && ice.fireCount == 0 && wrapped.enabled && !lawn.IsPlantingBlocked(5, 0)
+                && lawn.iceRoadX[0] == 15f, "E13 row heat must thaw ordinary ice and restore the same captured plant.");
             yield return null;
             Require(ice == null, "E13 thawed shell must be destroyed.");
 

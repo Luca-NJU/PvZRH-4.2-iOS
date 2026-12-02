@@ -10,7 +10,7 @@ public class UltimateStarTorch : UltimateTorch
 
     protected override void OnTriggerEnter2D(Collider2D collision)
     {
-        if (!JalaTorch.TryGetBullet(collision, this, out Bullet bullet) || bullet.hasHitTarget) return;
+        if (!TryGetIncomingBullet(collision, out Bullet bullet)) return;
 
         int credit;
         if (bullet is Bullet_star)
@@ -23,8 +23,8 @@ public class UltimateStarTorch : UltimateTorch
             int type = JalaTorch.TorchBulletType(bullet);
             var conversion = type switch
             {
-                0 or 7 or 25 => (27, 30, 0, 1),
-                26 => (27, 40, 0, 1),
+                25 => (27, 30, 0, 1),
+                0 or 7 or 26 => (27, 40, 0, 1),
                 231 => (27, 0, 3, 1),
                 1 => (105, 0, 3, 1),
                 3 => (145, 0, 1, 3),
@@ -38,9 +38,9 @@ public class UltimateStarTorch : UltimateTorch
                 204 => (205, 0, 3, 1),
                 _ => (-1, 0, 0, 0)
             };
-            var (output, bonus, multiplier, charges) = conversion;
+            var (output, bonus, scale, charges) = conversion;
             if (output < 0 || !JalaTorch.ConvertBullet(bullet, this, output,
-                    bonus + multiplier * bullet.Damage, output == 145 ? (int)BulletMoveWay.Track : null))
+                    bonus + scale * bullet.Damage, output == 145 ? (int)BulletMoveWay.Track : null))
                 return;
             credit = charges;
         }
@@ -65,7 +65,7 @@ public class UltimateStarTorch : UltimateTorch
             251 => 254,
             _ => 144
         };
-        return output >= 0 && JalaTorch.ConvertBullet(bullet, this, output, bullet.Damage, (int)BulletMoveWay.Track);
+        return output >= 0 && JalaTorch.ConvertBullet(bullet, this, output, bullet.theBulletDamage, (int)BulletMoveWay.Track);
     }
 
     protected override bool SummonPlant(int dmg = 300)
@@ -74,21 +74,21 @@ public class UltimateStarTorch : UltimateTorch
         for (int column = thePlantColumn + 1; column < board.columnNum; column++)
         {
             BoxType box = board.GetBoxType(column, thePlantRow);
-            if (box == BoxType.Water)
-                board.createPlant.SetPlant(column, thePlantRow, (int)MixData.PlantType.LilyPad);
-            else if (box == BoxType.Roof)
+            if (box == BoxType.Water) continue;
+            if (box == BoxType.Roof)
                 board.createPlant.SetPlant(column, thePlantRow, (int)MixData.PlantType.Pot);
 
             var spawned = board.createPlant.SetPlant(column, thePlantRow, (int)MixData.PlantType.JalaStar, allowSpecialSeed: true);
             if (spawned == null || !spawned.TryGetComponent(out Plant star)) continue;
-            CreateParticle.SetParticle(ParticleType.RandomCloud, star.shadow.transform.position + Vector3.up * 0.5f, thePlantRow);
+            Vector3 position = star.shadow != null ? star.shadow.transform.position : star.transform.position;
+            CreateParticle.SetParticle(ParticleType.RandomCloud, position + Vector3.up * 0.5f, thePlantRow);
             if (this.GetLevel() > 0) star.Upgrade(this.GetLevel(), free: true);
             return true;
         }
 
         if (Lawnf.TravelUltimate(UltiBuff.窝红温了))
         {
-            if (Lawnf.TravelAdvanced(AdvBuff.火力全开))
+            if (Lawnf.TravelAdvanced(AdvBuff.星火燎原))
             {
                 for (int row = 0; row < board.roadNum; row++)
                     board.boardAction.CreateFireLine(row, 1800, shake: false, fromType: thePlantType);

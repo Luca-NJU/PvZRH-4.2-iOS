@@ -85,6 +85,30 @@ public class IZBottomMenu : BaseMenu
             if (legacy != null) legacy.gameObject.SetActive(false);
         }
 
+        if (transform.Find("MoneyBank") is RectTransform moneyRect)
+        {
+            moneyRect.anchorMin = moneyRect.anchorMax = moneyRect.pivot = Vector2.zero;
+            moneyRect.localScale = Vector3.one * 1.6f;
+            moneyRect.anchoredPosition = new Vector2(28f, 18f);
+        }
+        if (transform.Find("LevelName") is RectTransform levelRect)
+        {
+            levelRect.anchorMin = levelRect.anchorMax = Vector2.zero;
+            levelRect.pivot = new Vector2(0f, 0.5f);
+            levelRect.localScale = Vector3.one;
+            levelRect.sizeDelta = new Vector2(480f, 44f);
+            levelRect.anchoredPosition = new Vector2(300f, 44f);
+            foreach (var label in levelRect.GetComponentsInChildren<TMP_Text>(true))
+            {
+                if (label == null) continue;
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.enableWordWrapping = false;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 18f;
+                label.fontSizeMax = 30f;
+            }
+        }
+
         LayoutButtons("Options", 20f);
         LayoutButtons("EveOptions", 91f);
         LayoutButtons("NewEveOptions", 91f, teamGrid: true);
@@ -178,7 +202,13 @@ public class IZBottomMenu : BaseMenu
         }
     }
 
-    public void Balance() => ResolveEveManager(false)?.SetPlant();
+    public void Balance()
+    {
+        var board = Board.Instance;
+        if (board == null) return;
+        board.evebalance = !board.evebalance;
+        InGameText.Instance?.ShowText(board.evebalance ? "已开启" : "已关闭", 2f, -400f);
+    }
 
     private EveManager ResolveEveManager(bool create)
     {

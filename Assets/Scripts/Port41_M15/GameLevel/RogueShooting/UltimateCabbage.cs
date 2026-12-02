@@ -59,9 +59,26 @@ namespace GameLevel.RogueShooting
             }
         }
 
+        private class SuperBuff : BaseBuff
+        {
+            public override PlantType ShowType => (PlantType)934;
+            public override string Title => "质变：定点轰炸";
+            public override string Description => "陨星优先瞄准指针附近的僵尸，单体弹射伤害×2，落地范围伤害×6。";
+            public override Quality Rarity => Quality.diamond;
+            public override int MaxCount => 1;
+            public override float AppearWeight => 0.05f;
+
+            public SuperBuff() { }
+
+            public override void OnGet()
+            {
+                TravelMgr.Instance?.GetNormalBuff(AdvBuff.Shooting_太阳神质变);
+            }
+        }
+
         public override PlantType PlantType => (PlantType)934;
         public override string Role => "输出";
-        public override List<BaseBuff> Buffs => new List<BaseBuff> { new DamageBuff(PlantType), new SpeedBuff(PlantType), new UniqueUpgrade() };
+        public override List<BaseBuff> Buffs => new List<BaseBuff> { new DamageBuff(PlantType), new SpeedBuff(PlantType), new UniqueUpgrade(), new SuperBuff() };
 
         public UltimateCabbage() { }
 

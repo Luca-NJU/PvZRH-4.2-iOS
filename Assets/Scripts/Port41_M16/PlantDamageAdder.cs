@@ -61,4 +61,13 @@ public enum PlantDamageAdder
 	TravelRogueEquipment = 63,
 	TravelRogueHex = 64,
 	HoverGarden = 65,
+	DoomCaltropPit = 66,
+	StagePlant = 67,
+	LongDoomCaltropGrowth = 68,
+	LongDoomCaltropTrait = 69,
+	樱击长空 = 70,
+	镭射激光 = 71,
+	菌脉相生 = 72,
+	三位一体 = 73,
+	JalaPot = 74,
 }

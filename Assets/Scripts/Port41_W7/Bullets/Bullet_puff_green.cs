@@ -6,7 +6,6 @@ public class Bullet_puff_green : Bullet
     private int gloomHitLimit;
     private int gloomHitCount;
     private bool smoothTracking;
-    private float trackSpeed = 10f;
     private float angularVelocity;
 
     internal void ConfigureGloomShot(int maxHits, bool track)
@@ -32,6 +31,7 @@ public class Bullet_puff_green : Bullet
         var hitbox = GetComponent<Collider2D>();
         if (hitbox != null) hitbox.enabled = false;
         theMovingWay = (int)BulletMoveWay.SmoothTrack;
+        trackSpeed = 10f;
         smoothTracking = true;
     }
 
@@ -66,7 +66,7 @@ public class Bullet_puff_green : Bullet
         }
 
         if (hasTarget && (center - position).sqrMagnitude < 1f
-            && BulletHitFilter.CanHitZombie(this, target, sameLane: false, allowAirborne: true))
+            && BulletHitFilter.CanHit(this, target))
         {
             HitZombie(target.gameObject);
             if (trackSpeed > 3f) trackSpeed -= 3f * Time.fixedDeltaTime;

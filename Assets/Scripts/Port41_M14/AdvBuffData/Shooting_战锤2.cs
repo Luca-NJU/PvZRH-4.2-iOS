@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_战锤2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13011;
+        public override AdvBuff BuffType => AdvBuff.Shooting_战锤2;
         public override string Description => "不朽-战锤：锤子的攻击范围大幅增加";
 
         public Shooting_战锤2()

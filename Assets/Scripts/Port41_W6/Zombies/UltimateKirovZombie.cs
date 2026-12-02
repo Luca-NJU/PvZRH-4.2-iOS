@@ -3,123 +3,137 @@ using UnityEngine;
 
 public class UltimateKirovZombie : Zombie
 {
+    private const float SkillInterval = 3f;
+    private const int TakeoffStatus = (int)ZombieStatus.Spider_raising;
     public GameObject weaponPrefab;
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
 
     protected override void Awake()
     {
         base.Awake();
+        attributeCountDown = SkillInterval;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
+        base.Tick(dt);
+        if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying ||
+            beforeDying || IsAwaitingVisibleEntrance || theSpeed == 0f || attributeCountDown <= 0f)
+            return;
+
+        attributeCountDown -= dt;
+        if (attributeCountDown <= 0f)
+            AttributeEvent();
+    }
+
+    public virtual void AttributeEvent()
+    {
+        attributeCountDown = SkillInterval;
+        if (theStatus != (int)ZombieStatus.Flying || board == null)
+            return;
+
+        anim?.SetTrigger("shoot");
+        if (board.createZombie == null)
+            return;
+        for (int row = 0; row < board.roadNum; row++)
+            board.createZombie.SetZombie(row, ZombieType.SuperKirov, 9.9f, false);
     }
 
     public virtual void AnimShoot()
     {
-        if (CreateBullet.Instance != null && Board.Instance != null)
+        if (weaponPrefab == null || shoot == null || board == null ||
+            GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying)
+            return;
+
+        GameObject shot = Instantiate(weaponPrefab, shoot.position, Quaternion.identity, board.transform);
+        if (!shot.TryGetComponent<SpiderWeapon>(out var weapon))
         {
-            var bGo = CreateBullet.Instance.SetBullet(transform.position.x - 0.5f, transform.position.y + 0.4f, theZombieRow, 0, 0);
-            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) { b.isZombieBullet = true; b.theBulletDamage = Mathf.Max(20, theAttackDamage); }
+            Destroy(shot);
+            return;
+        }
+
+        weapon.theRow = theZombieRow;
+        weapon.isMindControl = isMindControlled;
+        weapon.board = board;
+        if (shot.TryGetComponent<Renderer>(out var renderer))
+            renderer.sortingLayerName = $"bullet{board.VisualRow(theZombieRow)}";
+        if (shot.TryGetComponent<Rigidbody2D>(out var body))
+            body.velocity = Vector2.right * (towards == 0 ? -4f : 4f);
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+    }
+
+    public override bool CanAttack(IDamageable target) => false;
+    public virtual void CanAttack() => anim?.SetBool("isAttacking", false);
+
+    protected override void OnTriggerStay2D(Collider2D collision)
+    {
+        if (GameAPP.theGameStatus == 0 && theStatus == (int)ZombieStatus.Default &&
+            collision != null && board != null && !IsAwaitingVisibleEntrance)
+        {
+            if (!Driver_a.TryCrushBigDoomNut(this, collision))
+                CrashLandVehicle(collision, 1f, NoPuncture);
         }
     }
-    public virtual void AttributeEvent()
-    {
-        SpawnBossReinforcement();
-    }
+
+    private static void NoPuncture() { }
+
     public override void SetFreeze(float time)
     {
-        if (theStatus == 0) base.SetFreeze(time);
+        if (theStatus == (int)ZombieStatus.Default)
+            base.SetFreeze(time);
     }
 
-    public override void Buttered(float time = 4f, bool sprite = true)
-    {
-        theButterCountDown = 0f;
-    }
-    public virtual void CanAttack()
-    {
-        var a = anim; if (a != null) a.SetBool("isAttacking", false); // 4.1 non-biting guard
-    }
+    public override void Buttered(float time = 4f, bool sprite = true) { }
+    public override void KnockBack(float distance = 1f, int reason = 0) { }
+    public override void SetMindControl(bool mustControl = false) { }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
-    public override void KnockBack(float distance = 1f, int reason = 0)
+    public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
-        AdjustPosition();
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    public virtual long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
-    {
-        if (theHealth <= 0) return 0;
-        if (theStatus == 25 && !fix)
-        {
-            return (long)Mathf.Min(theDamage, 1000);
-        }
-        return theDamage;
-    }
-
-    public override void TakeDamage(int theDamageType, int theDamage)
-    {
-        int dmg = (int)GetDamage(theDamage, (DamageType)theDamageType, false, (MixData.PlantType)(-1));
-        base.TakeDamage(theDamageType, dmg);
+        if (theStatus == TakeoffStatus)
+            return 1;
+        long damage = base.GetDamage(theDamage, theDamageType, fix, fromType);
+        return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
     protected override void BodyTakeDamage(int theDamage)
     {
-        base.BodyTakeDamage(theDamage);
-        float maxHp = Mathf.Max(1f, theMaxHealth);
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.67f))
+        theHealth -= theDamage;
+        long lightDamageThreshold = 2L * theMaxHealth / 3L;
+        if (theStatus == (int)ZombieStatus.Default && theHealth < lightDamageThreshold && board != null && !board.isIZ)
         {
-            for (int i = 0; i < Mathf.Min(transform.childCount, 2); i++)
+            theHealth = lightDamageThreshold;
+            if (anim != null && anim.runtimeAnimatorController != null)
             {
-                var c = transform.GetChild(i);
-                if (c != null && c.TryGetComponent<Renderer>(out var r) && c.name.Contains("arm"))
-                    r.enabled = false;
+                ChangeStatus(TakeoffStatus);
+                anim.SetTrigger("fly");
+            }
+            else
+            {
+                ChangeStatus((int)ZombieStatus.Flying);
             }
         }
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.33f))
+
+        long heavyDamageThreshold = theMaxHealth / 3L;
+        if (theHealth <= lightDamageThreshold)
         {
-            for (int i = 0; i < transform.childCount; i++)
-            {
-                var c = transform.GetChild(i);
-                if (c != null && c.name.Contains("outer"))
-                    c.gameObject.SetActive(false);
-            }
+            foreach (Transform part in changeSprites)
+                if (part != null && part.TryGetComponent<Renderer>(out var renderer))
+                    renderer.enabled = false;
+            bool heavyDamage = theHealth < heavyDamageThreshold;
+            if (transform.childCount > 0 && transform.GetChild(0).TryGetComponent<Renderer>(out var damaged))
+                damaged.enabled = !heavyDamage;
+            if (transform.childCount > 1 && transform.GetChild(1).TryGetComponent<Renderer>(out var broken))
+                broken.enabled = heavyDamage;
         }
     }
 
+    public override void Die(int reason = 0) => base.Die(reason == 1 ? 1 : 2);
+
     protected override void DieEvent()
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
         GameAPP.PlaySound(43, 0.5f, 1f);
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, theZombieRow);
+        ParticleManager.Instance?.Spawn(ParticleType.MachineExplode, (Vector3)Position + Vector3.up * 0.6f, 11);
     }
 }

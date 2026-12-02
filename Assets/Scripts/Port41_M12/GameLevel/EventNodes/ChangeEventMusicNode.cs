@@ -39,16 +39,22 @@ namespace GameLevel.EventNodes
         public override void Execute()
         {
             var target = Input("音乐", music);
-            GameAPP.ChangeMusic((int)target);
+            if (Board.Instance == null || GameAPP.music == null || GameAPP.musicDrum == null
+                || GameAPP.GetMusicClip(target) == null)
+            {
+                Complete(false);
+                return;
+            }
+            GameAPP.ChangeMusic(target);
             Complete(true);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort("触发"), InputPort("音乐") };
+            return new[] { InputPort("触发") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort("完成") };
+            return new[] { OutputPort("完成"), OutputPort("失败") };
         }
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {

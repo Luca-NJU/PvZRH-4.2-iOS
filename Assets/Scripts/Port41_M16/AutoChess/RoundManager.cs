@@ -54,13 +54,39 @@ namespace AutoChess
 {
     public class RoundManager : MonoBehaviour
     {
-        public const int MaxRounds = 30;
+        private static readonly (RoundType type, string name)[] RoundTable =
+        {
+            (RoundType.Award, "1-1"),
+            (RoundType.Award, "1-2"),
+            (RoundType.Battle, "1-3"),
+            (RoundType.Battle, "1-4"),
+            (RoundType.Award, "1-6"),
+            (RoundType.Award, "1-7"),
+            (RoundType.Award, "1-8"),
+            (RoundType.Award, "1-9"),
+            (RoundType.Award, "2-1"),
+            (RoundType.Award, "2-2"),
+            (RoundType.Award, "2-4"),
+            (RoundType.Award, "2-5"),
+            (RoundType.Award, "2-6"),
+            (RoundType.Award, "2-7"),
+            (RoundType.Award, "3-1"),
+            (RoundType.Award, "3-2"),
+            (RoundType.Award, "3-4"),
+            (RoundType.Award, "3-5"),
+            (RoundType.Award, "3-6"),
+            (RoundType.Award, "3-7"),
+        };
+
+        public static int MaxRounds => RoundTable.Length;
 
         public Dictionary<int, ValueTuple<RoundType, string>> rounds = new Dictionary<int, ValueTuple<RoundType, string>>();
         public int currentRound;
         public RoundPhase currentPhase;
         public bool isGameOver;
         public bool lastRoundWon;
+        public int PreparationSecondsRemaining => currentPhase == RoundPhase.Preparation
+            ? Mathf.Max(0, Mathf.CeilToInt(phaseTimer)) : 0;
 
         public static RoundManager Instance { get; private set; }
 
@@ -69,8 +95,8 @@ namespace AutoChess
         }
         private float phaseTimer;
         private Board board;
-        private readonly List<Zombie> opponents = new List<Zombie>();
-        private bool opponentEscaped;
+        private const float OpeningBattleSeconds = 11f;
+        private bool openingOpponentSpawned;
 
         private void OnDestroy()
         {
@@ -81,7 +107,12 @@ namespace AutoChess
         {
             Instance = this;
             board = GetComponent<Board>();
-            if (board != null && board.config != null) board.config.ignoreZombieHouse = true;
+            if (board != null)
+            {
+                if (board.config != null) board.config.ignoreZombieHouse = true;
+                // The round controller owns settlement after wave 100. Keep legacy death rewards gated.
+                board.theMaxWave = MaxRounds * 5 + 1;
+            }
             currentRound = 1;
             InitializeGame();
         }
@@ -89,34 +120,48 @@ namespace AutoChess
         internal void RestoreCheckpoint(int round, RoundPhase phase, bool won, bool gameOver)
         {
             RetireOpponents();
-            currentRound = round;
+            currentRound = Mathf.Clamp(round, 1, MaxRounds);
             lastRoundWon = won;
             isGameOver = gameOver;
             currentPhase = gameOver || phase == RoundPhase.Settlement
                 ? RoundPhase.Settlement : RoundPhase.Preparation;
+            if (board != null)
+            {
+                board.boardTag.disableSummonZombie = true;
+                board.theWave = (currentRound - (currentPhase == RoundPhase.Settlement ? 0 : 1)) * 5;
+            }
             // The save has no opponent positions or timers. Replay an interrupted battle from preparation.
             phaseTimer = BetweenBattleTime();
         }
         public void ChangeStatus(RoundPhase roundPhase, bool win = false)
         {
-            if (isGameOver) return;
+            if (isGameOver || (roundPhase == RoundPhase.Battle && (board == null || currentPhase != RoundPhase.Preparation))) return;
             if (currentPhase == roundPhase && roundPhase != RoundPhase.Preparation) return;
             currentPhase = roundPhase;
             phaseTimer = roundPhase == RoundPhase.Battle ? RoundTime(currentRound) : BetweenBattleTime();
             if (roundPhase == RoundPhase.Battle)
             {
-                SpawnOpponents();
-                if (opponents.Count == 0)
+                if (currentRound == 1)
                 {
-                    // Missing resources or blocked lanes are setup failures, not a defeated player.
-                    currentPhase = RoundPhase.Preparation;
-                    phaseTimer = BetweenBattleTime();
-                    Debug.LogWarning("[RoundManager] No opponents could be created; the round remains in preparation.");
+                    // The opening award round is a short, playable deployment check on touch.
+                    openingOpponentSpawned = SpawnOpeningOpponent();
+                    phaseTimer = OpeningBattleSeconds;
+                }
+                else
+                {
+                    board.theWave = (currentRound - 1) * 5;
+                    board.newZombieWaveCountDown = 0f;
+                    board.boardTag.disableSummonZombie = false;
                 }
             }
             else if (roundPhase == RoundPhase.Settlement)
             {
-                RetireOpponents();
+                if (board != null)
+                {
+                    board.boardTag.disableSummonZombie = true;
+                    RetireOpponents();
+                    board.theWave = currentRound * 5;
+                }
                 ProcessBattleResult(win);
             }
             else if (roundPhase == RoundPhase.Preparation)
@@ -142,13 +187,19 @@ namespace AutoChess
             if (rounds.Count == 0)
             {
                 for (int round = 1; round <= MaxRounds; round++)
-                    rounds[round] = (RoundTypeFor(round), $"Round {round}");
+                    rounds[round] = RoundTable[round - 1];
             }
             currentPhase = RoundPhase.Preparation;
             phaseTimer = BetweenBattleTime();
         }
         private void ProcessBattleResult(bool win)
         {
+            if (currentRound >= rounds.Keys.Max())
+            {
+                lastRoundWon = true;
+                GameOver(true);
+                return;
+            }
             lastRoundWon = win;
             if (EconomyManager.Instance != null)
             {
@@ -159,8 +210,6 @@ namespace AutoChess
                     if (EconomyManager.Instance.CurrentHealth <= 0) GameOver(false);
                 }
             }
-            if (!isGameOver && currentRound == MaxRounds)
-                GameOver(win);
         }
         public int RoundGroup(int round)
         {
@@ -181,113 +230,51 @@ namespace AutoChess
         {
             phaseTimer = BetweenBattleTime();
             currentPhase = RoundPhase.Preparation;
+            if (board != null && (currentRound == 9 || currentRound == 15))
+            {
+                for (int column = 0; column < board.columnNum; column++)
+                    board.createPlant?.SetPlant(column, 1, 239, isFreeSet: true);
+            }
             EconomyManager.Instance?.BeginRound(currentRound);
             ShopManager.Instance?.OnRoundStart();
             Debug.Log($"[RoundManager] Round {currentRound} started ({phaseTimer}s)");
         }
         public static RoundType RoundTypeFor(int round)
         {
-            if (round % 10 == 0) return RoundType.Boss;
-            return round % 5 == 0 ? RoundType.Award : RoundType.Battle;
+            return RoundTable[Mathf.Clamp(round, 1, MaxRounds) - 1].type;
         }
 
-        // The imported AutoChess level has round categories but no opposing roster.
-        // Use the game's existing zombie prefabs to scale an explicit local roster.
         public static IReadOnlyList<ZombieType> OpponentsFor(int round, RoundType type)
         {
-            const ZombieType normal = ZombieType.NormalZombie;
-            const ZombieType cone = ZombieType.ConeZombie;
-            const ZombieType bucket = ZombieType.BucketZombie;
-            const ZombieType football = ZombieType.FootballZombie;
-
-            if (type == RoundType.Boss)
-            {
-                if (round <= 10) return new[] { ZombieType.ZombieBoss, cone };
-                if (round <= 20) return new[] { ZombieType.ZombieBoss2, bucket };
-                return new[] { ZombieType.ZombieBoss2, football, bucket };
-            }
-            if (type == RoundType.Award)
-            {
-                if (round <= 5) return new[] { cone, cone };
-                if (round <= 15) return new[] { bucket, bucket };
-                return new[] { football, bucket, cone };
-            }
-            if (round <= 1) return new[] { normal };
-            if (round <= 4) return new[] { normal, cone };
-            if (round <= 9) return new[] { cone, bucket };
-            if (round <= 14) return new[] { cone, bucket, bucket };
-            if (round <= 19) return new[] { cone, bucket, football };
-            if (round <= 24) return new[] { bucket, bucket, football };
-            return new[] { cone, bucket, football, football };
+            if (round < 1 || round > MaxRounds) return Array.Empty<ZombieType>();
+            if (round == 1) return new[] { ZombieType.NormalZombie };
+            var roster = InitZombieList.zombieList;
+            var enemies = new List<ZombieType>();
+            if (roster == null) return enemies;
+            for (int wave = 5 * round - 4; wave <= 5 * round && wave < roster.GetLength(1); wave++)
+                for (int slot = 0; slot < roster.GetLength(0); slot++)
+                    if (roster[slot, wave] >= 0) enemies.Add((ZombieType)roster[slot, wave]);
+            return enemies;
         }
 
-        private void SpawnOpponents()
+        private bool SpawnOpeningOpponent()
         {
-            opponentEscaped = false;
-            RetireOpponents();
-            if (board == null || board != Board.Instance || board.createZombie == null || board.roadNum < 2) return;
-
-            // Row zero is the shop bench. Chess marks its pool lanes unavailable.
-            var allowed = Enumerable.Range(1, board.roadNum - 1).Where(IsOpponentLaneAvailable).ToArray();
-            if (allowed.Length == 0) return;
-            var deployed = Lawnf.GetAllPlants(board)
-                .Where(plant => plant != null && plant.isActiveAndEnabled && allowed.Contains(plant.thePlantRow))
-                .Select(plant => plant.thePlantRow).Distinct().OrderBy(row => row).ToArray();
-            if (deployed.Length == 0) deployed = new[] { allowed[allowed.Length - 1] };
-
-            var type = rounds.TryGetValue(currentRound, out var definition) ? definition.Item1 : RoundTypeFor(currentRound);
-            var roster = OpponentsFor(currentRound, type);
-            var layout = board.SceneLayout;
-            float entrance = layout != null ? layout.WorldX(layout.Columns - 1) + 0.35f : 8f;
-            var laneOffsets = new int[board.roadNum];
-            for (int i = 0; i < roster.Count; i++)
-            {
-                var enemy = roster[i];
-                // One major boss per milestone, even with several deployed lanes.
-                bool major = enemy == ZombieType.ZombieBoss || enemy == ZombieType.ZombieBoss2;
-                bool spawned = false;
-                foreach (int row in deployed)
-                {
-                    if (!CanSpawn(enemy, row)) continue;
-                    int previousCount = opponents.Count;
-                    SpawnOpponent(enemy, row, entrance + 1.15f * laneOffsets[row]);
-                    if (opponents.Count == previousCount) continue;
-                    laneOffsets[row]++;
-                    spawned = true;
-                    if (major) break;
-                }
-                if (spawned) continue;
-                foreach (int row in allowed)
-                {
-                    if (!CanSpawn(enemy, row)) continue;
-                    int previousCount = opponents.Count;
-                    SpawnOpponent(enemy, row, entrance + 1.15f * laneOffsets[row]);
-                    if (opponents.Count == previousCount) continue;
-                    laneOffsets[row]++;
-                    break;
-                }
-            }
-        }
-
-        private bool IsOpponentLaneAvailable(int row) =>
-            board.roadType != null && row < board.roadType.Length && board.roadType[row] >= 0
-            && (board.disAllowSetZombie == null || row >= board.disAllowSetZombie.Length || !board.disAllowSetZombie[row]);
-
-        private bool CanSpawn(ZombieType enemy, int row) =>
-            board.roadType[row] != 1 || CreateZombie.CanSpawnOnWater((int)enemy);
-
-        private void SpawnOpponent(ZombieType enemy, int row, float x)
-        {
-            var actor = board.createZombie.SetZombie(0, row, (int)enemy, x);
-            if (actor != null && actor.TryGetComponent<Zombie>(out var zombie))
-                opponents.Add(zombie);
+            if (board.createZombie == null || board.roadNum < 2) return false;
+            var lane = Lawnf.GetAllPlants(board).Where(plant => plant != null && plant.isActiveAndEnabled
+                && plant.thePlantRow > 0).Select(plant => plant.thePlantRow)
+                .FirstOrDefault(row => row < board.roadNum && !board.disAllowSetZombie[row]);
+            if (lane == 0)
+                lane = Enumerable.Range(1, board.roadNum - 1).LastOrDefault(row => !board.disAllowSetZombie[row]);
+            if (lane == 0) return false;
+            float entrance = board.SceneLayout != null ? board.SceneLayout.WorldX(board.SceneLayout.Columns - 1) + 0.35f : 8f;
+            return board.createZombie.SetZombie(0, lane, (int)ZombieType.NormalZombie, entrance) != null;
         }
 
         private void RetireOpponents()
         {
-            foreach (var opponent in opponents)
-                if (IsHostile(opponent)) opponent.Die(2);
-            opponents.Clear();
+            if (board == null || board != Board.Instance) return;
+            foreach (var zombie in Lawnf.GetAllZombies(board))
+                if (IsHostile(zombie)) zombie.Die(2);
         }
 
         private static bool IsHostile(Zombie zombie) =>
@@ -297,19 +284,40 @@ namespace AutoChess
         {
             if (isGameOver || board == null || board != Board.Instance || board.over
                 || GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame) return;
-            phaseTimer -= Time.deltaTime;
-            if (currentPhase == RoundPhase.Battle)
+            if (currentPhase == RoundPhase.Preparation)
             {
-                float house = board?.SceneLayout != null ? board.SceneLayout.Bounds.xMin - 0.7f : -8f;
-                foreach (var opponent in opponents)
-                    if (IsHostile(opponent) && opponent.transform.position.x < house) opponentEscaped = true;
-                if (!opponentEscaped && opponents.Count > 0 && !opponents.Any(IsHostile))
-                    ChangeStatus(RoundPhase.Settlement, true);
-                else if (opponentEscaped || phaseTimer <= 0f)
-                    ChangeStatus(RoundPhase.Settlement, false);
+                phaseTimer = Mathf.Max(0f, phaseTimer - Time.deltaTime);
+                return;
             }
-            else if (phaseTimer <= 0f)
-                ChangeStatus(currentPhase == RoundPhase.Preparation ? RoundPhase.Battle : RoundPhase.Preparation);
+            if (currentPhase == RoundPhase.Settlement)
+            {
+                phaseTimer -= Time.deltaTime;
+                if (phaseTimer <= 0f) ChangeStatus(RoundPhase.Preparation);
+                return;
+            }
+
+            phaseTimer -= currentRound == 1 ? Time.unscaledDeltaTime : Time.deltaTime;
+            bool reachedLastWave = currentRound == 1 || board.theWave >= 5 * currentRound;
+            if (reachedLastWave) board.boardTag.disableSummonZombie = true;
+            if (reachedLastWave && board.enermyCount <= 0 && (currentRound != 1 || openingOpponentSpawned))
+            {
+                ChangeStatus(RoundPhase.Settlement, true);
+                return;
+            }
+            if (phaseTimer <= 0f)
+            {
+                ChangeStatus(RoundPhase.Settlement, false);
+                return;
+            }
+
+            float house = board.SceneLayout != null ? board.SceneLayout.Bounds.xMin - 0.7f : -8f;
+            foreach (var actor in board.zombieArray)
+            {
+                if (actor == null || !actor.TryGetComponent<Zombie>(out var zombie)
+                    || !IsHostile(zombie) || zombie.transform.position.x >= house) continue;
+                ChangeStatus(RoundPhase.Settlement, false);
+                return;
+            }
         }
     }
 }

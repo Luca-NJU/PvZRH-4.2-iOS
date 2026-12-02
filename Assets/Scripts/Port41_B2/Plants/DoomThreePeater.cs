@@ -13,8 +13,8 @@ public class DoomThreePeater : ThreePeater
         Vector3 position = GetLaunchPosition();
         Bullet shot = SpawnDoomPea(position, thePlantRow, 0);
         GameAPP.PlaySound(Random.Range(3, 5));
-        if (thePlantRow > 0) SpawnDoomPea(position, thePlantRow - 1, 4);
-        if (thePlantRow < board.roadNum - 1) SpawnDoomPea(position, thePlantRow + 1, 5);
+        if (thePlantRow > 0) SpawnDoomPea(position, thePlantRow - 1, (int)BulletMoveWay.MoveRight_threePeater);
+        if (thePlantRow < board.roadNum - 1) SpawnDoomPea(position, thePlantRow + 1, (int)BulletMoveWay.MoveRight_threePeater);
         if (thePlantRow == 0 || thePlantRow == board.roadNum - 1)
             Invoke(nameof(ExtraBullet), 0.2f);
         return shot;

@@ -30,7 +30,7 @@ namespace GameLevel
         public override void OnBoardWin(Board board)
         {
             if (board != null && board.TryGetComponent<TreasureManager>(out var manager))
-                manager.Settle(true);
+                manager.Settle(false);
         }
 
         public override bool GameOver(Board board)

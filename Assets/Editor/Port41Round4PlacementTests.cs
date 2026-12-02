@@ -48,7 +48,7 @@ internal static class Port41Round4PlacementTests
 			const int row = 1;
 			for (int col = 0; col < pots.Length; col++)
 			{
-				board.boxType[col, row] = 2;
+				board.boxType[col, row] = (int)BoxType.Roof;
 				Require(!factory.CheckBox(col, row, 32), "A bare roof must reject an ordinary melon.");
 				var pot = Place(factory, col, row, pots[col]);
 				Require(pot.isPot && factory.GetPot(col, row), $"Pot {pots[col]} must provide roof support immediately.");

@@ -49,14 +49,11 @@ namespace GameLevel.RogueShooting
             get
             {
                 float cur = TravelMgr.Instance != null && TravelMgr.Instance.data != null
-                    ? TravelMgr.Instance.data.GetSpeed(plantType) * 100f
+                    ? TravelMgr.Instance.data.GetSpeed(plantType)
                     : 0f;
-                if (Rarity == Quality.random)
-                    return $"{PlantName}获得随机攻速增幅\n当前增幅：{cur:F0}%";
-                return $"{PlantName}获得{FinalAmount * 100f:F0}%攻速增幅\n当前增幅：{cur:F0}%";
+                return DescribeBonus(BaseSpeed, cur, "速度增幅");
             }
         }
-        private float FinalAmount => ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseSpeed, Rarity) : BaseSpeed;
         public override int MaxCount => 50;
         public override string Title => "强化：速度";
 
@@ -72,15 +69,15 @@ namespace GameLevel.RogueShooting
         }
         public override void OnGet()
         {
-            float amt = FinalAmount;
+            var range = GetAmountRange(BaseSpeed);
+            float amt = range.Item1;
             if (Rarity == Quality.random)
             {
-                float min = ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseSpeed, Quality.Default) : BaseSpeed;
-                float max = ShootingManager.Instance != null ? ShootingManager.Instance.GetQualityValue(BaseSpeed, Quality.diamond) : BaseSpeed * 5f;
-                amt = UnityEngine.Random.Range(min, max);
+                amt = UnityEngine.Random.Range(range.Item1, range.Item2);
                 if (InGameText.Instance != null)
                     InGameText.Instance.ShowText($"获得了{amt * 100f:F0}%速度增幅", 3f, -400f);
             }
+            GrantedAmount = amt;
             if (TravelMgr.Instance != null && TravelMgr.Instance.data != null)
                 TravelMgr.Instance.data.AddSpeed(plantType, amt);
             if (ShootingManager.Instance != null && ShootingManager.Instance.TryGetPlant(plantType, out var p) && p != null)

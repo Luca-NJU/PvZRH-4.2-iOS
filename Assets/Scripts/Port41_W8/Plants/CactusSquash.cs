@@ -23,12 +23,14 @@ public class CactusSquash : Squash
 
     protected override void AttackZombie()
     {
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800);
+        var hit = new HashSet<Zombie>();
         foreach (var col in Physics2D.OverlapBoxAll(transform.position, new Vector2(1.5f, 3f), 0f))
         {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
+            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z) && hit.Add(z))
                 z.TakeDamage(11, dmg);
         }
+        if (hit.Count >= 5) AdvantureMission.TryAddCount(AdvantureLevel.Pool2);
         AnimShoot();
         GameAPP.PlaySound(74, 0.5f, 1f);
         ScreenShake.TriggerShake(0.08f);
@@ -40,7 +42,7 @@ public class CactusSquash : Squash
         {
             if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.ThrowLandStatus(z))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 40));
             }
         }
     }
@@ -48,7 +50,7 @@ public class CactusSquash : Squash
     public virtual void AnimShoot()
     {
         if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 45);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 45);
         for (int i = 0; i < 8; i++)
         {
             float ang = i * 45f;

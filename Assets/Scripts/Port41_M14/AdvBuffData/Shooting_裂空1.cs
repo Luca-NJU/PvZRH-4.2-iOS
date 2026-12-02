@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_裂空1 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13014;
+        public override AdvBuff BuffType => AdvBuff.Shooting_裂空1;
         public override string Description => "支援-飞艇：获得一个迷你鱼型裂空机甲";
 
         public Shooting_裂空1()

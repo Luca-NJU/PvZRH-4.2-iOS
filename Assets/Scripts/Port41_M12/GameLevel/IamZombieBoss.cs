@@ -1,29 +1,8 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
 using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using RhythmLevelData = RhythmGame.RhythmLevelData;
-using EvolutionConfig = PlantEvolution.PlantEvolutionConfigLoader.EvolutionConfig;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.EventNodes;
-using GameLevel.OnLine;
 
 namespace GameLevel
 {
@@ -39,8 +18,55 @@ namespace GameLevel
             (ZombieType)15, (ZombieType)74, (ZombieType)9, (ZombieType)8, (ZombieType)5
         };
 
-        public IamZombieBoss()
+        private static readonly (int zombie, int cost, float cooldown)[] Hand =
         {
+            (128, 75, 15f), (109, 150, 20f), (21, 300, 30f), (15, 300, 30f),
+            (16, 500, 70f), (30, 400, 50f), (26, 400, 50f), (35, 500, 70f),
+            (60, 150, 50f), (100, 75, 10f), (130, 150, 20f), (108, 250, 20f),
+            (102, 400, 50f), (52, 500, 70f)
+        };
+
+        public override List<ZombieType> PreselectCards_zombie =>
+            Hand.Select(slot => (ZombieType)slot.zombie).ToList();
+
+        // EndoFlame reads this field in AttributeEvent. The port does not expose its PC setter.
+        private static readonly FieldInfo ProducerType = typeof(EndoFlame).GetField("_zombieType",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+
+        public static void BuildHand(InitBoard setup)
+        {
+            foreach (var slot in Hand)
+            {
+                var card = setup.CreateCard((int)PlantType.EndoFlame, shadow: true, quick: true, reuseExisting: false);
+                if (card == null) continue;
+                var zombieType = (ZombieType)slot.zombie;
+                var portrait = GameAPP.resourcesManager?.GetZombieSprite(zombieType)
+                    ?? Round17MenuBindings.GetZombiePortrait(slot.zombie) ?? EvolutionZombieIndex.GetPortrait(slot.zombie);
+                card.ConfigureEvolution((int)PlantType.EndoFlame, InGameUIMgr.Instance, portrait);
+                card.name = $"Producer_{zombieType}";
+                card.theSeedCost = slot.cost;
+                card.CD = card.fullCD = slot.cooldown;
+                card.plantAction = plant =>
+                {
+                    if (!(plant is EndoFlame flame)) return;
+                    ProducerType.SetValue(flame, zombieType);
+                    flame.thePlantAttackInterval = slot.cooldown;
+                    var marker = ZombiePreview.CreateLineup((int)zombieType, flame.transform);
+                    if (marker != null)
+                    {
+                        marker.tag = "Untagged";
+                        marker.transform.localScale *= 0.33f;
+                        marker.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                        Vector3 feet = flame.shadow != null ? flame.shadow.transform.position : flame.transform.position;
+                        var shadow = marker.transform.Find("Shadow");
+                        marker.transform.position += feet + Vector3.left * 0.5f
+                            - (shadow != null ? shadow.position : marker.transform.position);
+                        UnitVisualEffectBridge.GetOrAdd(marker).SetSortingLayerAndOrder($"plant{flame.board.VisualRow(flame.thePlantRow)}", 1);
+                    }
+                    float first = slot.zombie == 60 ? Time.deltaTime : Random.Range(3f, 7f);
+                    flame.SetAttributeCountdown(first, slot.cooldown);
+                };
+            }
         }
 
         public override void OnBoardAwake(Board board)
@@ -60,48 +86,7 @@ namespace GameLevel
         public override void OnBoardStart(Board board)
         {
             base.OnBoardStart(board);
-            if (InGameUI.Instance == null || InGameUI.Instance.Cards == null) return;
-            foreach (var card in InGameUI.Instance.Cards)
-            {
-                if (card == null) continue;
-                switch (card.theSeedType)
-                {
-                    case 0:
-                    case 1:
-                        card.fullCD = card.CD = 15f;
-                        card.theSeedCost = 75;
-                        break;
-                    case 2:
-                        card.fullCD = card.CD = 20f;
-                        card.theSeedCost = 250;
-                        break;
-                    case 3:
-                        card.fullCD = card.CD = 20f;
-                        card.theSeedCost = 150;
-                        break;
-                    case 4:
-                        card.fullCD = card.CD = 50f;
-                        card.theSeedCost = 150;
-                        break;
-                    case 5:
-                        card.fullCD = card.CD = 10f;
-                        card.theSeedCost = 75;
-                        break;
-                    case 1098:
-                    case 1099:
-                        card.fullCD = card.CD = 50f;
-                        card.theSeedCost = 400;
-                        break;
-                    case 1100:
-                        card.fullCD = card.CD = 70f;
-                        card.theSeedCost = 500;
-                        break;
-                    case 1101:
-                        card.fullCD = card.CD = 30f;
-                        card.theSeedCost = 300;
-                        break;
-                }
-            }
+            if (board != null) board.theSun = 300;
         }
     }
 }

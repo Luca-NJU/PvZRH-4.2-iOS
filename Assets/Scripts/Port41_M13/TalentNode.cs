@@ -147,6 +147,24 @@ public class TalentNode : TheButton
     private void PurchaseFromTouch()
     {
         if (!UIModalInput.CanReceive(this) || GetComponentInParent<M13ZoomCanvas>()?.CanSelect == false) return;
+        var ad = AdvantureConfig.data;
+        if (ad == null) return;
+        if (ad.talents != null && ad.talents.Contains(TalentType))
+        {
+            if (UIResourcesLoader.Push<ConfirmMenu>(UIType.ConfirmMenu, out var cm) == null) return;
+            cm.SetTitle("确定退回该星辉天赋（含后续子节点）吗？");
+            if (cm.activeButton != null)
+            {
+                cm.activeButton.clickEvent ??= new UnityEvent();
+                cm.activeButton.clickEvent.AddListener(() =>
+                {
+                    RefundFromPointer();
+                    cm.PopMenu();
+                });
+            }
+            return;
+        }
+
         CheckLock();
         if (locked)
         {
@@ -154,14 +172,7 @@ public class TalentNode : TheButton
             GameAPP.PlaySound(26);
             return;
         }
-        var ad = AdvantureConfig.data;
-        if (ad == null) return;
         int cost = data != null ? Mathf.Max(0, data.cost) : 1;
-        if (ad.talents != null && ad.talents.Contains(TalentType))
-        {
-            InGameText.Instance?.ShowText("已点亮该天赋", 2f, -400f);
-            return;
-        }
         if (ad.RestStar < cost)
         {
             InGameText.Instance?.ShowText($"星辉点数不足（需要 {cost}）", 2.5f, -400f);
@@ -175,6 +186,32 @@ public class TalentNode : TheButton
         SaveInfo.Instance?.SavePlayerData();
         GameAPP.PlaySound(5);
     }
+    public override void OnPointerDown(PointerEventData eventData)
+    {
+        base.OnPointerDown(eventData);
+        if (locked || eventData == null || eventData.button != PointerEventData.InputButton.Right) return;
+        if (!UIModalInput.CanReceive(this) || GetComponentInParent<M13ZoomCanvas>()?.CanSelect == false) return;
+        RefundFromPointer();
+    }
+
+    private void RefundFromPointer()
+    {
+        var ad = AdvantureConfig.data;
+        if (ad == null || ad.talents == null || !ad.talents.Contains(TalentType)) return;
+        foreach (var child in GetAllChildNodes(childTalents))
+        {
+            if (child == null) continue;
+            ad.RemoveTalent(child.TalentType);
+            child.Lock();
+            if (child.trophy != null) child.trophy.SetActive(false);
+        }
+        ad.RemoveTalent(TalentType);
+        if (trophy != null) trophy.SetActive(false);
+        CheckLock();
+        AdvantureStarMenu.Instance?.UpdateStarText();
+        SaveInfo.Instance?.SavePlayerData();
+    }
+
     public override void OnPointerEnter(PointerEventData eventData)
     {
         base.OnPointerEnter(eventData);

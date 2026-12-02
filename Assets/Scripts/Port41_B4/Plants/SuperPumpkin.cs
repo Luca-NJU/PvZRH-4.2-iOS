@@ -24,6 +24,12 @@ public class SuperPumpkin : BloverPumpkin
 
     public virtual GameObject GetFly() => Resources.Load<GameObject>("plants/pumpkin/superpumpkin/LittleFly");
 
+    public void DelaySummon(float time)
+    {
+        if (GameAPP.theGameStatus == 0)
+            Invoke(nameof(CreateFly), Mathf.Max(0f, time));
+    }
+
     public virtual void CreateFly()
     {
         if (board == null || littleFly != null) return;

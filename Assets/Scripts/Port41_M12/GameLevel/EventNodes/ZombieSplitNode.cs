@@ -29,11 +29,11 @@ namespace GameLevel.EventNodes
 {
     public class ZombieSplitNode : EventNodeBase
     {
-        public string zombie_PortName;
-        public string column_PortName;
-        public string row_PortName;
-        public string zombieType_PortName;
-        public string isHypnotized_PortName;
+        public string zombie_PortName = "僵尸";
+        public string column_PortName = "列";
+        public string row_PortName = "行";
+        public string zombieType_PortName = "僵尸类型";
+        public string isHypnotized_PortName = "是否被魅惑";
         private EventNodeBase zombieSourceNode;
         private string zombieSourcePort;
 
@@ -44,33 +44,33 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Zombie),
+                InputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie"),
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int),
-                OutputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                OutputPort(string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName, PortType.ZombieType),
-                OutputPort(string.IsNullOrEmpty(isHypnotized_PortName) ? "isHypnotized" : isHypnotized_PortName, PortType.Bool),
+                OutputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column"),
+                OutputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                OutputPort(string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName, PortType.ZombieType, legacyName: "zombieType"),
+                OutputPort(string.IsNullOrEmpty(isHypnotized_PortName) ? "是否被魅惑" : isHypnotized_PortName, PortType.Bool, legacyName: "isHypnotized"),
                 OutputPort("列（小数）", PortType.Float),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            var z = zombieSourceNode != null ? zombieSourceNode.ReadPortValue<Zombie>(zombieSourcePort, null) : ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, null);
+            var z = zombieSourceNode != null ? zombieSourceNode.ReadPortValue<Zombie>(zombieSourcePort, null) : ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, null);
             if (z == null)
             {
                 EventNodeDebug.LogWarning($"[ZombieSplitNode] 僵尸对象为空，返回默认值，节点ID: {nodeId}");
                 return defaultValue;
             }
             if (portName == "列（小数）") return ConvertValue(EventCombatOperations.FractionalColumn(z.transform.position.x), defaultValue);
-            if (portName == (string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName) || portName == "列") return ConvertValue(z.Column, defaultValue);
-            if (portName == (string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName) || portName == "行") return ConvertValue(z.theZombieRow, defaultValue);
-            if (portName == (string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName) || portName == "僵尸类型") return ConvertValue((ZombieType)z.theZombieType, defaultValue);
-            if (portName == (string.IsNullOrEmpty(isHypnotized_PortName) ? "isHypnotized" : isHypnotized_PortName) || portName == "是否魅惑") return ConvertValue(z.isMindControlled, defaultValue);
+            if (portName == (string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName) || portName == "列") return ConvertValue(z.Column, defaultValue);
+            if (portName == (string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName) || portName == "行") return ConvertValue(z.theZombieRow, defaultValue);
+            if (portName == (string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName) || portName == "僵尸类型") return ConvertValue((ZombieType)z.theZombieType, defaultValue);
+            if (portName == (string.IsNullOrEmpty(isHypnotized_PortName) ? "是否被魅惑" : isHypnotized_PortName) || portName == "是否魅惑") return ConvertValue(z.isMindControlled, defaultValue);
             return defaultValue;
         }
         public override void InitializeConnections(EventNodeGraph graph)

@@ -106,7 +106,8 @@ public class MaLiangCanvasData : IDisposable
 
     private void DrawLine(Vector2 start, Vector2 end)
     {
-        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, end)));
+        int radius = Mathf.Clamp(Radius, 1, 24);
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector2.Distance(start, end) / Mathf.Min(1f, radius * 0.5f)));
         for (int i = 0; i <= steps; i++)
             Stamp(Vector2.LerpUnclamped(start, end, (float)i / steps));
     }

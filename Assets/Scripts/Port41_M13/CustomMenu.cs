@@ -51,6 +51,16 @@ public class CustomMenu : BaseMenu
     public static CustomMenu Instance;
     public static SerializedLevelData _levelData;
     public SerializedLevelData levelData;
+    private static SerializedLevelData openingDraft;
+    private static SerializedLevelData lastExport;
+
+    public static void OpenSavedDraft(BaseMenu owner, SerializedLevelData draft)
+    {
+        if (owner == null || draft == null) return;
+        openingDraft = draft;
+        try { owner.PushMenuUp("CustomMenu"); }
+        finally { openingDraft = null; }
+    }
     [Header("场景设置")]
     public RectTransform ScenesContent;
     public RectTransform CurrentSceneContainer;
@@ -80,14 +90,26 @@ public class CustomMenu : BaseMenu
     {
         base.Awake();
         Instance = this;
-        if (levelData == null)
+        if (openingDraft != null)
         {
-            levelData = _levelData != null ? _levelData.Copy() : new SerializedLevelData
+            levelData = openingDraft.Copy();
+            openingDraft = null;
+        }
+        else if (_levelData != null && !ReferenceEquals(_levelData, lastExport))
+        {
+            // Existing detail menus pass an edit request through the original static field.
+            levelData = _levelData.Copy();
+            _levelData = null;
+        }
+        else if (levelData == null || (levelData.levelNumber == 0 && levelData.maxWave == 0))
+        {
+            levelData = new SerializedLevelData
             {
                 startSun = 500,
                 maxWave = 10,
                 levelNumber = 1,
                 cardCount = 14,
+                eventNodeGraph = EventNodeGraph.CreateCurrent(),
                 name = "自定义关卡",
                 boardConfig = new BoardConfig()
             };
@@ -98,7 +120,7 @@ public class CustomMenu : BaseMenu
         {
             foreach (var hint in GetComponentsInChildren<TMP_Text>(true))
                 if (hint.text != null && hint.text.Contains("鼠标右键创建节点") && hint.text.Contains("滚轮缩放"))
-                    hint.text = "拖动已有节点或端口可编辑连线。新增节点、平移和缩放暂无触控入口。";
+                    hint.text = "点按编辑工具添加节点。拖动端口连线，双指平移或缩放画布。";
         }
     }
     public void ClosePage()
@@ -133,7 +155,7 @@ public class CustomMenu : BaseMenu
         SetNumber();
         SetSun();
         SetWave();
-        _levelData = sld.Copy();
+        lastExport = _levelData = sld.Copy();
         try
         {
             if (string.IsNullOrEmpty(sld.name)) sld.name = $"Custom_{sld.levelNumber}";

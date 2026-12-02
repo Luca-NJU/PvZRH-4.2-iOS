@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_全能Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13049;
+        public override AdvBuff BuffType => AdvBuff.Shooting_全能Max;
         public override string Description => "全能-无懈可击：在场的全体植物获得500%生命值加成，300%独立伤害增幅，200%速度增幅，60%幸运一击率，150%幸运一击伤害";
 
         public Shooting_全能Max()

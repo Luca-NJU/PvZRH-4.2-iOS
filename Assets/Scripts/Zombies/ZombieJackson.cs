@@ -10,15 +10,15 @@ public class ZombieJackson : Zombie
 
 	private bool isAbledToAttack;
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
+		base.Tick(dt);
 		if (GameAPP.theGameStatus != 0 || theStatus == 1 || isMoonWalkFinish)
 		{
 			return;
 		}
 
-		moonWalkTime += Time.deltaTime;
+		moonWalkTime += dt;
 		if (moonWalkTime > 3f)
 		{
 			FinishMoonWalk();
@@ -112,6 +112,8 @@ public class ZombieJackson : Zombie
 		RecruitDancer(3, x, theZombieRow + 1);
 	}
 
+	protected virtual ZombieType GetZombieType() => ZombieType.DancePolZombie2;
+
 	private void RecruitDancer(int slot, float x, int row)
 	{
 		if (dancer[slot] != null || row < 0 || row >= board.roadNum ||
@@ -120,17 +122,26 @@ public class ZombieJackson : Zombie
 			return;
 		}
 
+		dancer[slot] = SetZombie(x, row);
+	}
+
+	protected virtual GameObject SetZombie(float x, int row)
+	{
 		if (board.isTowerDefense)
 		{
 			row = theZombieRow;
 			x = shadow.transform.position.x;
 		}
 
-		dancer[slot] = CreateZombie.Instance.SpawnCombatZombie(row, 6, x, isMindControlled);
-		if (dancer[slot] != null && dancer[slot].TryGetComponent<Zombie>(out var recruit))
+		int dancerType = (int)GetZombieType();
+		GameObject obj = CreateZombie.Instance.SpawnCombatZombie(row, dancerType, x, isMindControlled);
+		if (obj != null && obj.TryGetComponent<Zombie>(out var recruit))
 		{
+			recruit.targetCorner = targetCorner;
 			CreateParticle(recruit.Position, row);
+			return recruit.gameObject;
 		}
+		return obj;
 	}
 
 	public override void SetMindControl(bool mustControl = false)

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 32000
     cd: 90
-    cost: 350
+    cost: 450
   notes: 究极黑曜石土豆坚果
   layer: Default
   categories:

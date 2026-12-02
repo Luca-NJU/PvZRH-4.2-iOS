@@ -134,6 +134,12 @@ public class SuperGatlingBlover : SuperSnowGatling
         base.Die(reason);
     }
 
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
+    {
+        ReleaseHost();
+        base.DieEventMustExecute(reason);
+    }
+
     private void OnDestroy()
     {
         ReleaseHost();

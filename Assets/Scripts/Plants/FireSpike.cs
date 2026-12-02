@@ -2,6 +2,8 @@ using UnityEngine;
 
 public class FireSpike : Plant
 {
+	private int conversions;
+
 	protected override void Update()
 	{
 		base.Update();
@@ -11,12 +13,26 @@ public class FireSpike : Plant
 
 	private void OnTriggerEnter2D(Collider2D collision)
 	{
-		if (GameAPP.theGameStatus == 0 && this.IsPlantActive() && board != null
-			&& collision.TryGetComponent<Bullet>(out var component) && component.torchWood != gameObject
-			&& !component.hasHitTarget && !component.isZombieBullet
-			&& (component.theMovingWay == 2 || component.theBulletRow == thePlantRow) && component.theBulletType == 10)
+		if (GameAPP.theGameStatus != 0 || !this.IsPlantActive() || board == null
+			|| !collision.TryGetComponent<Bullet>(out var bullet) || bullet.torchWood == gameObject
+			|| bullet.hasHitTarget || bullet.isZombieBullet
+			|| (bullet.theMovingWay != 5 && bullet.theBulletRow != thePlantRow)) return;
+
+		bool converted;
+		switch (bullet.theBulletType)
 		{
-			board.FirePuffPea(component, this);
+			case 2: converted = JalaTorch.ConvertBullet(bullet, this, 232, bullet.theBulletDamage); break;
+			case 10: converted = JalaTorch.ConvertBullet(bullet, this, 50, 20); break;
+			default: return;
+		}
+		if (!converted || ++conversions <= 100) return;
+		conversions = 0;
+		for (int column = thePlantColumn + 1; column < board.columnNum; column++)
+		{
+			var plant = board.createPlant.SetPlant(column, thePlantRow, 1155);
+			if (plant == null) continue;
+			ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, plant.transform.position, thePlantRow);
+			break;
 		}
 	}
 
@@ -51,7 +67,7 @@ public class FireSpike : Plant
 				}
 				else
 				{
-					component.TakeDamage(1, 20);
+					component.TakeSourcedDamage(DamageType.NormalAll, attackDamage, (MixData.PlantType)thePlantType);
 					component.Warm();
 				}
 			}

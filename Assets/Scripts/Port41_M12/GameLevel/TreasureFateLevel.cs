@@ -39,10 +39,34 @@ namespace GameLevel
 
         private void GetBuffs(Board board)
         {
-            if (TravelMgr.Instance == null) return;
-            var advs = Enum.GetValues(typeof(AdvBuff));
-            if (advs.Length > 0) TravelMgr.Instance.GetNormalBuff((AdvBuff)advs.GetValue(UnityEngine.Random.Range(0, advs.Length)));
-            InGameText.Instance?.ShowText("命运词条已激活", 5f, -400f);
+            var travel = TravelMgr.Instance;
+            if (travel == null) return;
+            var pool = new List<object>();
+            switch (board.theWave % 5)
+            {
+                case 1:
+                    foreach (var entry in TravelDictionary.debuffData)
+                        if ((int)entry.Key < 10000 && !TypeMgr.IsLeaderZombie(entry.Value.Item2)
+                            && !Lawnf.TravelDebuff(entry.Key))
+                            pool.Add(entry.Key);
+                    break;
+                case 2:
+                    foreach (var buff in TravelDictionary.advancedBuffsText.Keys)
+                        if ((int)buff < 11000 && !Lawnf.TravelAdvanced(buff))
+                            pool.Add(buff);
+                    foreach (var buff in TravelDictionary.ultimateBuffsText.Keys)
+                        if (!Lawnf.TravelUltimate(buff)) pool.Add(buff);
+                    break;
+            }
+            if (pool.Count == 0) return;
+            object selected = pool[UnityEngine.Random.Range(0, pool.Count)];
+            switch (selected)
+            {
+                case AdvBuff normal: travel.GetNormalBuff(normal); break;
+                case UltiBuff ultimate: travel.GetUltiBuff(ultimate); break;
+                case TravelDebuff debuff: travel.GetDebuff(debuff); break;
+            }
+            InGameText.Instance?.ShowText(travel.GetText(selected), 5f, -400f);
         }
 
         public override void OnBoardAwake(Board board)

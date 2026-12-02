@@ -19,6 +19,8 @@ public class BungiZombie : Zombie
     private const int BossDescent = 23;
     private const int BossAscent = 24;
     private bool _bossPayload;
+    private bool izTargetSet;
+    private IZECard placementCard;
     private float _bossGroundY;
     private bool _finished;
 
@@ -39,20 +41,51 @@ public class BungiZombie : Zombie
     {
         base.Awake();
         theStatus = 7;
+        var mouse = Mouse.Instance;
+        var lawn = GetComponentInParent<Board>();
+        if (lawn != null && (lawn.isIZ || lawn.boardTag.isIZ) && mouse != null
+            && mouse.theIZECardOnMouse != null && mouse.theZombieTypeOnMouse is 45 or 63)
+        {
+            placementCard = mouse.theIZECardOnMouse;
+            placementCard.onSetZombie += OnPlacedByCard;
+        }
     }
 
-    protected override void Update()
+    private void OnPlacedByCard(Zombie placed)
     {
-        base.Update();
+        if (placed != this || Mouse.Instance == null) return;
+        SetIZTarget(Mouse.Instance.theMouseColumn, Mouse.Instance.theMouseRow);
+        ReleasePlacementCard();
+    }
+
+    internal void SetIZTarget(int column, int row)
+    {
+        if (board == null || column < 0 || column >= board.columnNum || row < 0 || row >= board.roadNum) return;
+        izTargetSet = true;
+        targetColumn = column;
+        theZombieRow = row;
+    }
+
+    private void ReleasePlacementCard()
+    {
+        if (placementCard != null) placementCard.onSetZombie -= OnPlacedByCard;
+        placementCard = null;
+    }
+
+    private void OnDestroy() => ReleasePlacementCard();
+
+    public override void Tick(float dt)
+    {
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        if (_bossPayload)
+        if (_bossPayload || izTargetSet)
         {
-            UpdateBossPayload();
+            UpdateTargetedDescent(dt);
             return;
         }
 
         if (_finished) return;
-        _descendTimer -= Time.deltaTime;
+        _descendTimer -= dt;
         if (_descendTimer <= 0f)
         {
             _finished = true;
@@ -68,13 +101,14 @@ public class BungiZombie : Zombie
         }
     }
 
-    private void UpdateBossPayload()
+    private void UpdateTargetedDescent(float dt)
     {
         var position = transform.position;
         if (theStatus == BossDescent && !_finished)
         {
-            position.y = Mathf.MoveTowards(position.y, _bossGroundY + 0.5f, 10.8f * Time.deltaTime);
+            position.y = Mathf.MoveTowards(position.y, _bossGroundY + 0.5f, 10.8f * dt);
             transform.position = position;
+            if (izTargetSet) BungeeTargetPositonUpdate();
             if (position.y > _bossGroundY + 0.5f) return;
             foreach (var nearby in Lawnf.Get3x3Plants(targetColumn, theZombieRow))
             {
@@ -95,11 +129,11 @@ public class BungiZombie : Zombie
 
             _finished = true;
             if (anim != null) anim.SetTrigger("steal");
-            else AnimCatch();
+            if (izTargetSet || anim == null) AnimCatch();
         }
         else if (theStatus == BossAscent)
         {
-            transform.position += Vector3.up * (15.6f * Time.deltaTime);
+            transform.position += Vector3.up * (15.6f * dt);
             if (transform.position.y > 10f) Die(2);
         }
     }
@@ -132,7 +166,7 @@ public class BungiZombie : Zombie
 
     public void AnimCatch()
     {
-        if (_bossPayload)
+        if (_bossPayload || izTargetSet)
         {
             if (theStatus != BossDescent || !_finished) return;
             var victims = Lawnf.Get1x1Plants(targetColumn, theZombieRow);
@@ -143,6 +177,7 @@ public class BungiZombie : Zombie
                 GameAPP.PlaySound(62, 0.5f, 1f);
             }
             if (TryGetComponent<Collider2D>(out var collider)) collider.enabled = false;
+            bungeeTarget?.SetActive(false);
             theStatus = BossAscent;
             return;
         }
@@ -222,7 +257,6 @@ public class BungiZombie : Zombie
         if (stealable.Count > 0)
         {
             var picked = stealable[Random.Range(0, stealable.Count)];
-            bungeeTarget = picked.gameObject;
             targetColumn = picked.thePlantColumn;
             theZombieRow = picked.thePlantRow;
             MoveToTarget();
@@ -247,13 +281,11 @@ public class BungiZombie : Zombie
 
     public virtual void BungeeTargetPositonUpdate()
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
-        if (bungeeTarget != null)
-        bungeeTarget.transform.position = transform.position;
-        GameAPP.PlaySound(50, 0.5f, 1f);
+        if (bungeeTarget == null) return;
+        float x = Lawnf.GetBoxXFromColumn(targetColumn);
+        float y = board?.SceneLayout?.HeightAtX(theZombieRow, x)
+            ?? Lawnf.GetZombieY(x, theZombieRow);
+        bungeeTarget.transform.position = new Vector3(x, y, bungeeTarget.transform.position.z);
     }
 
     public virtual void AnimPutZombie()
@@ -283,15 +315,17 @@ public class BungiZombie : Zombie
     protected override void Start()
     {
         base.Start();
+        ReleasePlacementCard();
         Scream();
-        if (_bossPayload)
+        if (_bossPayload || izTargetSet)
         {
             theStatus = BossDescent;
-            bungeeTarget?.SetActive(false);
+            bungeeTarget?.SetActive(izTargetSet);
             float x = Lawnf.GetBoxXFromColumn(targetColumn);
             _bossGroundY = board?.SceneLayout?.HeightAtX(theZombieRow, x)
                 ?? (Mouse.Instance != null ? Mouse.Instance.GetLandY(x, theZombieRow) : Lawnf.GetBoxYFromRow(theZombieRow));
             transform.position = new Vector3(x, 10f, transform.position.z);
+            if (izTargetSet) BungeeTargetPositonUpdate();
             UnitVisualEffectBridge.GetOrAdd(gameObject).SetSortingLayerAndOrder($"zombie{board?.VisualRow(theZombieRow) ?? theZombieRow}", 200);
             return;
         }

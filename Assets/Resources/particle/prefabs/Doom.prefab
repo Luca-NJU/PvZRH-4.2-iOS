@@ -2512,10 +2512,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 1982971345515825}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 57cec1245d88b75b456b8dc312d341e5, type: 3}
+  m_Script: {fileID: 11500000, guid: 2f103f9490c68507cd11f11979710c8a, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  theDoomType: 0
+  theParticleType: 25
+  originalScale: {x: 0, y: 0, z: 0}
+  maxTimer: 0
+  sprit: {fileID: 1153990986769607}
+  foreground: 0
 --- !u!4 &4956774290181006
 Transform:
   serializedVersion: 2

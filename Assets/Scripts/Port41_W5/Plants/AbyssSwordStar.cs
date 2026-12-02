@@ -12,7 +12,19 @@ public class AbyssSwordStar : SwordStarfruit
     protected override void Awake()
     {
         base.Awake();
-        Instance = this;
+        if (!GameAPP.developerMode && !Lawnf.TravelAdvanced(0x138A))
+        {
+            if (Instance != null)
+            {
+                Instance.Die();
+                InGameText.Instance?.ShowText("该植物只能存在一株", 3f, -400f);
+            }
+            Instance = this;
+        }
+        else if (Instance == null)
+        {
+            Instance = this;
+        }
     }
 
     protected override void Start()

@@ -108,7 +108,7 @@ public class Tanglekelp : Plant
 			Vector2 position = GrabPosition(target);
 			bool largeSplash = target.theZombieType == 14 || target.theZombieType == 200;
 			SetWaterSplat(position + Vector2.up * (largeSplash ? -0.2f : 0.2f), Vector2.one * (largeSplash ? 1f : 0.27f));
-			target.Die(2);
+			FinishDrag(target);
 		}
 		base.Die(reason);
 	}
@@ -128,7 +128,7 @@ public class Tanglekelp : Plant
 		if (retiring) yield break;
 		if (isZombie)
 		{
-			if (CanGrabTarget(target)) target.Die(2);
+			if (CanGrabTarget(target)) FinishDrag(target);
 			yield break;
 		}
 		GameAPP.PlaySound(71);
@@ -176,6 +176,12 @@ public class Tanglekelp : Plant
 		}
 	}
 
+    private void FinishDrag(Zombie target)
+    {
+        target.Die(2);
+        AdvantureMission.TryAddCount(AdvantureLevel.Pool4);
+    }
+
     private bool CanGrabTarget(Zombie target)
     {
         return target != null && board != null && target.board == board && target.theStatus != 1 &&
@@ -203,7 +209,7 @@ public class Tanglekelp : Plant
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (CanGrabTarget(TargetZombie))
-            TargetZombie.Die(2);
+            FinishDrag(TargetZombie);
     }
 
     protected virtual void GrabPrepare()
@@ -286,7 +292,7 @@ public class Tanglekelp : Plant
             yield return new WaitForFixedUpdate();
         }
         if (retiring) yield break;
-        if (CanGrabTarget(target)) target.Die(2);
+        if (CanGrabTarget(target)) FinishDrag(target);
         Die();
     }
 }

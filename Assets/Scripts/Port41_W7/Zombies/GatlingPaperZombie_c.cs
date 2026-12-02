@@ -8,7 +8,17 @@ public class GatlingPaperZombie_c : GatlingPaperZombie_b
 
     public virtual void AnimShootGun()
     {
-        if (shoot_gun != null) ShootCherry(1800, shoot_gun);
+        if (shoot_gun == null || GameAPP.theGameStatus != 0 || CreateBullet.Instance == null || board == null ||
+            theStatus == (int)ZombieStatus.Dying || beforeDying || isChangingRow || theHealth <= 0f)
+            return;
+
+        Vector3 position = Port41BulletHelper.GetShootOrigin(transform, shoot_gun, new Vector3(-0.5f, 0.4f, 0f));
+        var spawned = CreateBullet.Instance.SetBullet(position.x, position.y, theZombieRow,
+            (int)CreateBullet.BulletType.SuperCherry, 0);
+        if (spawned == null || !spawned.TryGetComponent<Bullet>(out var bullet)) return;
+        bullet.isZombieBullet = !isMindControlled;
+        bullet.Damage = 1800;
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
     }
 
     public override void AttributeEvent()

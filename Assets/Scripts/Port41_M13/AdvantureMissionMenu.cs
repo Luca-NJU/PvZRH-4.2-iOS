@@ -50,6 +50,7 @@ public class AdvantureMissionMenu : BaseMenu
 {
     public TextMeshProUGUI sampleText;
     public RectTransform contant;
+    private readonly List<GameObject> rows = new List<GameObject>();
 
     public AdvantureMissionMenu()
     {
@@ -63,12 +64,15 @@ public class AdvantureMissionMenu : BaseMenu
     {
         if (sampleText == null || contant == null) return;
         sampleText.gameObject.SetActive(false);
-        for (int i = contant.childCount - 1; i >= 0; i--)
-        {
-            var ch = contant.GetChild(i);
-            if (ch != null && ch != sampleText.transform)
-                Destroy(ch.gameObject);
-        }
+        var grid = sampleText.transform.parent as RectTransform;
+        if (grid == null) return;
+        foreach (var old in rows)
+            if (old != null)
+            {
+                old.SetActive(false);
+                Destroy(old);
+            }
+        rows.Clear();
 
         var data = AdvantureConfig.data;
         var list = (data?.missionDatas ?? new List<MissionData>())
@@ -76,19 +80,19 @@ public class AdvantureMissionMenu : BaseMenu
             .OrderBy(m => (int)m.level)
             .ToList();
 
-        float totalH = 0f;
         if (list.Count == 0)
         {
-            var empty = Instantiate(sampleText, contant, false);
+            var empty = Instantiate(sampleText, grid, false);
             empty.gameObject.SetActive(true);
             empty.text = "暂无已完成的任务奖励记录";
-            totalH = 48f;
+            if (empty.TryGetComponent(out AdvantureAwardButton button)) button.Interactable = false;
+            rows.Add(empty.gameObject);
         }
         else
         {
             foreach (var m in list)
             {
-                var row = Instantiate(sampleText, contant, false);
+                var row = Instantiate(sampleText, grid, false);
                 row.gameObject.SetActive(true);
                 string desc = string.Empty;
                 if (AdvantureConfig._levelStrategies != null && AdvantureConfig._levelStrategies.TryGetValue(m.level, out var strat) && strat != null)
@@ -101,10 +105,12 @@ public class AdvantureMissionMenu : BaseMenu
                     btn.result = m.result;
                     btn.UpdateText();
                 }
-                totalH += 48f;
+                rows.Add(row.gameObject);
             }
         }
-        contant.sizeDelta = new Vector2(contant.sizeDelta.x, Mathf.Max(contant.sizeDelta.y, totalH + 20f));
+        LayoutRebuilder.ForceRebuildLayoutImmediate(grid);
+        float height = LayoutUtility.GetPreferredHeight(grid) * Mathf.Abs(grid.localScale.y);
+        contant.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, Mathf.Max(0f, -grid.anchoredPosition.y) + height);
     }
     public void SwitchAward(AdvantureAwardButton award)
     {
@@ -114,17 +120,21 @@ public class AdvantureMissionMenu : BaseMenu
             return;
         }
         var m = AdvantureConfig.data.missionDatas?.FirstOrDefault(x => x != null && x.level == award.level);
-        if (m != null && m.unlockedResult != null && m.unlockedResult.Count > 1)
+        var next = m?.result == MissionResult.First ? MissionResult.Second : MissionResult.First;
+        if (m?.unlockedResult == null || !m.unlockedResult.Contains(next))
         {
-            int idx = m.unlockedResult.IndexOf(award.result);
-            var next = m.unlockedResult[(idx + 1) % m.unlockedResult.Count];
-            award.result = next;
-            AdvantureConfig.data.MissonComplete(award.level, next);
+            InGameText.Instance?.ShowText("另一项任务奖励尚未解锁", 2f, -400f);
+            return;
         }
-        else
+        var previous = m.result;
+        m.result = next;
+        if (!EvolutionModeSaves.Current.SaveStarAdventure(AdvantureConfig.data))
         {
-            AdvantureConfig.data.MissonComplete(award.level, award.result);
+            m.result = previous;
+            InGameText.Instance?.ShowText("无法保存奖励选择，请重试", 2f, -400f);
+            return;
         }
+        award.result = next;
         award.UpdateText();
         SaveInfo.Instance?.SavePlayerData();
         InGameText.Instance?.ShowText($"已切换任务奖励：{award.level}", 2f, -400f);

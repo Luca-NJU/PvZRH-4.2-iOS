@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 1000
     cd: 50
-    cost: 275
+    cost: 325
   notes: 寒晶仙萤伞
   layer: Default
   categories:

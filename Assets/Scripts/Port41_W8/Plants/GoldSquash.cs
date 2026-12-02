@@ -59,7 +59,7 @@ public class GoldSquash : Squash
         {
             if (z != null && Lawnf.InLandStatus(z))
             {
-                z.TakeDamage(11, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800));
+                z.TakeDamage(11, Port41ContentBootstrap.GetPlantAttackDamage(this, 1800));
             }
         }
         if (CreateCoin.Instance != null)
@@ -68,7 +68,7 @@ public class GoldSquash : Squash
     }
     protected override void AttackZombie()
     {
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800);
         foreach (var c in Physics2D.OverlapBoxAll(transform.position, new Vector2(1.4f, 3f), 0f))
         {
             if (c != null && c.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))

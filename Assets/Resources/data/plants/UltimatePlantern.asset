@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 600
     maxHealth: 300
     cd: 90
-    cost: 525
+    cost: 450
   notes: 究极路灯花
   layer: Default
   categories:

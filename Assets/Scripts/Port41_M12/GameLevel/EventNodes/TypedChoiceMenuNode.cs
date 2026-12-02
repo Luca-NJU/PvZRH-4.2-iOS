@@ -34,7 +34,7 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return base.GetInputPorts();
+            return TypedChoiceOptionNode.UseChoiceOptions(base.GetInputPorts());
         }
     }
 }

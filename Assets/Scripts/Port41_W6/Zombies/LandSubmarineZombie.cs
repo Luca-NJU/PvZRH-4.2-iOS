@@ -1,8 +1,8 @@
 public class LandSubmarineZombie : SubmarineZombie
 {
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (!isMindControlled) beforeDying = true;
     }
 }

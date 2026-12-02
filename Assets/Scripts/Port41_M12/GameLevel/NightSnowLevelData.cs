@@ -56,6 +56,7 @@ namespace GameLevel
 
         public static bool ReadCleared(int level)
         {
+            if (level >= 1 && level <= 9) return SnowAdvantureLevelData.ArrivedStage > level;
             return EvolutionSaveProfiles.Current.LegacySaves().Load<RouteProgress>(ProgressFile).completed?.Contains(level) == true;
         }
 
@@ -75,25 +76,44 @@ namespace GameLevel
             var progress = new RouteProgress();
             if (cleared)
             {
+                var clears = GameAPP.config?.levelComplete;
+                for (int stage = 1; stage <= 9; stage++)
+                    if (clears != null && (!clears.TryGetClearanceRate(LevelType.NewAdvanture, stage, out float rate) || rate <= 0f))
+                        clears.LevelVictory(LevelType.NewAdvanture, stage);
                 LevelManager.Active();
                 progress.completed.AddRange(LevelManager.registry.PredefinedLevels.Values
                     .OfType<NightSnowLevelData>()
                     .Select(level => level.LevelNumber)
                     .OrderBy(level => level));
             }
-            return EvolutionSaveProfiles.Current.LegacySaves()
+            bool saved = EvolutionSaveProfiles.Current.LegacySaves()
                 .TrySave(ProgressFile, progress, preservePrevious: cleared);
+            return cleared ? saved : CheckAdv.ResetCampaign() && saved;
         }
 
-        private void DifficultyLimit(Board board)
+        private static bool BoardIsLive(Board board) => board != null && board == Board.Instance
+            && board.isActiveAndEnabled && !board.over;
+
+        private IEnumerator LimitDifficulty(Board board)
         {
-            if (board == null) return;
-            if (GameAPP.difficulty < 3 && board.config != null)
+            if (Passed) yield break;
+            float nextNotice = 0f;
+            while (BoardIsLive(board))
             {
-                board.config.zombieModifyMax = Mathf.Min(board.config.zombieModifyMax, 1.15f);
+                if (GameAPP.difficulty > 3)
+                {
+                    GameAPP.difficulty = 3;
+                    if (GameAPP.config != null) GameAPP.config.difficulty = 3;
+                    foreach (var control in UnityEngine.Object.FindObjectsOfType<DifficultyMgr>())
+                        if (control.TryGetComponent<Slider>(out var slider)) slider.SetValueWithoutNotify(3f);
+                    if (Time.unscaledTime >= nextNotice)
+                    {
+                        (InGameText.Instance ?? InGameText.EnsureToastHost())?.ShowText("你必须通关一次才能选择更高难度", 3f, -400f);
+                        nextNotice = Time.unscaledTime + 3f;
+                    }
+                }
+                yield return null;
             }
-            if (LevelNumber >= 16 && board.theMaxWave < 20)
-                board.theMaxWave = Mathf.Max(board.theMaxWave, 15);
         }
 
         private static void FitPlotText(SpriteRenderer sprite, Camera camera)
@@ -112,7 +132,6 @@ namespace GameLevel
         {
             if (board == null || Board.Instance != board || !board.isActiveAndEnabled) return;
             base.OnAnimUIOver(board);
-            DifficultyLimit(board);
             if (board.theInGameUI != null && GameAPP.canvasUp != null
                 && board.theInGameUI.transform is RectTransform hud)
             {
@@ -121,13 +140,17 @@ namespace GameLevel
                 hud.SetParent(GameAPP.canvasUp.transform, false);
                 InGameHudControls.Stretch(hud);
             }
-            var creator = board.createPlant;
-            if (creator != null)
+            var lanes = Enumerable.Range(0, board.roadNum).ToList();
+            int count = Mathf.Min(BirdCount, lanes.Count);
+            for (int i = 0; i < count; i++)
             {
-                if (LevelNumber <= 12) creator.SetPlant(1, 2, (int)PlantType.TorchWood, isFreeSet: true);
-                else if (LevelNumber <= 15) creator.SetPlant(2, 2, (int)PlantType.Plantern, isFreeSet: true);
+                int index = UnityEngine.Random.Range(0, lanes.Count);
+                int row = lanes[index];
+                lanes.RemoveAt(index);
+                int column = UnityEngine.Random.Range(Mathf.Max(0, board.columnNum - 5), Mathf.Max(1, board.columnNum - 1));
+                board.createPlant?.SetPlant(column, row, (int)PlantType.SnowBird, isFreeSet: true);
             }
-            Update(board);
+            board.StartCoroutine(StartLegions(board));
         }
 
         public override void OnBoardAwake(Board board)
@@ -143,33 +166,47 @@ namespace GameLevel
                     group.sortingLayerName = "up";
                     particles.sortingLayerName = "up";
                 }
-            if (LevelNumber == 10) ShowPlotText(board, "Background/PlotText/NightSnow_lichen");
+            board.StartCoroutine(LimitDifficulty(board));
+            string tutorial = LevelNumber switch
+            {
+                10 => "tumbleSnow",
+                12 => "swordShroom",
+                14 => "shieldShroom",
+                17 => "lichen",
+                _ => null
+            };
+            if (tutorial != null) ShowPlotText(board, "background/plottext/NightSnow_" + tutorial);
         }
 
         protected void ShowPlotText(Board board, string path)
         {
             if (board == null || string.IsNullOrEmpty(path)) return;
-            var sprite = Resources.Load<Sprite>(path);
-            if (sprite == null) return;
-            var go = new GameObject("PlotText");
-            go.transform.SetParent(board.transform);
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            FitPlotText(sr, Camera.main);
-            UnityEngine.Object.Destroy(go, 4f);
+            var prefab = Resources.Load<GameObject>(path);
+            if (prefab == null) return;
+            var instance = UnityEngine.Object.Instantiate(prefab, board.transform, false);
+            var renderer = instance.GetComponentInChildren<SpriteRenderer>();
+            if (renderer != null) FitPlotText(renderer, Camera.main);
+            UnityEngine.Object.Destroy(instance, 4f);
         }
 
-        private void SingleUpdate(Board board, int id)
+        private static IEnumerator StartLegions(Board board)
         {
-            if (board == null) return;
-            SnowMap.QuickSnow();
-            if (id % 2 == 1) SnowMap.BigSnow();
+            yield return new WaitForSeconds(5f);
+            for (int row = 0; BoardIsLive(board) && row < board.roadNum; row++)
+            {
+                board.StartCoroutine(MaintainLegion(board, row));
+                yield return new WaitForSeconds(30f);
+            }
         }
 
-        private void Update(Board board)
+        private static IEnumerator MaintainLegion(Board board, int row)
         {
-            if (board == null) return;
-            for (int i = 0; i < BirdCount; i++) SingleUpdate(board, i);
+            while (BoardIsLive(board))
+            {
+                var legion = board.createPlant?.SetPlant(0, row, (int)PlantType.Legion, isFreeSet: true);
+                while (legion != null && BoardIsLive(board)) yield return null;
+                yield return new WaitForSeconds(30f);
+            }
         }
     }
 }

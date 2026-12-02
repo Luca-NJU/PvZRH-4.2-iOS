@@ -1,776 +1,1143 @@
-using Cysharp.Threading.Tasks;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Random = UnityEngine.Random;
 
 public class UltimateFootballDrownBoss : Zombie
 {
     public Transform weapon;
     public Transform weaponTip;
-    public float tridentStayTime;
-    public float summonInterval;
-    public float lightningDuration;
-    public float lightningInterval;
-    public int lightningDamage;
-    public float dashDuration;
-    public int lightningRushCount;
-    public float lightningRushStepTime;
-    public float lightningRushRadius;
-    public float tridentFlightSpeed;
-    public float tridentArcHeight;
-    public float stormFadeInTime;
-    public float stormFadeOutTime;
-    public float stormRainVolume;
-    public float stormThunderVolume;
+    public float tridentStayTime = 9f;
+    public float summonInterval = 3f;
+    public float lightningDuration = 3f;
+    public float lightningInterval = 0.25f;
+    public int lightningDamage = 120;
+    public float dashDuration = 0.32f;
+    public int lightningRushCount = 10;
+    public float lightningRushStepTime = 0.18f;
+    public float lightningRushRadius = 0.65f;
+    public float tridentFlightSpeed = 15f;
+    public float tridentArcHeight = 1.15f;
+    public float stormFadeInTime = 1.6f;
+    public float stormFadeOutTime = 3.2f;
+    public float stormRainVolume = 0.4f;
+    public float stormThunderVolume = 0.7f;
 
-    [SerializeField] private List<Transform> changeSprites = new List<Transform>();
-
-    protected float _portActionTimer = 2.5f;
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
 
     private enum SkillState
     {
-        Idle,
-        Throwing,
-        Channeling,
-        Dashing,
-        Rushing,
-        PickingUp
+        Throw, Flight, Wait, Summon, Strike, DashOut, Pickup, DashBack, Raise, Channel, Rush, Recover
     }
 
-    private sealed class StormWeatherState
+    private sealed class ArmPoseBinding
     {
+        public Transform upper;
+        public Transform lower;
+        public Transform hand;
+        public Vector3 shoulder;
+        public Vector3 upperStart;
+        public Vector3 upperEnd;
+        public Vector3 lowerStart;
+        public Vector3 lowerEnd;
+        public Vector3 wrist;
+    }
+
+    private sealed class StormWeather
+    {
+        public Board board;
         public GameObject root;
+        public readonly HashSet<UltimateFootballDrownBoss> bosses = new HashSet<UltimateFootballDrownBoss>();
+        public readonly List<SpriteRenderer> clouds = new List<SpriteRenderer>();
+        public readonly List<RainControl> suspendedRain = new List<RainControl>();
+        public readonly List<ParticleSystem> suspendedParticles = new List<ParticleSystem>();
+        public readonly List<AudioSource> suspendedAudio = new List<AudioSource>();
         public SpriteRenderer shade;
         public SpriteRenderer flash;
-        public Texture2D solidTexture;
-        public Sprite solidSprite;
-        public readonly HashSet<UltimateFootballDrownBoss> bosses = new HashSet<UltimateFootballDrownBoss>();
-        public float flashTimer;
+        public Sprite solid;
+        public Texture2D texture;
+        public ParticleSystem rain;
+        public ParticleSystem ripples;
+        public Material rainMaterial;
+        public Material rippleMaterial;
+        public AudioSource rainAudio;
+        public AudioSource thunder;
+        public AudioClip rainClip;
+        public float intensity;
+        public float flashTime;
+        public float clock;
+        public float nextThunder;
+        public float fadeIn;
+        public float fadeOut;
+        public float rainVolume;
+        public float thunderVolume;
     }
 
-    private static StormWeatherState _stormWeather;
+    private static StormWeather storm;
 
-    private SkillState _skillState;
-    private float _stateTimer;
-    private float _summonTimer;
-    private float _lightningTimer;
-    private int _rushStep;
-    private Vector3 _homePos;
-    private Vector3 _tridentPos;
-    private Transform _armUpper;
-    private Transform _armLower;
-    private Transform _armHand;
-    private GameObject _ballGlowGo;
-    private SpriteRenderer _ballGlowRenderer;
-    private Texture2D _ballGlowTex;
-    private Sprite _ballGlowSprite;
-    private readonly List<Plant> _plantBuffer = new List<Plant>();
-    private readonly List<SpriteRenderer> _rushHiddenSprites = new List<SpriteRenderer>();
+    private readonly Dictionary<string, float> animationLengths = new Dictionary<string, float>();
+    private readonly List<Plant> plantBuffer = new List<Plant>();
+    private readonly List<UltimateFootballDrownBossEffect> skillEffects = new List<UltimateFootballDrownBossEffect>();
+    private readonly List<SpriteRenderer> rushHiddenSprites = new List<SpriteRenderer>();
 
-    public bool HasBallLightning => _ballGlowGo != null && _ballGlowGo.activeSelf;
-    public bool HasActiveStorm => _stormWeather != null && _stormWeather.bosses.Contains(this);
-    public bool TridentThrown => _skillState == SkillState.Channeling || _skillState == SkillState.Throwing;
+    private SkillState skillState;
+    private bool skillReady;
+    private bool eventHandled;
+    private float stateTime;
+    private float groundTime;
+    private float summonTime;
+    private float damageTime;
+    private float afterimageTime;
+    private Vector3 homePosition;
+    private int homeRow;
+
+    private Transform thrownWeapon;
+    private Transform weaponGrip;
+    private ArmPoseBinding[] armPoseBindings;
+    private Vector3 tridentPosition;
+    private int tridentRow;
+    private Vector3 flightStart;
+    private Quaternion flightRotation;
+    private Quaternion landingRotation;
+    private Vector3 tipOffset;
+    private float flightDuration;
+    private float flightHeight;
+    private bool throwRecovered;
+    private bool tridentLanded;
+    private Vector3 pickupStart;
+    private Quaternion pickupRotation;
+    private float pickupTime = -1f;
+    private Plant lightningTarget;
+    private Vector3 moveStart;
+    private Vector3 moveEnd;
+    private int rushStep;
+
+    private GameObject ballLightning;
+    private SpriteRenderer ballGlow;
+    private SpriteRenderer ballCore;
+    private TrailRenderer ballTrail;
+    private Material ballMaterial;
+    private Sprite ballSprite;
+    private Texture2D ballTexture;
+    private float ballAge;
+    private float ballFadeTime;
+
+    public bool HasBallLightning => ballLightning != null && ballLightning.activeSelf;
+    public bool HasActiveStorm => storm != null && storm.bosses.Contains(this);
+    public bool TridentThrown => thrownWeapon != null;
+
+    private bool CanUseSkills => skillReady && GameAPP.theGameStatus == 0 && theStatus != (int)ZombieStatus.Dying
+        && board != null && !board.over;
 
     protected override void Awake()
     {
         base.Awake();
-        theMaxHealth = Mathf.Max(theMaxHealth, 40000);
-        if (theHealth <= 0f) theHealth = theMaxHealth;
-        if (tridentStayTime <= 0f) tridentStayTime = 9f;
-        if (summonInterval <= 0f) summonInterval = 3f;
-        if (lightningDuration <= 0f) lightningDuration = 3f;
-        if (lightningInterval <= 0f) lightningInterval = 0.25f;
-        if (lightningDamage <= 0) lightningDamage = 120;
-        if (dashDuration <= 0f) dashDuration = 0.32f;
-        if (lightningRushCount <= 0) lightningRushCount = 10;
-        if (lightningRushStepTime <= 0f) lightningRushStepTime = 0.18f;
-        if (lightningRushRadius <= 0f) lightningRushRadius = 0.65f;
-        if (tridentFlightSpeed <= 0f) tridentFlightSpeed = 15f;
-        if (tridentArcHeight <= 0f) tridentArcHeight = 1.15f;
         if (weapon == null) weapon = transform.Find("Weapon");
+        if (shoot == null) shoot = transform.Find("Shoot");
         if (weaponTip == null && weapon != null) weaponTip = weapon.Find("LightningTip");
-        _homePos = transform.position;
         BindArmPose();
-    }
-
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        _portActionTimer -= Time.deltaTime;
-        if (_portActionTimer <= 0f)
+        if (anim != null && anim.runtimeAnimatorController != null)
         {
-            _portActionTimer = 6.0f;
-            if (anim != null && anim.runtimeAnimatorController != null &&
-                anim.HasState(0, Animator.StringToHash("summon")))
-                anim.SetTrigger("summon");
-            else
-                AnimSpawn();
-        }
-        ZombieUpdate();
-    }
-
-    public virtual void AcquireStormWeather()
-    {
-        if (theStatus == 1) return;
-        if (_stormWeather == null)
-        {
-            var weather = new StormWeatherState();
-            weather.root = new GameObject("DrownBossStormWeather");
-            weather.solidTexture = new Texture2D(4, 4, TextureFormat.RGBA32, false);
-            var cols = new Color[16];
-            for (int i = 0; i < cols.Length; i++) cols[i] = Color.white;
-            weather.solidTexture.SetPixels(cols);
-            weather.solidTexture.Apply();
-            weather.solidSprite = Sprite.Create(weather.solidTexture, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 4f);
-
-            var shadeGo = new GameObject("StormShade");
-            shadeGo.transform.SetParent(weather.root.transform, false);
-            shadeGo.transform.localScale = new Vector3(32f, 20f, 1f);
-            weather.shade = shadeGo.AddComponent<SpriteRenderer>();
-            weather.shade.sprite = weather.solidSprite;
-            weather.shade.color = new Color(0.06f, 0.14f, 0.25f, 0.22f);
-            weather.shade.sortingOrder = 500;
-
-            var flashGo = new GameObject("StormFlash");
-            flashGo.transform.SetParent(weather.root.transform, false);
-            flashGo.transform.localScale = new Vector3(32f, 20f, 1f);
-            weather.flash = flashGo.AddComponent<SpriteRenderer>();
-            weather.flash.sprite = weather.solidSprite;
-            weather.flash.color = new Color(0.75f, 0.92f, 1f, 0f);
-            weather.flash.sortingOrder = 501;
-
-            _stormWeather = weather;
-        }
-        _stormWeather.bosses.Add(this);
-        if (_stormWeather.root != null) _stormWeather.root.SetActive(true);
-    }
-
-    public virtual void AlignArmPose()
-    {
-        if (_armUpper == null || _armLower == null || _armHand == null) return;
-        if (_skillState == SkillState.Channeling || _skillState == SkillState.Throwing)
-        {
-            Vector3 target = TipPosition();
-            Vector3 dir = target - _armUpper.position;
-            if (dir.sqrMagnitude > 0.001f)
-            {
-                float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                _armUpper.rotation = Quaternion.Euler(0f, 0f, angle * 0.35f);
-                _armLower.rotation = Quaternion.Euler(0f, 0f, angle * 0.55f);
-            }
+            foreach (AnimationClip clip in anim.runtimeAnimatorController.animationClips)
+                animationLengths[clip.name] = clip.length;
         }
     }
 
-    public virtual void AnimCallLightning()
+    protected override void Start()
     {
-        Bolt();
-    }
-
-    public virtual void AnimFinishPickup()
-    {
-        BeginDash();
-    }
-
-    public virtual void AnimFinishRecover()
-    {
+        if (board == null || board.roadNum <= 0)
+            return;
+        base.Start();
+        homeRow = Mathf.Clamp(theZombieRow, 0, board.roadNum - 1);
+        homePosition = GetGroundPosition(Lawnf.GetBoxXFromColumn(board.columnNum - 1), homeRow);
+        skillReady = true;
+        ChangeStatus((int)ZombieStatus.Default);
+        MoveTo(homePosition, homeRow);
+        AcquireStormWeather();
         BeginThrow();
+        GameAPP.ChangeMusic(MusicType.SeaBoss);
     }
 
-    public virtual void AnimFinishSummon()
+    public override void Tick(float dt)
     {
-        SetState();
-        _summonTimer = summonInterval;
-        GameAPP.PlaySound((int)SoundType.ThunderLightning);
+        base.Tick(dt);
+        if (anim != null && theStatus != (int)ZombieStatus.Dying)
+            anim.speed = GameAPP.theGameStatus == 0 ? 1f : 0f;
+        if (CanUseSkills) UpdateBallLightning(dt);
     }
 
-    public virtual void AnimFinishThrow()
-    {
-        _skillState = SkillState.Channeling;
-        _stateTimer = lightningDuration;
-        ShowBallLightning();
-    }
-
-    public virtual void AnimPickupTrident()
-    {
-        _skillState = SkillState.PickingUp;
-        _stateTimer = 0.35f;
-        if (weapon != null)
-        {
-            weapon.SetParent(transform, true);
-            weapon.localPosition = Vector3.zero;
-            weapon.localRotation = Quaternion.identity;
-        }
-        ClearBallLightning();
-        GameAPP.PlaySound((int)SoundType.Swing);
-    }
-
-    public virtual void AnimRv() { TriggerBossCrush(); }
-
-    public virtual void AnimShoot()
-    {
-        if (CreateBullet.Instance != null && Board.Instance != null)
-        {
-            var bGo = CreateBullet.Instance.SetBullet(transform.position.x - 0.5f, transform.position.y + 0.4f, theZombieRow, 0, 0);
-            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) { b.isZombieBullet = true; b.theBulletDamage = Mathf.Max(20, theAttackDamage); }
-        }
-    }
-
-    public virtual void AnimSpawn() { SpawnBossReinforcement(); }
-
-    public virtual void AnimSummonDrown()
-    {
-        CreateParticle.SetParticle((int)ParticleType.BigWaterSplats, transform.position, Mathf.Clamp(theZombieRow, 0, 5));
-        SpawnBossReinforcement();
-    }
-
-    public virtual void AnimThrowTrident()
-    {
-        AlignArmPose();
-        GatherPlants();
-        BeginThrow();
-        GameAPP.PlaySound((int)SoundType.RVthrow);
-    }
-
-    public virtual void AnimationFinished()
-    {
-        AnimationTimedOut();
-    }
-
-    public virtual void AnimationTimedOut()
-    {
-        if (_stateTimer > 0f) _stateTimer = Mathf.Max(0f, _stateTimer - Time.deltaTime);
-        if (_skillState != SkillState.Idle && _stateTimer <= 0f)
-        {
-            ClearBallLightning();
-            RestoreRushSprites();
-            _skillState = SkillState.Idle;
-        }
-    }
-
-    public virtual void AttackUpdate()
-    {
-        if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        if (theHealth > 0f)
-        {
-            theSpeed = Mathf.Max(0.35f, theSpeed);
-            transform.position += Vector3.left * (theSpeed * Time.deltaTime);
-        }
-    }
-
-    public virtual void BeginDash()
-    {
-        _skillState = SkillState.Dashing;
-        _stateTimer = dashDuration;
-        if (board != null) UltimateFootballDrownBossEffect.Afterimage(this, board.transform, theZombieRow);
-    }
-
-    public virtual void BeginRush()
-    {
-        _skillState = SkillState.Rushing;
-        _rushStep = 0;
-        _stateTimer = lightningRushStepTime;
-        TriggerBossCrush();
-        NextRushSegment();
-    }
-
-    public virtual void BeginThrow()
-    {
-        _skillState = SkillState.Throwing;
-        _stateTimer = 0.6f;
-        GatherPlants();
-        Vector3 dst = _plantBuffer.Count > 0 && _plantBuffer[0] != null
-            ? _plantBuffer[0].transform.position
-            : transform.position + new Vector3(-4.2f, 0f, 0f);
-        _tridentPos = dst;
-        if (weapon != null)
-        {
-            weapon.position = dst;
-        }
-        ShowBallLightning();
-    }
-
-    public virtual void BindArmPose()
-    {
-        _armUpper = transform.Find("ArmUpper") ?? transform.Find("UpperArm") ?? transform.Find("Arm");
-        _armLower = _armUpper != null ? (_armUpper.Find("ArmLower") ?? _armUpper.Find("LowerArm")) : null;
-        _armHand = _armLower != null ? (_armLower.Find("Hand") ?? _armLower.Find("WeaponSlot")) : weapon;
-    }
-
-    public virtual void Bolt()
-    {
-        Vector3 start = TipPosition();
-        Vector3 end = _plantBuffer.Count > 0 && _plantBuffer[0] != null
-            ? _plantBuffer[0].transform.position
-            : transform.position + new Vector3(-4.5f, 0f, 0f);
-        if (board != null)
-            UltimateFootballDrownBossEffect.Lightning(board.transform, start, end, theZombieRow, 0.25f, 0.08f);
-        if (_plantBuffer.Count > 0 && _plantBuffer[0] != null && _plantBuffer[0].thePlantHealth > 0)
-            _plantBuffer[0].TakeDamage(Mathf.Max(40, lightningDamage));
-        GameAPP.PlaySound((int)SoundType.Lighting);
-    }
-
-    public override void Buttered(float time = 4f, bool sprite = true) { }
-
-    public override void SetFreeze(float time) { }
-
-    public override void SetMindControl(bool mustControl = false) { }
-
-    public override void EatGarlic(Plant plant, float time = 1f, bool withSound = true) { }
-
-    public override void Charred() => TakeDamage((int)DamageType.Explode, 1800);
-
+    protected override void OnAnimatorMove() { }
+    protected override void AttackUpdate() { }
+    protected override void OnTriggerStay2D(Collider2D collision) { }
     public override bool CanAttack(IDamageable target) => false;
 
-    protected override void OnTriggerStay2D(Collider2D collision) { }
+    private void LateUpdate() => AlignArmPose();
 
-    public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
+    private void BindArmPose()
     {
-        long damage = base.GetDamage(theDamage, theDamageType, fix, fromType);
-        return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
+        Transform body = transform.Find("Zombie_polevaulter_body");
+        if (body == null) return;
+
+        var outer = new ArmPoseBinding
+        {
+            upper = body.Find("Zombie_polevaulter_outerarm_upper"),
+            lower = body.Find("Zombie_polevaulter_outerarm_lower"),
+            hand = body.Find("Zombie_outerarm_hand"),
+            upperStart = new Vector3(0.04f, 0.32f),
+            upperEnd = new Vector3(0.04f, -0.34f),
+            lowerStart = new Vector3(0.205f, 0.4f),
+            lowerEnd = new Vector3(-0.14f, -0.3f),
+            wrist = new Vector3(0f, 0.355f)
+        };
+        var inner = new ArmPoseBinding
+        {
+            upper = body.Find("Zombie_polevaulter_innerarm_upper"),
+            lower = body.Find("Zombie_polevaulter_innerarm_lower"),
+            hand = body.Find("Zombie_polevaulter_innerhand"),
+            upperStart = new Vector3(0.27f, 0.035f),
+            upperEnd = new Vector3(-0.27f, -0.055f),
+            lowerStart = new Vector3(0.13f, -0.46f),
+            lowerEnd = new Vector3(0.065f, 0.48f),
+            wrist = new Vector3(0.065f, -0.285f)
+        };
+        armPoseBindings = new[] { outer, inner };
+        foreach (var arm in armPoseBindings)
+        {
+            if (arm.upper != null)
+                arm.shoulder = arm.upper.localPosition
+                    + arm.upper.localRotation * Vector3.Scale(arm.upper.localScale, arm.upperStart);
+        }
+        if (weapon != null) weaponGrip = weapon.Find("Grip");
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage) =>
-        Lawnf.ToInt(GetDamage(damage, type));
-
-    public virtual void CanAttack()
+    private void AlignArmPose()
     {
-        var a = anim; if (a != null) a.SetBool("isAttacking", false);
+        if (armPoseBindings == null) return;
+        foreach (var arm in armPoseBindings)
+        {
+            if (arm.upper == null || arm.lower == null || arm.hand == null) continue;
+            arm.upper.localPosition = arm.shoulder
+                - arm.upper.localRotation * Vector3.Scale(arm.upper.localScale, arm.upperStart);
+            arm.lower.position = arm.upper.TransformPoint(arm.upperEnd) - arm.lower.TransformVector(arm.lowerStart);
+            arm.hand.position = arm.lower.TransformPoint(arm.lowerEnd) - arm.hand.TransformVector(arm.wrist);
+        }
+
+        if (weapon == null || weaponGrip == null || armPoseBindings[0].hand == null) return;
+        Vector3 grip = armPoseBindings[0].hand.TransformPoint(new Vector3(-0.035f, -0.07f));
+        if (armPoseBindings[1].hand != null)
+        {
+            float blend = Mathf.Clamp01((2.85f - weaponGrip.localPosition.x) / 2.85f);
+            Vector3 otherGrip = armPoseBindings[1].hand.TransformPoint(new Vector3(0f, 0.03f));
+            grip = Vector3.Lerp(grip, otherGrip, blend);
+        }
+        weapon.position = grip - weapon.TransformVector(weaponGrip.localPosition);
     }
 
-    public virtual void ClearBallLightning()
+    protected override void ZombieUpdate(float dt)
     {
-        if (_ballGlowGo != null)
+        if (!CanUseSkills) return;
+
+        stateTime += dt;
+        UpdatePickupAttachment(dt);
+        skillEffects.RemoveAll(effect => effect == null);
+        switch (skillState)
         {
-            if (Application.isPlaying) Destroy(_ballGlowGo);
-            else DestroyImmediate(_ballGlowGo);
-            _ballGlowGo = null;
-            _ballGlowRenderer = null;
-        }
-        if (_ballGlowSprite != null)
-        {
-            if (Application.isPlaying) Destroy(_ballGlowSprite);
-            else DestroyImmediate(_ballGlowSprite);
-            _ballGlowSprite = null;
-        }
-        if (_ballGlowTex != null)
-        {
-            if (Application.isPlaying) Destroy(_ballGlowTex);
-            else DestroyImmediate(_ballGlowTex);
-            _ballGlowTex = null;
+            case SkillState.Throw:
+                if (AnimationTimedOut("throw")) AnimThrowTrident();
+                break;
+            case SkillState.Flight:
+                UpdateFlight();
+                break;
+            case SkillState.Wait:
+            case SkillState.Summon:
+                UpdateWaiting(dt);
+                break;
+            case SkillState.Strike:
+                if (AnimationFinished("dashReady")) BeginDash(false);
+                break;
+            case SkillState.DashOut:
+            case SkillState.DashBack:
+                UpdateDash(dt);
+                break;
+            case SkillState.Pickup:
+                if (AnimationTimedOut("pickup"))
+                {
+                    AnimPickupTrident();
+                    AnimFinishPickup();
+                }
+                break;
+            case SkillState.Raise:
+                if (AnimationTimedOut("raise")) AnimCallLightning();
+                break;
+            case SkillState.Channel:
+                UpdateChannel(dt);
+                break;
+            case SkillState.Rush:
+                UpdateRush();
+                break;
+            case SkillState.Recover:
+                if (AnimationTimedOut("recover")) AnimFinishRecover();
+                break;
         }
     }
 
-    public virtual void ClearSkill()
+    private void SetState(SkillState state, string animation = null)
+    {
+        skillState = state;
+        stateTime = 0f;
+        eventHandled = false;
+        if (animation == null || anim == null || anim.runtimeAnimatorController == null)
+            return;
+        foreach (var parameter in anim.parameters)
+        {
+            if (parameter.type == AnimatorControllerParameterType.Trigger && parameter.name != "GoDie")
+                anim.ResetTrigger(parameter.nameHash);
+        }
+        anim.SetTrigger(animation);
+    }
+
+    private bool AnimationTimedOut(string name)
+    {
+        float duration = animationLengths.TryGetValue(name, out float length) ? length : 0.8f;
+        return stateTime >= duration + 0.2f;
+    }
+
+    private bool AnimationFinished(string name)
+    {
+        if (anim != null && anim.isInitialized)
+        {
+            AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(0);
+            if (state.shortNameHash == Animator.StringToHash(name) && state.normalizedTime >= 0.96f)
+                return true;
+        }
+        return AnimationTimedOut(name);
+    }
+
+    private Vector3 GetGroundPosition(float x, int row)
+    {
+        float y = board.SceneLayout?.HeightAtX(row, x)
+            ?? (Mouse.Instance != null ? Mouse.Instance.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row));
+        if (board.boardTag.isRoof) y += 0.3f;
+        return new Vector3(x, y, transform.position.z);
+    }
+
+    private void MoveTo(Vector3 position, int row)
+    {
+        if (row != theZombieRow)
+        {
+            theZombieRow = Mathf.Clamp(row, 0, board.roadNum - 1);
+            if (TryGetComponent<SortingGroup>(out var sorting))
+                sorting.sortingLayerName = $"zombie{board.VisualRow(theZombieRow)}";
+        }
+        AdjustPosition(position);
+        if (TryGetComponent<Rigidbody2D>(out var body))
+        {
+            body.position = transform.position;
+            body.velocity = Vector2.zero;
+        }
+    }
+
+    private int RowAt(Vector3 position)
+    {
+        return board.SceneLayout?.NearestRow(position)
+            ?? (Mouse.Instance != null ? Mouse.Instance.GetRowFromY(position.y) : theZombieRow);
+    }
+
+    private void FaceDirection(bool right)
+    {
+        towards = right ? 1 : 0;
+        transform.rotation = Quaternion.Euler(0f, right ? 180f : 0f, 0f);
+    }
+
+    private void GatherPlants(bool inFront = false)
+    {
+        plantBuffer.Clear();
+        foreach (Plant plant in Lawnf.GetAllPlants(board))
+        {
+            if (plant == null || plant.thePlantHealth <= 0 || !plant.gameObject.activeInHierarchy ||
+                plant.shadow == null || plant.thePlantColumn < 0 || plant.thePlantColumn >= board.columnNum)
+                continue;
+            Vector3 foot = PlantPosition(plant);
+            if (!inFront || foot.x < homePosition.x - 0.1f)
+                plantBuffer.Add(plant);
+        }
+    }
+
+    private static Vector3 PlantPosition(Plant plant) =>
+        plant.shadow != null ? plant.shadow.transform.position : plant.transform.position;
+
+    private void BeginThrow()
     {
         RestoreRushSprites();
         ClearBallLightning();
-        _plantBuffer.Clear();
-        _skillState = SkillState.Idle;
+        MoveTo(homePosition, homeRow);
+        FaceDirection(false);
+        if (weapon != null) weapon.gameObject.SetActive(true);
+        throwRecovered = false;
+        tridentLanded = false;
+        lightningTarget = null;
+        SetState(SkillState.Throw, "throw");
     }
 
-    public virtual void EatGarlic()
+    public void AnimThrowTrident()
     {
-        if (theStatus == 1) return; // 4.1 boss immunity
-    }
+        if (!CanUseSkills || skillState != SkillState.Throw || eventHandled) return;
 
-    public virtual void FaceDirection()
-    {
-        MoveTo();
-    }
-
-    public virtual void GatherPlants()
-    {
-        _plantBuffer.Clear();
-        var b = board != null ? board : Board.Instance;
-        if (b == null || b.plantArray == null) return;
-        foreach (var go in b.plantArray)
-        {
-            if (go == null || !go.TryGetComponent<Plant>(out var p) || p.thePlantHealth <= 0) continue;
-            if (Mathf.Abs(p.thePlantRow - theZombieRow) <= 1 && p.transform.position.x <= transform.position.x + 1.5f)
-                _plantBuffer.Add(p);
-        }
-        _plantBuffer.Sort((a, c) =>
-        {
-            float da = Vector2.SqrMagnitude((Vector2)a.transform.position - (Vector2)transform.position);
-            float dc = Vector2.SqrMagnitude((Vector2)c.transform.position - (Vector2)transform.position);
-            return da.CompareTo(dc);
-        });
-    }
-
-    public virtual void GetDamage()
-    {
-        if (theHealth <= 0) return;
-        if (_stormWeather != null && _stormWeather.flash != null)
-            _stormWeather.flashTimer = 0.08f;
-    }
-
-    public virtual void GetGroundPosition()
-    {
-        _homePos = new Vector3(transform.position.x, Lawnf.GetBoxYFromRow(Mathf.Clamp(theZombieRow, 0, 5)), transform.position.z);
-        _tridentPos = _homePos + new Vector3(-3.5f, 0f, 0f);
-    }
-
-    public override void KnockBack(float distance = 1f, int reason = 0) { }
-
-    public virtual void LateUpdate()
-    {
         AlignArmPose();
-    }
-
-    public virtual void MakeBallSprite()
-    {
-        if (_ballGlowTex == null)
+        GatherPlants(inFront: true);
+        Plant target = plantBuffer.Count > 0 ? plantBuffer[Random.Range(0, plantBuffer.Count)] : null;
+        tridentRow = target != null ? target.thePlantRow : homeRow;
+        tridentPosition = GetGroundPosition(Lawnf.GetBoxXFromColumn(target != null ? target.thePlantColumn : 0), tridentRow);
+        flightStart = weapon != null ? weapon.position : TipPosition();
+        flightRotation = weapon != null ? weapon.rotation : transform.rotation;
+        if (weapon != null)
         {
-            const int size = 64;
-            _ballGlowTex = new Texture2D(size, size, TextureFormat.RGBA32, false) { name = "BossBallLightningGlow" };
-            var pixels = new Color[size * size];
-            float half = (size - 1) * 0.5f;
-            for (int y = 0; y < size; y++)
-            {
-                for (int x = 0; x < size; x++)
-                {
-                    float dx = (x - half) / half;
-                    float dy = (y - half) / half;
-                    float r = Mathf.Sqrt(dx * dx + dy * dy);
-                    float a = Mathf.Clamp01(1f - r);
-                    pixels[y * size + x] = new Color(0.45f, 0.88f, 1f, a * a);
-                }
-            }
-            _ballGlowTex.SetPixels(pixels);
-            _ballGlowTex.Apply();
+            thrownWeapon = Instantiate(weapon, board.transform);
+            thrownWeapon.name = "BossTrident";
+            thrownWeapon.SetPositionAndRotation(weapon.position, weapon.rotation);
+            thrownWeapon.localScale = weapon.lossyScale;
+            if (weaponTip != null)
+                tipOffset = Quaternion.Inverse(flightRotation) * (weaponTip.position - weapon.position);
+            var sorting = thrownWeapon.GetComponent<SortingGroup>() ?? thrownWeapon.gameObject.AddComponent<SortingGroup>();
+            sorting.sortingLayerName = $"zombie{board.VisualRow(tridentRow)}";
+            sorting.sortingOrder = 100;
+            weapon.gameObject.SetActive(false);
         }
-        if (_ballGlowSprite == null)
-            _ballGlowSprite = Sprite.Create(_ballGlowTex, new Rect(0, 0, _ballGlowTex.width, _ballGlowTex.height), new Vector2(0.5f, 0.5f), 64f);
+        flightDuration = Mathf.Clamp(Vector3.Distance(flightStart, tridentPosition) / Mathf.Max(6f, tridentFlightSpeed), 0.46f, 1.05f);
+        flightHeight = Mathf.Max(0.4f, tridentArcHeight + Mathf.Abs(tridentPosition.x - flightStart.x) * 0.045f);
+        SetState(SkillState.Flight);
+        GameAPP.PlaySound((int)SoundType.RVthrow, 0.5f, 1f);
     }
 
-    public virtual void MoveTo()
+    public void AnimFinishThrow()
     {
-        if (theStatus != 1 && GameAPP.theGameStatus == 0 && TryGetComponent<Rigidbody2D>(out var _rb))
-            _rb.velocity = new Vector2(-Mathf.Max(0.4f, theSpeed), 0f);
+        if (CanUseSkills) throwRecovered = true;
     }
 
-    public virtual void NextRushSegment()
+    private void UpdateFlight()
     {
-        int count = lightningRushCount;
-        if (_rushStep >= count)
+        float t = Mathf.Clamp01(stateTime / flightDuration);
+        Vector3 position = Vector3.Lerp(flightStart, tridentPosition, t) + Vector3.up * (4f * flightHeight * t * (1f - t));
+        Vector3 velocity = tridentPosition - flightStart + Vector3.up * (4f * flightHeight * (1f - 2f * t));
+        float angle = Mathf.Atan2(velocity.y, velocity.x) * Mathf.Rad2Deg + 180f;
+        Quaternion rotation = Quaternion.Slerp(flightRotation, Quaternion.Euler(0f, 0f, angle), Mathf.SmoothStep(0f, 1f, t / 0.18f));
+        if (thrownWeapon != null)
+            thrownWeapon.SetPositionAndRotation(position - rotation * tipOffset, rotation);
+        if (t < 1f) return;
+        if (!tridentLanded)
         {
-            RestoreRushSprites();
-            _skillState = SkillState.Idle;
+            tridentLanded = true;
+            landingRotation = rotation;
+            foreach (Plant plant in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(tridentPosition.x), tridentRow))
+                if (plant != null) plant.TakeDamage(1000000, (int)DamageType.MaxDamage);
+            ParticleManager.Instance?.SetParticle((int)ParticleType.WaterSplats, tridentPosition, tridentRow);
+        }
+        if (throwRecovered || stateTime >= flightDuration + 0.2f)
+        {
+            groundTime = 0f;
+            summonTime = 0f;
+            SetState(SkillState.Wait);
+        }
+    }
+
+    private void UpdateWaiting(float dt)
+    {
+        groundTime += dt;
+        summonTime += dt;
+        if (thrownWeapon != null)
+        {
+            float sway = 4f * Mathf.Exp(-9f * groundTime) * Mathf.Sin(28f * groundTime);
+            Quaternion rotation = landingRotation * Quaternion.Euler(0f, 0f, sway);
+            thrownWeapon.SetPositionAndRotation(tridentPosition - rotation * tipOffset, rotation);
+        }
+        if (skillState == SkillState.Summon)
+        {
+            if (AnimationTimedOut("summon"))
+            {
+                AnimSummonDrown();
+                AnimFinishSummon();
+            }
             return;
         }
-        _rushStep++;
-        _stateTimer = lightningRushStepTime;
-        Vector3 prev = transform.position;
-        Vector3 next = prev + new Vector3(-1.35f, 0f, 0f);
-        transform.position = next;
-        if (board != null)
+        if (groundTime >= Mathf.Max(1f, tridentStayTime))
         {
-            UltimateFootballDrownBossEffect.Afterimage(this, board.transform, theZombieRow);
-            UltimateFootballDrownBossEffect.Lightning(board.transform, prev, next, theZombieRow, 0.22f, 0.09f);
+            Bolt(tridentPosition + Vector3.up * 8f, tridentPosition, tridentRow, 0.35f, 0.24f);
+            PlayStormThunder();
+            SetState(SkillState.Strike, "dashReady");
         }
-        float rad = lightningRushRadius;
-        foreach (var p in Lawnf.GetAllPlants(board))
+        else if (summonTime >= Mathf.Max(0.8f, summonInterval))
         {
-            if (p != null && p.thePlantHealth > 0 && Vector2.Distance(p.transform.position, next) <= rad)
-                p.TakeDamage(Mathf.Max(80, lightningDamage));
+            summonTime = 0f;
+            SetState(SkillState.Summon, "summon");
         }
     }
 
-    protected override void OnAnimatorMove()
+    public void AnimSummonDrown()
     {
-        if (anim != null && GameAPP.theGameStatus == 0 && !isStopped && !isFrozen)
+        if (!CanUseSkills || skillState != SkillState.Summon || eventHandled) return;
+        eventHandled = true;
+        float x = Lawnf.GetBoxXFromColumn(board.columnNum - 1);
+        for (int row = 0; row < board.roadNum; row++)
         {
-            Vector3 delta = anim.deltaPosition;
-            if (Mathf.Abs(delta.x) > 0f)
-                transform.position += new Vector3(delta.x, 0f, 0f);
+            ParticleManager.Instance?.SetParticle(11, GetGroundPosition(x, row), row);
+            board.createZombie?.SetZombie(0, row, (int)ZombieType.Drown_c, x, false, ignoreTerrain: true);
         }
-        MoveYUpdate();
+        GameLevel.RogueShooting.ShootingManager.Instance?.BossSpawn(null);
     }
 
-    public virtual void OnDestroy()
+    public void AnimFinishSummon()
+    {
+        if (CanUseSkills && skillState == SkillState.Summon)
+            SetState(SkillState.Wait);
+    }
+
+    private void BeginDash(bool returning)
+    {
+        moveStart = Position;
+        moveEnd = returning ? homePosition : tridentPosition;
+        afterimageTime = 0f;
+        FaceDirection(moveEnd.x > moveStart.x);
+        SetState(returning ? SkillState.DashBack : SkillState.DashOut, returning ? "dashBack" : "dash");
+    }
+
+    private void UpdateDash(float dt)
+    {
+        float t = Mathf.Clamp01(stateTime / Mathf.Max(0.1f, dashDuration));
+        Vector3 position = Vector3.Lerp(moveStart, moveEnd, Mathf.SmoothStep(0f, 1f, t));
+        MoveTo(position, RowAt(position));
+        afterimageTime -= dt;
+        if (afterimageTime <= 0f)
+        {
+            afterimageTime = 0.07f;
+            skillEffects.Add(UltimateFootballDrownBossEffect.Afterimage(this, board.transform, theZombieRow));
+            Bolt(position + Vector3.up * 0.5f, position + Vector3.up * 2f, theZombieRow, 0.15f, 0.05f);
+        }
+        if (t < 1f) return;
+        if (skillState == SkillState.DashOut)
+        {
+            FaceDirection(false);
+            SetState(SkillState.Pickup, "pickup");
+        }
+        else
+        {
+            MoveTo(homePosition, homeRow);
+            FaceDirection(false);
+            SetState(SkillState.Raise, "raise");
+        }
+    }
+
+    public void AnimPickupTrident()
+    {
+        if (!CanUseSkills || skillState != SkillState.Pickup || eventHandled) return;
+        eventHandled = true;
+        AlignArmPose();
+        if (thrownWeapon != null && weapon != null)
+        {
+            pickupStart = thrownWeapon.position;
+            pickupRotation = thrownWeapon.rotation;
+            pickupTime = 0f;
+        }
+        else if (weapon != null)
+        {
+            weapon.gameObject.SetActive(true);
+        }
+        Bolt(tridentPosition, TipPosition(), tridentRow, 0.25f, 0.1f);
+    }
+
+    private void UpdatePickupAttachment(float dt)
+    {
+        if (pickupTime < 0f || thrownWeapon == null || weapon == null) return;
+
+        pickupTime += dt;
+        float t = Mathf.SmoothStep(0f, 1f, pickupTime / 0.12f);
+        thrownWeapon.SetPositionAndRotation(Vector3.Lerp(pickupStart, weapon.position, t),
+            Quaternion.Slerp(pickupRotation, weapon.rotation, t));
+        if (t < 1f) return;
+
+        Destroy(thrownWeapon.gameObject);
+        thrownWeapon = null;
+        pickupTime = -1f;
+        weapon.gameObject.SetActive(true);
+    }
+
+    public void AnimFinishPickup()
+    {
+        if (!CanUseSkills || skillState != SkillState.Pickup) return;
+        AnimPickupTrident();
+        BeginDash(true);
+    }
+
+    public void AnimCallLightning()
+    {
+        if (!CanUseSkills || skillState != SkillState.Raise || eventHandled) return;
+        eventHandled = true;
+        AlignArmPose();
+        Vector3 tip = TipPosition();
+        Bolt(tip + Vector3.up * 8f, tip, homeRow, 0.35f, 0.22f);
+        PlayStormThunder();
+        GatherPlants();
+        if (plantBuffer.Count == 0)
+        {
+            SetState(SkillState.Recover, "recover");
+        }
+        else if (Random.Range(0, 2) != 0)
+        {
+            BeginRush();
+        }
+        else
+        {
+            lightningTarget = plantBuffer[Random.Range(0, plantBuffer.Count)];
+            damageTime = 0f;
+            SetState(SkillState.Channel, "channel");
+        }
+    }
+
+    private void UpdateChannel(float dt)
+    {
+        if (stateTime >= Mathf.Max(0.1f, lightningDuration) || lightningTarget == null || lightningTarget.thePlantHealth <= 0)
+        {
+            SetState(SkillState.Recover, "recover");
+            return;
+        }
+        damageTime -= dt;
+        if (damageTime > 0f) return;
+
+        damageTime += Mathf.Max(0.05f, lightningInterval);
+        float boltDuration = Mathf.Max(0.1f, lightningInterval);
+        Vector3 hit = PlantPosition(lightningTarget) + Vector3.up * 0.5f;
+        Bolt(hit + Vector3.up * 8f, hit, lightningTarget.thePlantRow, boltDuration, 0.16f);
+        lightningTarget.TakeDamage(lightningDamage, (int)DamageType.CherryExplode);
+        lightningTarget.FlashOnce();
+    }
+
+    private void BeginRush()
+    {
+        foreach (var effect in skillEffects)
+            if (effect != null && effect.IsAfterimage) Destroy(effect.gameObject);
+        foreach (SpriteRenderer sprite in GetComponentsInChildren<SpriteRenderer>())
+        {
+            if (!sprite.enabled || sprite.forceRenderingOff) continue;
+            sprite.forceRenderingOff = true;
+            rushHiddenSprites.Add(sprite);
+        }
+        rushStep = 0;
+        ShowBallLightning();
+        SetState(SkillState.Rush, "rush");
+        NextRushSegment();
+    }
+
+    private void NextRushSegment()
+    {
+        moveStart = Position;
+        stateTime = 0f;
+        var segmentCount = Mathf.Max(1, lightningRushCount);
+        if (rushStep >= segmentCount)
+        {
+            moveEnd = homePosition;
+            return;
+        }
+
+        int row = Random.Range(0, board.roadNum);
+        int half = Mathf.Max(1, board.columnNum / 2);
+        int column = rushStep == 1 ? Random.Range(0, half) : Random.Range(half, Mathf.Max(half + 1, board.columnNum));
+        column = Mathf.Clamp(column, 0, board.columnNum - 1);
+        moveEnd = GetGroundPosition(Lawnf.GetBoxXFromColumn(column), row);
+    }
+
+    private void UpdateRush()
+    {
+        float t = Mathf.Clamp01(stateTime / Mathf.Max(0.06f, lightningRushStepTime));
+        Vector3 previous = Position;
+        Vector3 position = Vector3.Lerp(moveStart, moveEnd, t);
+        MoveTo(position, RowAt(position));
+
+        GatherPlants();
+        foreach (Plant plant in plantBuffer)
+        {
+            Vector3 foot = PlantPosition(plant);
+            if (DistanceToSegment(foot, previous, position) > Mathf.Max(0.1f, lightningRushRadius)) continue;
+
+            Vector3 hit = foot + Vector3.up * 0.5f;
+            Bolt(hit + Vector3.up * 0.5f, hit, plant.thePlantRow, 0.12f, 0.1f);
+            plant.Die();
+        }
+        if (t < 1f) return;
+
+        if (++rushStep <= Mathf.Max(1, lightningRushCount))
+        {
+            NextRushSegment();
+            return;
+        }
+        MoveTo(homePosition, homeRow);
+        RestoreRushSprites();
+        if (ballTrail != null) ballTrail.emitting = false;
+        ballFadeTime = 0.2f;
+        SetState(SkillState.Recover, "recover");
+    }
+
+    public void AnimFinishRecover()
+    {
+        if (CanUseSkills && skillState == SkillState.Recover) BeginThrow();
+    }
+
+    private void RestoreRushSprites()
+    {
+        foreach (SpriteRenderer sprite in rushHiddenSprites)
+            if (sprite != null) sprite.forceRenderingOff = false;
+        rushHiddenSprites.Clear();
+    }
+
+    protected static float DistanceToSegment(Vector2 point, Vector2 start, Vector2 end)
+    {
+        Vector2 segment = end - start;
+        float lengthSquared = segment.sqrMagnitude;
+        if (lengthSquared <= 0.0001f) return Vector2.Distance(point, start);
+        float projection = Mathf.Clamp01(Vector2.Dot(point - start, segment) / lengthSquared);
+        return Vector2.Distance(point, start + segment * projection);
+    }
+
+    private Vector3 TipPosition()
+    {
+        if (thrownWeapon != null) return thrownWeapon.position + thrownWeapon.rotation * tipOffset;
+        if (weaponTip != null) return weaponTip.position;
+        if (weaponGrip != null) return weaponGrip.position;
+        if (weapon != null) return weapon.position;
+        return transform.position + new Vector3(-0.9f, 0.7f, 0f);
+    }
+
+    private void Bolt(Vector3 start, Vector3 end, int row, float duration, float width)
+    {
+        skillEffects.Add(UltimateFootballDrownBossEffect.Lightning(board.transform, start, end,
+            board.VisualRow(row), duration, width));
+    }
+
+    private void ShowBallLightning()
+    {
+        if (ballLightning != null) return;
+
+        ballLightning = new GameObject("BossBallLightning");
+        ballLightning.transform.SetParent(board.transform, false);
+        ballLightning.transform.position = (Vector3)Position + Vector3.up * 0.5f;
+        ballSprite = CreateGlowSprite(64, out ballTexture);
+        ballGlow = MakeBallSprite("Glow", 1.25f, 149, new Color(0.32f, 0.75f, 1f, 0.8f));
+        ballCore = MakeBallSprite("Core", 0.55f, 150, Color.white);
+        var shader = Shader.Find("Sprites/Default");
+        if (shader != null)
+        {
+            ballMaterial = new Material(shader);
+            ballTrail = ballLightning.AddComponent<TrailRenderer>();
+            ballTrail.sharedMaterial = ballMaterial;
+            ballTrail.time = 0.2f;
+            ballTrail.startWidth = 0.35f;
+            ballTrail.endWidth = 0f;
+            ballTrail.startColor = new Color(0.5f, 0.85f, 1f, 0.7f);
+            ballTrail.endColor = new Color(0.3f, 0.6f, 1f, 0f);
+        }
+        ballAge = 0f;
+        ballFadeTime = 0f;
+    }
+
+    private SpriteRenderer MakeBallSprite(string spriteName, float size, int order, Color color)
+    {
+        var go = new GameObject(spriteName);
+        go.transform.SetParent(ballLightning.transform, false);
+        go.transform.localScale = Vector3.one * size;
+        var sprite = go.AddComponent<SpriteRenderer>();
+        sprite.sprite = ballSprite;
+        sprite.color = color;
+        sprite.sortingOrder = order;
+        return sprite;
+    }
+
+    private void UpdateBallLightning(float dt)
+    {
+        if (ballLightning == null) return;
+        if (skillState != SkillState.Rush)
+        {
+            ballFadeTime -= dt;
+            if (ballFadeTime <= 0f)
+            {
+                ClearBallLightning();
+                return;
+            }
+        }
+        ballAge += dt;
+        ballLightning.transform.position = (Vector3)Position + Vector3.up * 0.5f;
+        float scale = 1f + 0.12f * Mathf.Sin(ballAge * 30f);
+        ballLightning.transform.localScale = Vector3.one * scale;
+        string layer = $"particle{board.VisualRow(theZombieRow)}";
+        ballGlow.sortingLayerName = ballCore.sortingLayerName = layer;
+        ballGlow.color = new Color(0.32f, 0.75f, 1f, skillState == SkillState.Rush ? 0.8f : ballFadeTime * 4f);
+        if (ballTrail != null) ballTrail.sortingLayerName = layer;
+    }
+
+    private void ClearBallLightning()
+    {
+        if (ballLightning != null) Destroy(ballLightning);
+        if (ballSprite != null) Destroy(ballSprite);
+        if (ballTexture != null) Destroy(ballTexture);
+        if (ballMaterial != null) Destroy(ballMaterial);
+        ballLightning = null;
+        ballGlow = null;
+        ballCore = null;
+        ballTrail = null;
+        ballSprite = null;
+        ballTexture = null;
+        ballMaterial = null;
+    }
+
+    private void AcquireStormWeather()
+    {
+        if (board == null || !skillReady) return;
+        if (storm == null || storm.board != board)
+        {
+            if (storm != null) DisposeStormWeather(storm);
+            storm = CreateStormWeather();
+            storm.bosses.Add(this);
+            board.StartCoroutine(StormWeatherUpdate(storm));
+            return;
+        }
+        storm.bosses.Add(this);
+    }
+
+    private void ReleaseStormWeather()
+    {
+        storm?.bosses.Remove(this);
+    }
+
+    private StormWeather CreateStormWeather()
+    {
+        var data = new StormWeather
+        {
+            board = board,
+            root = new GameObject("DrownBossStormWeather"),
+            fadeIn = Mathf.Max(0.1f, stormFadeInTime),
+            fadeOut = Mathf.Max(0.1f, stormFadeOutTime),
+            rainVolume = stormRainVolume,
+            thunderVolume = stormThunderVolume,
+            nextThunder = 4f
+        };
+        data.root.transform.SetParent(board.transform, false);
+        data.solid = CreateGlowSprite(4, out data.texture, solid: true);
+        data.shade = CreateWeatherSprite(data, "Overcast", data.solid, 500);
+        data.flash = CreateWeatherSprite(data, "ThunderFlash", data.solid, 501);
+
+        var cloudSprite = Resources.Load<Sprite>("shaders/sun/smoke_cloudy");
+        if (cloudSprite != null)
+        {
+            for (int i = 0; i < 4; i++)
+                data.clouds.Add(CreateWeatherSprite(data, $"DarkCloud{i}", cloudSprite, 499));
+        }
+        data.rain = CreateStormParticles(data, "Rain", false, out data.rainMaterial);
+        data.ripples = CreateStormParticles(data, "RainRipples", true, out data.rippleMaterial);
+        data.rainClip = CreateRainSound();
+        data.rainAudio = data.root.AddComponent<AudioSource>();
+        data.rainAudio.clip = data.rainClip;
+        data.rainAudio.playOnAwake = false;
+        data.rainAudio.loop = true;
+        data.rainAudio.volume = 0f;
+        data.rainAudio.Play();
+        data.thunder = data.root.AddComponent<AudioSource>();
+        data.thunder.playOnAwake = false;
+        data.thunder.clip = GameAPP.audioPrefab[(int)SoundType.ThunderLightning];
+
+        foreach (RainControl rain in board.GetComponentsInChildren<RainControl>())
+        {
+            if (rain.enabled)
+            {
+                data.suspendedRain.Add(rain);
+                rain.enabled = false;
+            }
+            if (rain.particle != null && rain.particle.isPlaying)
+            {
+                data.suspendedParticles.Add(rain.particle);
+                rain.particle.Pause();
+            }
+            if (rain.audioSource != null && rain.audioSource.isPlaying)
+            {
+                data.suspendedAudio.Add(rain.audioSource);
+                rain.audioSource.Pause();
+            }
+        }
+        return data;
+    }
+
+    private static Sprite CreateGlowSprite(int size, out Texture2D texture, bool solid = false)
+    {
+        texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var pixels = new Color[size * size];
+        float half = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+        {
+            float distance = new Vector2((x - half) / half, (y - half) / half).magnitude;
+            float alpha = solid ? 1f : Mathf.Pow(Mathf.Clamp01(1f - distance), 2f);
+            pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+        }
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), size);
+    }
+
+    private static SpriteRenderer CreateWeatherSprite(StormWeather data, string name, Sprite sprite, int order)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(data.root.transform, false);
+        var renderer = go.AddComponent<SpriteRenderer>();
+        renderer.sprite = sprite;
+        renderer.sortingOrder = order;
+        renderer.color = Color.clear;
+        return renderer;
+    }
+
+    private static ParticleSystem CreateStormParticles(StormWeather data, string name, bool ripple, out Material material)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(data.root.transform, false);
+        var particles = go.AddComponent<ParticleSystem>();
+        particles.Stop();
+        var main = particles.main;
+        main.loop = true;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.startLifetime = ripple ? 0.38f : 1.25f;
+        main.startSize = ripple ? 0.14f : 0.055f;
+        main.startSpeed = 0f;
+        main.startColor = new Color(0.65f, 0.8f, 1f, ripple ? 0.2f : 0.45f);
+        var shape = particles.shape;
+        shape.shapeType = ParticleSystemShapeType.Box;
+        shape.scale = ripple ? new Vector3(16f, 7f, 0.2f) : new Vector3(24f, 0.2f, 0.2f);
+        var velocity = particles.velocityOverLifetime;
+        velocity.enabled = !ripple;
+        velocity.x = -2.5f;
+        velocity.y = -14f;
+        var emission = particles.emission;
+        emission.rateOverTime = 0f;
+        var renderer = particles.GetComponent<ParticleSystemRenderer>();
+        renderer.sortingOrder = ripple ? 498 : 502;
+        renderer.renderMode = ripple ? ParticleSystemRenderMode.Billboard : ParticleSystemRenderMode.Stretch;
+        renderer.lengthScale = 7f;
+        var shader = Shader.Find("Sprites/Default");
+        material = shader != null ? new Material(shader) : null;
+        var sprite = Resources.Load<Sprite>(ripple ? "image/rain/Rain_circle" : "image/rain/Rain");
+        if (material != null)
+        {
+            if (sprite != null) material.mainTexture = sprite.texture;
+            renderer.sharedMaterial = material;
+        }
+        particles.Play();
+        return particles;
+    }
+
+    private static AudioClip CreateRainSound()
+    {
+        const int rate = 22050;
+        var samples = new float[rate * 2];
+        var noise = new System.Random(339);
+        float smooth = 0f;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float sample = (float)(noise.NextDouble() * 2.0 - 1.0);
+            smooth = 0.96f * smooth + 0.04f * sample;
+            samples[i] = 0.35f * sample + 0.65f * smooth;
+        }
+        var clip = AudioClip.Create("DrownBoss Rain", samples.Length, 1, rate, false);
+        clip.SetData(samples, 0);
+        return clip;
+    }
+
+    private static IEnumerator StormWeatherUpdate(StormWeather data)
+    {
+        try
+        {
+            while (storm == data && data.root != null)
+            {
+                data.bosses.RemoveWhere(boss => boss == null || boss.theStatus == (int)ZombieStatus.Dying);
+                float dt = Time.unscaledDeltaTime;
+                bool active = data.board != null && !data.board.over && data.bosses.Count > 0;
+                bool paused = Time.timeScale <= 0f && active;
+                if (!paused)
+                {
+                    data.intensity = Mathf.MoveTowards(data.intensity, active ? 1f : 0f, dt / (active ? data.fadeIn : data.fadeOut));
+                    data.clock += dt;
+                    data.flashTime = Mathf.Max(0f, data.flashTime - dt);
+                    if (active && data.clock >= data.nextThunder)
+                    {
+                        PlayStormThunder();
+                        data.nextThunder = data.clock + Random.Range(4f, 8f);
+                    }
+                    UpdateStormVisuals(data);
+                }
+
+                if (paused && data.rain.isPlaying)
+                {
+                    data.rain.Pause();
+                    data.ripples.Pause();
+                    data.rainAudio.Pause();
+                    data.thunder.Pause();
+                }
+                else if (!paused && data.rain.isPaused)
+                {
+                    data.rain.Play();
+                    data.ripples.Play();
+                    data.rainAudio.UnPause();
+                    data.thunder.UnPause();
+                }
+
+                if (!active && data.intensity <= 0f) break;
+                yield return null;
+            }
+        }
+        finally
+        {
+            if (storm == data) DisposeStormWeather(data);
+        }
+    }
+
+    private static void UpdateStormVisuals(StormWeather data)
+    {
+        Vector3 center = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+        center.z = 0f;
+        Vector3 size = new Vector3(34f, 20f, 1f);
+        data.shade.transform.position = data.flash.transform.position = center;
+        data.shade.transform.localScale = data.flash.transform.localScale = size;
+        data.shade.color = new Color(0.07f, 0.14f, 0.25f, data.intensity * 0.42f);
+        data.flash.color = new Color(0.75f, 0.92f, 1f, Mathf.Clamp01(data.flashTime / 0.2f) * 0.15f * data.intensity);
+
+        for (int i = 0; i < data.clouds.Count; i++)
+        {
+            var cloud = data.clouds[i];
+            float x = Mathf.Repeat(data.clock * 0.25f + 7f * i, 28f) - 14f;
+            cloud.transform.position = center + new Vector3(x, 3.3f + i * 0.25f, 0f);
+            cloud.transform.localScale = Vector3.one * 1.7f;
+            cloud.color = new Color(0.14f, 0.19f, 0.31f, data.intensity * 0.29f);
+        }
+        data.rain.transform.position = center + Vector3.up * 7f;
+        data.ripples.transform.position = center;
+        var rain = data.rain.emission;
+        var ripples = data.ripples.emission;
+        rain.rateOverTime = data.intensity * 260f;
+        ripples.rateOverTime = data.intensity * 34f;
+        data.rainAudio.volume = data.intensity * data.rainVolume * GameAPP.gameSoundVolume;
+    }
+
+    private static void PlayStormThunder()
+    {
+        if (storm == null || storm.root == null || storm.flashTime > 0f) return;
+        storm.flashTime = 0.2f;
+        if (storm.thunder.clip == null) return;
+        storm.thunder.volume = storm.thunderVolume * GameAPP.gameSoundVolume;
+        storm.thunder.pitch = Random.Range(0.85f, 1.05f);
+        storm.thunder.Play();
+    }
+
+    private static void DisposeStormWeather(StormWeather data)
+    {
+        if (storm == data) storm = null;
+        foreach (RainControl rain in data.suspendedRain)
+            if (rain != null) rain.enabled = true;
+        foreach (ParticleSystem particle in data.suspendedParticles)
+            if (particle != null) particle.Play();
+        foreach (AudioSource audio in data.suspendedAudio)
+            if (audio != null) audio.UnPause();
+
+        if (data.root != null) Destroy(data.root);
+        if (data.rainClip != null) Destroy(data.rainClip);
+        if (data.rainMaterial != null) Destroy(data.rainMaterial);
+        if (data.rippleMaterial != null) Destroy(data.rippleMaterial);
+        if (data.solid != null) Destroy(data.solid);
+        if (data.texture != null) Destroy(data.texture);
+    }
+
+    private void OnEnable()
+    {
+        if (skillReady && theStatus != (int)ZombieStatus.Dying) AcquireStormWeather();
+        if (ballLightning != null && skillState == SkillState.Rush) ballLightning.SetActive(true);
+    }
+
+    private void OnDisable()
+    {
+        ReleaseStormWeather();
+        if (ballLightning != null) ballLightning.SetActive(false);
+    }
+
+    private void OnDestroy()
     {
         ReleaseStormWeather();
         ClearSkill();
     }
 
-    public virtual void OnDisable()
+    private void ClearSkill()
     {
-        ReleaseStormWeather();
-    }
-
-    public virtual void OnEnable()
-    {
-        AcquireStormWeather();
-    }
-
-    public virtual void ReleaseStormWeather()
-    {
-        if (_stormWeather == null) return;
-        _stormWeather.bosses.Remove(this);
-        if (_stormWeather.bosses.Count == 0)
-        {
-            if (_stormWeather.root != null)
-            {
-                if (Application.isPlaying) Destroy(_stormWeather.root);
-                else DestroyImmediate(_stormWeather.root);
-            }
-            if (_stormWeather.solidSprite != null)
-            {
-                if (Application.isPlaying) Destroy(_stormWeather.solidSprite);
-                else DestroyImmediate(_stormWeather.solidSprite);
-            }
-            if (_stormWeather.solidTexture != null)
-            {
-                if (Application.isPlaying) Destroy(_stormWeather.solidTexture);
-                else DestroyImmediate(_stormWeather.solidTexture);
-            }
-            _stormWeather = null;
-        }
-    }
-
-    public virtual void RestoreRushSprites()
-    {
-        foreach (var sr in _rushHiddenSprites)
-            if (sr != null) sr.enabled = true;
-        _rushHiddenSprites.Clear();
-    }
-
-    public virtual void SetState()
-    {
-        _skillState = SkillState.Idle;
-        _stateTimer = 0f;
-    }
-
-    public virtual void ShowBallLightning()
-    {
-        MakeBallSprite();
-        if (_ballGlowGo == null)
-        {
-            _ballGlowGo = new GameObject("BossBallLightning");
-            _ballGlowGo.transform.SetParent(board != null ? board.transform : transform, false);
-            _ballGlowRenderer = _ballGlowGo.AddComponent<SpriteRenderer>();
-            _ballGlowRenderer.sprite = _ballGlowSprite;
-            _ballGlowRenderer.sortingLayerName = $"particle{Mathf.Clamp(theZombieRow, 0, 5)}";
-            _ballGlowRenderer.sortingOrder = 150;
-        }
-        _ballGlowGo.transform.position = TipPosition();
-        _ballGlowGo.SetActive(true);
-    }
-
-    public virtual Vector3 TipPosition()
-    {
-        if (weaponTip != null) return weaponTip.position;
-        if (weapon != null) return weapon.position;
-        return _tridentPos != Vector3.zero ? _tridentPos : transform.position + new Vector3(-0.9f, 0.7f, 0f);
-    }
-
-    public virtual void UpdateBallLightning()
-    {
-        if (!HasBallLightning) return;
-        _ballGlowGo.transform.position = TipPosition();
-        float pulse = 1.15f + Mathf.Sin(Time.time * 12f) * 0.25f;
-        _ballGlowGo.transform.localScale = new Vector3(pulse, pulse, 1f);
-        _lightningTimer += Time.deltaTime;
-        float iv = lightningInterval;
-        if (_lightningTimer >= iv)
-        {
-            _lightningTimer = 0f;
-            GatherPlants();
-            Bolt();
-        }
-    }
-
-    public virtual void UpdateChannel()
-    {
-        if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        if (_skillState == SkillState.Channeling)
-        {
-            UpdateBallLightning();
-            _stateTimer -= Time.deltaTime;
-            if (_stateTimer <= 0f) AnimPickupTrident();
-        }
-    }
-
-    public virtual void UpdateDash()
-    {
-        if (board != null && Time.frameCount % 6 == 0)
-            UltimateFootballDrownBossEffect.Afterimage(this, board.transform, theZombieRow);
-        if (_skillState == SkillState.Dashing)
-        {
-            _stateTimer -= Time.deltaTime;
-            if (_stateTimer <= 0f) _skillState = SkillState.Idle;
-        }
-    }
-
-    public virtual void UpdateFlight()
-    {
-        CreateParticle.SetParticle((int)ParticleType.RandomCloud_small, TipPosition(), Mathf.Clamp(theZombieRow, 0, 5));
-        if (weapon != null && _tridentPos != Vector3.zero)
-            weapon.position = Vector3.MoveTowards(weapon.position, _tridentPos, tridentFlightSpeed * Time.deltaTime);
-    }
-
-    public virtual void UpdatePickupAttachment()
-    {
-        if (_skillState == SkillState.PickingUp && weapon != null)
-            weapon.position = Vector3.MoveTowards(weapon.position, transform.position + new Vector3(-0.35f, 0.45f, 0f), 14f * Time.deltaTime);
-    }
-
-    public virtual void UpdateRush()
-    {
-        if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        if (_skillState == SkillState.Rushing)
-        {
-            _stateTimer -= Time.deltaTime;
-            if (_stateTimer <= 0f) NextRushSegment();
-        }
-    }
-
-    public virtual void UpdateWaiting()
-    {
-        if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        _summonTimer -= Time.deltaTime;
-        if (_summonTimer <= 0f)
-        {
-            _summonTimer = summonInterval;
-            AnimSummonDrown();
-        }
-    }
-
-    public virtual void ZombieUpdate()
-    {
-        if (_stormWeather != null && _stormWeather.flash != null)
-        {
-            if (_stormWeather.flashTimer > 0f)
-            {
-                _stormWeather.flashTimer -= Time.deltaTime;
-                _stormWeather.flash.color = new Color(0.75f, 0.92f, 1f, Mathf.Clamp01(_stormWeather.flashTimer * 4f) * 0.45f);
-            }
-            else if (_stormWeather.flash.color.a > 0f)
-            {
-                _stormWeather.flash.color = new Color(0.75f, 0.92f, 1f, 0f);
-            }
-        }
-        UpdatePickupAttachment();
-        UpdateChannel();
-        UpdateRush();
-        AnimationTimedOut();
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = UnityEngine.Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[UnityEngine.Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = UnityEngine.Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        AcquireStormWeather();
-        StormWeatherUpdate();
+        RestoreRushSprites();
+        ClearBallLightning();
+        if (thrownWeapon != null) Destroy(thrownWeapon.gameObject);
+        thrownWeapon = null;
+        foreach (var effect in skillEffects)
+            if (effect != null) Destroy(effect.gameObject);
+        skillEffects.Clear();
+        plantBuffer.Clear();
+        lightningTarget = null;
+        skillReady = false;
     }
 
     protected override void DieEvent()
     {
         ReleaseStormWeather();
+        if (anim != null)
+        {
+            anim.speed = 1f;
+            anim.SetBool("Dead", true);
+        }
         ClearSkill();
         base.DieEvent();
+        if (board != null && !board.over && board.roadType != null)
+            GameAPP.ChangeLawnMusic((int)board.SceneType, Array.IndexOf(board.roadType, (int)BoxType.Water) >= 0);
     }
 
     protected override void BodyTakeDamage(int theDamage)
     {
         theHealth -= theDamage;
-        float ratio = theMaxHealth > 0 ? theHealth / theMaxHealth : 1f;
         foreach (Transform part in changeSprites)
+            if (part != null) Lawnf.ChangeSprite(theHealth, theMaxHealth, part.gameObject);
+    }
+
+    public override void KnockBack(float distance = 1f, int reason = 0) { }
+    public override void SetMindControl(bool mustControl = false) { }
+    public override void SetFreeze(float time) { }
+    public override void Buttered(float time = 4f, bool sprite = true) { }
+    public override void EatGarlic(Plant plant, float time = 1f, bool withSound = true) { }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
+
+    public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
+    {
+        long damage = base.GetDamage(theDamage, theDamageType, fix, fromType);
+        return theDamageType == DamageType.MaxDamage ? Math.Min(damage, 5000L) : damage;
+    }
+
+    public void AnimRv()
+    {
+        if (board == null || theStatus == (int)ZombieStatus.Dying) return;
+        int row = Random.Range(0, board.roadNum);
+        foreach (Plant plant in Lawnf.GetAllPlants(board))
+            if (plant.thePlantRow == row && plant.thePlantColumn >= 6) plant.TakeDamage(500);
+        GameAPP.PlaySound(74);
+    }
+
+    public void AnimShoot()
+    {
+        if (board == null || theStatus == (int)ZombieStatus.Dying || CreateBullet.Instance == null) return;
+
+        Vector3 origin = shoot != null ? shoot.position : transform.position;
+        GameObject shot = CreateBullet.Instance.SetBullet(origin.x, origin.y, theZombieRow, 0, (int)BulletMoveWay.Left);
+        if (shot != null && shot.TryGetComponent<Bullet>(out var bullet))
         {
-            if (part == null || !part.TryGetComponent<SpriteRenderer>(out var sprite)) continue;
-            sprite.enabled = ratio > 2f / 3f;
-            if (part.childCount > 0)
-                part.GetChild(0).gameObject.SetActive(ratio <= 2f / 3f && ratio >= 1f / 3f);
-            if (part.childCount > 1)
-                part.GetChild(1).gameObject.SetActive(ratio < 1f / 3f);
-        }
-    }
-
-    protected virtual SpriteRenderer CreateWeatherSprite(string spriteName, Sprite sprite, int order)
-    {
-        var go = new GameObject(spriteName);
-        if (_stormWeather != null && _stormWeather.root != null) go.transform.SetParent(_stormWeather.root.transform, false);
-        var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = sprite;
-        sr.sortingLayerName = "particle5";
-        sr.sortingOrder = order;
-        return sr;
-    }
-
-    private float flashTimer;
-
-    protected virtual AudioClip CreateRainSound()
-    {
-        int sr = 8000;
-        var clip = AudioClip.Create("StormRain", sr, 1, sr, false);
-        float[] samples = new float[sr];
-        for (int i = 0; i < sr; i++) samples[i] = UnityEngine.Random.Range(-0.08f, 0.08f);
-        clip.SetData(samples, 0);
-        return clip;
-    }
-
-    protected virtual ParticleSystem CreateStormParticles(string pName, Material mat, bool ripple)
-    {
-        var go = new GameObject(pName);
-        if (_stormWeather != null && _stormWeather.root != null) go.transform.SetParent(_stormWeather.root.transform, false);
-        var ps = go.AddComponent<ParticleSystem>();
-        var main = ps.main;
-        main.startLifetime = 0.6f;
-        main.startSpeed = ripple ? 0f : 12f;
-        return ps;
-    }
-
-    protected virtual void CreateStormWeather() => AcquireStormWeather();
-
-    protected virtual void DisposeStormWeather() => ReleaseStormWeather();
-
-    protected virtual void PlayStormThunder() => GameAPP.PlaySound((int)SoundType.ThunderLightning, Mathf.Max(0.2f, stormThunderVolume), 1f);
-
-    protected virtual void UpdateStormVisuals()
-    {
-        if (_stormWeather != null && _stormWeather.flash != null)
-        {
-            flashTimer += Time.unscaledDeltaTime;
-            float a = Mathf.PingPong(flashTimer * 0.4f, 0.12f);
-            _stormWeather.flash.color = new Color(0.75f, 0.92f, 1f, a);
-        }
-    }
-
-    public async void StormWeatherUpdate()
-    {
-        var token = this.GetCancellationTokenOnDestroy();
-        while (!token.IsCancellationRequested && theStatus != 1 && HasActiveStorm)
-        {
-            UpdateStormVisuals();
-            if (UnityEngine.Random.Range(0, 180) == 0) PlayStormThunder();
-            if (await Cysharp.Threading.Tasks.UniTask.Yield(Cysharp.Threading.Tasks.PlayerLoopTiming.Update, token)
-                .SuppressCancellationThrow()) return;
+            bullet.isZombieBullet = true;
+            bullet.theBulletRow = theZombieRow;
+            bullet.Damage = Mathf.Max(1, theAttackDamage);
+            bullet.StraightSpeed = Mathf.Max(4f, bullet.StraightSpeed);
         }
     }
 }

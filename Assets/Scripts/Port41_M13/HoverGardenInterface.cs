@@ -234,11 +234,20 @@ public class HoverGardenInterface : BaseMenu
         return true;
     }
 
-    private void Start()
+    protected override void Awake()
+    {
+        base.Awake();
+        InitializeGardenView();
+    }
+
+    private void Start() => InitializeGardenView();
+
+    private void InitializeGardenView()
     {
         RefreshShopProducts();
-        if (Board.Instance == null) GardenTouchSession.Attach(this, GardenTouchScene.Hover);
-        if (Application.isMobilePlatform)
+        if (Application.isPlaying && Board.Instance == null)
+            GardenTouchSession.Attach(this, GardenTouchScene.Hover);
+        if (Application.isMobilePlatform || IOSDisplayAdapter.UsesLetterbox)
         {
             foreach (var hint in GetComponentsInChildren<TMP_Text>(true))
                 if (hint.text != null && hint.text.Contains("鼠标悬停使植物工作"))

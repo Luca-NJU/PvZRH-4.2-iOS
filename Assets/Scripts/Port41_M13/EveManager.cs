@@ -159,16 +159,28 @@ private IEnumerator GameUpdate()
             {
                 float dt = Time.deltaTime;
                 roundTimer += dt;
-                spawnTimer += dt;
-                if (spawnTimer >= 4.5f)
+                if (newEve)
                 {
-                    spawnTimer = 0f;
-                    SetRandomZombies(Mathf.Min(2f, 1f + roundTimer * 0.02f));
+                    spawnTimer -= dt;
+                    if (spawnTimer < 0f)
+                    {
+                        SetRandomZombies(1f + roundTimer / 30f);
+                        spawnTimer = 5f - 4f * Mathf.Clamp01(roundTimer / 600f);
+                    }
+                }
+                else
+                {
+                    spawnTimer += dt;
+                    if (spawnTimer >= 4.5f)
+                    {
+                        spawnTimer = 0f;
+                        SetRandomZombies(Mathf.Min(2f, 1f + roundTimer * 0.02f));
+                    }
                 }
                 for (int i = 0; i < cyclicTimers.Count; i++)
                     cyclicTimers[i]?.OnUpdate();
 
-                if (roundTimer >= 90f)
+                if (!usesBrainSettlement && roundTimer >= 90f)
                 {
                     RoundOver();
                     yield break;
@@ -273,7 +285,7 @@ public void LoadPlants()
 public void LookBuff(int row)
     {
         EnsureDataInitialized();
-        if (row < 0 || row >= 5) row = newEveData.selectedRow;
+        if (row < 0 || row >= 5) row = Mathf.Clamp(newEveData.selectedRow, 0, 4);
         if (UIResourcesLoader.Push(UIType.EveBuffMenu, out EveBuffMenu menu) != null)
         {
             menu.look = true;
@@ -307,6 +319,7 @@ private void OnGameStart()
         for (int r = 0; r < rows; r++)
         {
             int row = r;
+            newEveData.recoverTimes[row] = newEveData.CheckBuff(EveBuff.事不过三, row) ? 3 : 0;
             var rowPlants = Lawnf.GetPlantsByRow(row);
             int plantCount = rowPlants?.Count ?? 0;
 
@@ -543,22 +556,23 @@ public void RoundOver() => SettleRound(-1);
     {
         for (int row = 0; row < earnedPoints.Length; row++)
             newEveData.GetPoint(row, earnedPoints[row]);
+        int completedRound = newEve ? newEveData.round : newEveData.round + 1;
         newEveData.round++;
         int best = GetMaxPointIndex();
         newEveData.longDamageAdder[best] += 0.3f;
-        InGameText.Instance?.ShowText($"第 {newEveData.round} 轮结束，当前领先：第{best + 1}路（{newEveData.points[best]}分）", 4f, -400f);
+        InGameText.Instance?.ShowText($"第 {completedRound} 轮结束，当前领先：第{best + 1}路（{newEveData.points[best]}分）", 4f, -400f);
         LoadPlants();
-        if (newEveData.round >= 10)
+        if (newEve ? completedRound >= 5 : completedRound >= 10)
         {
             StartCoroutine(GameOver());
             return;
         }
         RandomZombieBuff();
-        IZBottomMenu.Instance?.ChangeString($"第{newEveData.round}轮结束 · 第{best + 1}路领先 · {newEveData.points[best]}分");
+        IZBottomMenu.Instance?.ChangeString($"第{completedRound}轮结束，第{best + 1}路领先，{newEveData.points[best]}分");
         if (board != null && board.isAutoEve && !newEve)
             GameStart();
         else
-            WantSelect();
+            OpenBuffDraft();
     }
 
     private bool CancelRoundTransition()
@@ -584,26 +598,60 @@ public void RoundOver() => SettleRound(-1);
 
 public void SaveCustomIZ()
     {
-        SaveThePlant();
-        InGameText.Instance?.ShowText("已保存当前阵型配置", 3f, -400f);
-    }
-public void SaveThePlant()
-    {
         EnsureDataInitialized();
         if (board == null || roundTransition != null) return;
-        var iz = new IZData
+        var hud = InGameUI_IZ.Instance;
+        var roster = hud?.seed?.Where(slot => slot != null)
+            .SelectMany(slot => slot.GetComponentsInChildren<IZECard>(true))
+            .Where(card => card.gameObject.activeSelf).Select(card => (ZombieType)card.theZombieType)
+            .Distinct().ToList();
+        if ((roster == null || roster.Count == 0) && hud?.customCards != null)
+            roster = hud.customCards.Distinct().ToList();
+        if (roster == null || roster.Count == 0)
+        {
+            InGameText.Instance?.ShowText("请先选择僵尸卡片再保存关卡", 3f, -400f);
+            return;
+        }
+        var iz = CaptureFormation();
+        iz.zombietTypes = roster;
+        iz.dropSunPerPlant = board.config?.izDropCount ?? 0;
+        iz.redlineColumn = board.config?.redLineColumn ?? 5;
+        iz.recommendDifficulty = GameAPP.config?.difficulty ?? 0;
+        var store = EvolutionSaveProfiles.Current.LegacySaves();
+        if (!store.TrySave("CustomIZ.json", iz))
+        {
+            InGameText.Instance?.ShowText("关卡保存失败", 3f, -400f);
+            return;
+        }
+        store.TrySave("CustomIZ_EVE.json", iz);
+        InGameText.Instance?.ShowText("已保存，可在我是僵尸的自定义关卡中游玩", 3f, -400f);
+    }
+
+    private IZData CaptureFormation()
+    {
+        return new IZData
         {
             theSun = board.theSun,
             sceneType = board.SceneLayout?.Type ?? (SceneType)GameAPP.theBoardLevel,
-            plants = new List<SavePlantData>()
+            plants = Lawnf.GetAllPlants(board).Where(plant => plant != null)
+                .Select(plant => new SavePlantData(plant)).ToList()
         };
-        foreach (var plant in Lawnf.GetAllPlants(board))
-        {
-            if (plant != null) iz.plants.Add(new SavePlantData(plant));
-        }
-        EvolutionSaveProfiles.Current.LegacySaves().TrySave("CustomIZ_EVE.json", iz);
     }
-public void SelectConfirm() => WantSelect();
+
+    public void SaveThePlant()
+    {
+        EnsureDataInitialized();
+        if (board != null && roundTransition == null)
+            EvolutionSaveProfiles.Current.LegacySaves().TrySave("CustomIZ_EVE.json", CaptureFormation());
+    }
+
+    public void SelectConfirm()
+    {
+        EnsureDataInitialized();
+        if (newEve && newEveData.selectedRow < 0) { WantSelect(); return; }
+        OpenBuffDraft();
+    }
+
 public void SelectTeam(int row)
     {
         EnsureDataInitialized();
@@ -630,6 +678,25 @@ private void SetRandomZombies(float more)
     {
         EnsureDataInitialized();
         if (board == null || CreateZombie.Instance == null) return;
+        if (newEve)
+        {
+            var rowsWithBrains = new HashSet<int>();
+            if (board.brainManager?.brains != null)
+                foreach (var brain in board.brainManager.brains)
+                    if (brain != null && brain.theHealth > 0 && brain.isActiveAndEnabled)
+                        rowsWithBrains.Add(brain.theRow);
+            foreach (var brain in board.GetComponentsInChildren<IZEBrains>())
+                if (brain.isActiveAndEnabled && brain.theHealth > 0) rowsWithBrains.Add(brain.theRow);
+            for (int row = 0; row < Mathf.Min(5, board.roadNum); row++)
+            {
+                if (!rowsWithBrains.Contains(row) || eliminatedRows.Contains(row)) continue;
+                var spawn = CreateZombie.Instance.SetZombie(0, row, (int)ZombieType.RandomZombie, 9.9f, false, true);
+                if (spawn == null || !spawn.TryGetComponent<Zombie>(out var zombie)) continue;
+                zombie.theHealth = (int)(zombie.theHealth * more);
+                zombie.theMaxHealth = (int)(zombie.theMaxHealth * more);
+            }
+            return;
+        }
         int count = Mathf.Clamp(Mathf.RoundToInt(more), 1, 3);
         int[] pool = { 0, 2, 4, 8, 9, 16 };
         int rows = Math.Min(5, board.roadNum);
@@ -666,18 +733,24 @@ public void StartNewEveMode()
         CancelRoundTransition();
         controlsRounds = true;
         newEve = true;
-        newEveData = new NewEveData();
+        newEveData = new NewEveData { round = 1, selectedRow = -1 };
         EnsureDataInitialized();
         ResetPlant();
         WantSelect();
     }
 public void WantSelect()
     {
+        if (board == null && Board.Instance == null) { OpenBuffDraft(); return; }
+        InGameText.Instance?.ShowText("在五个队伍中选择一个，再按确认选择词条", 4f, -400f);
+    }
+
+    private void OpenBuffDraft()
+    {
         EnsureDataInitialized();
         if (pendingBuffMenu) return;
         if (UIResourcesLoader.Push<EveBuffMenu>(UIType.EveBuffMenu, out _) == null)
         {
-            if (board != null) GameStart();
+            InGameText.Instance?.ShowText("无法打开词条选择，请重试", 3f, -400f);
             return;
         }
         // The roster preview can open the same authored picker before a

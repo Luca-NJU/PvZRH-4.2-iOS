@@ -12,6 +12,7 @@ public class DragonPot : CherryPot
     public float damageUpdater;
     public float jalaCD;
     public float cherryCD;
+    private readonly HashSet<Plant> buffedPlants = new HashSet<Plant>();
 
     protected override void Awake()
     {
@@ -55,6 +56,7 @@ public class DragonPot : CherryPot
     }
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
+        ClearDamageBonus();
         Lawnf.SetDroppedCard(transform.position, 0);
     }
     public override void InfluenceByJalapeno()
@@ -80,11 +82,16 @@ public class DragonPot : CherryPot
     }
     public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
+        ClearDamageBonus();
         if (board != null) board.EnsureGridSystem();
+        UpdateDamage();
     }
     protected override void OnUpdate()
     {
         jalaCD = Mathf.Max(0f, jalaCD - Time.deltaTime);
+        damageUpdater -= Time.deltaTime;
+        if (damageUpdater > 0f) return;
+        damageUpdater = 1f;
         UpdateDamage();
     }
     public virtual async void PierdUpdate()
@@ -94,7 +101,7 @@ public class DragonPot : CherryPot
         {
             if (await UniTask.Delay(6000, cancellationToken: token).SuppressCancellationThrow()) return;
             if (board == null || GameAPP.theGameStatus != 0) continue;
-            int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900);
+            int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 900);
             new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: dmg);
             new BoardAction(board).CreateFireLine(thePlantRow, dmg);
         }
@@ -107,8 +114,32 @@ public class DragonPot : CherryPot
     public virtual void UpdateDamage()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
-        var hitZ = Lawnf.GetNearestZombie(transform.position, -1, 0.6f);
-        if (hitZ != null) hitZ.TakeDamage(0, Mathf.Max(10, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40) / 10));
+        buffedPlants.RemoveWhere(plant =>
+        {
+            if (plant == null) return true;
+            if (plant.thePlantColumn == thePlantColumn && plant.thePlantRow == thePlantRow) return false;
+            plant.ModifyDamage(PlantDamageAdder.DragonPot, 0f);
+            return true;
+        });
+
+        foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+        {
+            if (!CanReceiveRecovery(plant) || plant == this || plant.isPot || buffedPlants.Contains(plant)) continue;
+            var type = (MixData.PlantType)plant.thePlantType;
+            bool doubleRecipe = type == MixData.PlantType.CherryJalapeno || CanMixFrom(MixData.PlantType.CherryJalapeno, plant);
+            bool singleRecipe = type is MixData.PlantType.CherryBomb or MixData.PlantType.Jalapeno
+                || CanMixFrom(MixData.PlantType.CherryBomb, plant) || CanMixFrom(MixData.PlantType.Jalapeno, plant);
+            if (!doubleRecipe && !singleRecipe) continue;
+            plant.ModifyDamage(PlantDamageAdder.DragonPot, doubleRecipe ? 2f * nomalAdd : nomalAdd);
+            buffedPlants.Add(plant);
+        }
+    }
+
+    private void ClearDamageBonus()
+    {
+        foreach (var plant in buffedPlants)
+            if (plant != null) plant.ModifyDamage(PlantDamageAdder.DragonPot, 0f);
+        buffedPlants.Clear();
     }
 
     public override void RecoverAll(bool real)

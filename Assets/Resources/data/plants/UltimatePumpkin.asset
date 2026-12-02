@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 200
     maxHealth: 16000
     cd: 50
-    cost: 525
+    cost: 550
   notes: 究极激光南瓜
   layer: Pumpkin
   categories:

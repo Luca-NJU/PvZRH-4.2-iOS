@@ -15,7 +15,7 @@ MonoBehaviour:
   hasStats: 1
   data:
     thePlantType: PotatoPuff
-    attackInterval: 2
+    attackInterval: 1.5
     produceInterval: 0
     attackDamage: 20
     maxHealth: 300

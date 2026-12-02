@@ -25,7 +25,7 @@ public class Thorns : Plant
     public virtual void AnimExplode()
     {
         if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800);
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(85, transform.position, thePlantRow);
         new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: dmg);
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);

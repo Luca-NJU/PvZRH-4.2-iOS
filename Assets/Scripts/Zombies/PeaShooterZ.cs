@@ -9,18 +9,18 @@ public class PeaShooterZ : Zombie
 	[SerializeField]
 	private bool hypnoPea;
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
-		ZombieShootUpdate();
+		base.Tick(dt);
+		ZombieShootUpdate(dt);
 	}
 
-	private void ZombieShootUpdate()
+	private void ZombieShootUpdate(float dt)
 	{
 		if (theStatus == (int)ZombieStatus.Dying || GameAPP.theGameStatus != 0 || beforeDying)
 			return;
 
-		theZombieAttackCountDown -= Time.deltaTime;
+		theZombieAttackCountDown -= dt;
 		if (theZombieAttackCountDown < 0f)
 		{
 			theZombieAttackCountDown = ShotInterval;

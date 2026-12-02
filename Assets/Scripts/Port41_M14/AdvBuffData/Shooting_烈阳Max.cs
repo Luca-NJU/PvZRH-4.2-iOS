@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_烈阳Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13009;
+        public override AdvBuff BuffType => AdvBuff.Shooting_烈阳Max;
         public override string Description => "烈阳-撕裂长空：阳光反应器攻击时额外释放太阳神流星落下";
 
         public Shooting_烈阳Max()

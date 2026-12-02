@@ -66,10 +66,7 @@ public class AdvantureLevelText : MonoBehaviour
             textMesh = GetComponentInChildren<TextMeshProUGUI>(true);
         }
         if (textMesh == null) return;
-        var progress = GameAPP.advLevelCompleted;
-        int next = 1;
-        while (next < 45 && progress != null && next < progress.Length && progress[next])
-            next++;
+        int next = CheckAdv.LoadStage();
         int value = big ? (next - 1) / 9 + 1 : (next - 1) % 9 + 1;
         textMesh.enableWordWrapping = false;
         textMesh.overflowMode = TextOverflowModes.Overflow;

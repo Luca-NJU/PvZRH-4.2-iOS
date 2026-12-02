@@ -58,9 +58,14 @@ public class NightSnowAdvantureMenu : BaseMenu
         base.Awake();
         InitLevels();
     }
-                    private void EnterLevel(NightSnowLevelData level)
+    private void EnterLevel(NightSnowLevelData level)
     {
         if (level == null || !UIModalInput.CanReceive(this)) return;
+        if (!CheckNewAdv.CanEnter(level.LevelNumber))
+        {
+            InGameText.Instance?.ShowText("需要先通关雪原第9关", 3f, -400f);
+            return;
+        }
         CursorChange.SetDefaultCursor();
         GameAPP.PlaySound(8);
         UIMgr.EnterGame((int)level.LevelType, level.LevelNumber);

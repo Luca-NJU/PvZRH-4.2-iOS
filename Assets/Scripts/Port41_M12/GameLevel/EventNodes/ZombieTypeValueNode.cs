@@ -30,7 +30,7 @@ namespace GameLevel.EventNodes
     public class ZombieTypeValueNode : EventNodeBase
     {
         public ZombieType value;
-        public string value_PortName;
+        public string value_PortName = "僵尸类型";
 
         public ZombieTypeValueNode()
         {
@@ -43,7 +43,7 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName, PortType.ZombieType),
+                OutputPort(string.IsNullOrEmpty(value_PortName) ? "僵尸类型" : value_PortName, PortType.ZombieType, legacyName: "value"),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)

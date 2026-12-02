@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 4000
     cd: 30
-    cost: 325
+    cost: 350
   notes: 超级南瓜
   layer: Pumpkin
   categories:

@@ -29,17 +29,17 @@ public static class Port41Round8CatalogTests
 	{
 		Port41Manifest manifest = Port41ContentBootstrap.GetLoadedManifest();
 		Require(manifest != null, "E12 full manifest is unavailable.");
-		RequireCount(manifest.plants.Select(plant => plant.seedType), 633, "evolution plants");
+		RequireCount(manifest.plants.Select(plant => plant.seedType), 653, "evolution plants");
 		RequireCount(manifest.bullets.Select(bullet => bullet.bulletType), 231, "evolution bullets");
-		RequireCount(manifest.zombies.Select(zombie => zombie.zombieType), 199, "evolution zombies");
+		RequireCount(manifest.zombies.Select(zombie => zombie.zombieType), 203, "evolution zombies");
 		int activeRecipes = manifest.recipes.Count(recipe => recipe.result != 0
 			&& MixData.data[recipe.left, recipe.right] == recipe.result);
-		Require(activeRecipes == 926, $"E12 expected 926 active recipes, received {activeRecipes}.");
+		Require(activeRecipes == 970, $"E12 expected 970 active recipes, received {activeRecipes}.");
 
 		AlmanacMgr.PlantData plantText = ReadText<AlmanacMgr.PlantData>("Port41Data/LawnStrings_Port41");
 		ZombieText zombieText = ReadText<ZombieText>("Port41Data/ZombieStrings_Port41");
-		RequireCount(plantText.plants.Select(plant => plant.seedType), 742, "plant almanac entries");
-		RequireCount(zombieText.zombies.Select(zombie => zombie.theZombieType), 239, "zombie almanac entries");
+		RequireCount(plantText.plants.Select(plant => plant.seedType), 762, "plant almanac entries");
+		RequireCount(zombieText.zombies.Select(zombie => zombie.theZombieType), 243, "zombie almanac entries");
 
 		foreach (var row in plantText.plants)
 		{
@@ -99,7 +99,7 @@ public static class Port41Round8CatalogTests
 		}
 		Require(EvolutionZombieIndex.GetPortrait(247) == Resources.Load<Sprite>("Image/Brain"),
 			"E12 the Voodoo Doll's shadow-only prefab must use the labeled generic zombie icon.");
-		Debug.Log("[E12 CATALOG EDIT PASS] Exact 633/231/199/926 manifest; 742 readable plant and 239 zombie entries, flagship previews and negative prices.");
+		Debug.Log($"[E12 CATALOG EDIT PASS] Exact 653/231/203/{activeRecipes} manifest, 762 readable plant and 243 zombie entries, flagship previews and negative prices.");
 	}
 
 	public static IEnumerator RunLive()

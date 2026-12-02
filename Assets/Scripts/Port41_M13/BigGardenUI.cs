@@ -56,6 +56,12 @@ public class BigGardenUI : BaseMenu
     public BigGardenUI()
     {
     }
+    protected override void Awake()
+    {
+        base.Awake();
+        if (Application.isPlaying && Camera.main != null)
+            GardenTouchSession.Attach(this, GardenTouchScene.Big);
+    }
     private void Start() => GardenTouchSession.Attach(this, GardenTouchScene.Big);
     public void QuitGarden() => PopMenu();
 

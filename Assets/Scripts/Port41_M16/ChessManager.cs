@@ -317,7 +317,7 @@ public class ChessManager : MonoBehaviour
             yield break;
         }
         playerRound = true;
-        restMoveTimes = 1;
+        restMoveTimes = 1 + owner.theWave / 5;
         PrepareNextWave();
         UpdateText();
     }

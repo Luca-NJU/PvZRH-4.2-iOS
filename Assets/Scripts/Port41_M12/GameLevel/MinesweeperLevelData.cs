@@ -73,7 +73,22 @@ namespace GameLevel
         {
             base.ReinforcePlant(plant);
             if (plant == null || !TypeMgr.IsPlantern((PlantType)plant.thePlantType)) return;
-            MinesweeperManager.Instance?.GetCell(plant.thePlantRow, plant.thePlantColumn);
+            var ms = MinesweeperManager.Instance;
+            if (ms == null || ms.mineGrid == null) return;
+            int rows = ms.mineGrid.GetLength(0);
+            int cols = ms.mineGrid.GetLength(1);
+            int count = 0;
+            for (int c = plant.thePlantColumn - 2; c <= plant.thePlantColumn + 2; c++)
+            {
+                for (int r = plant.thePlantRow - 2; r <= plant.thePlantRow + 2; r++)
+                {
+                    if (r >= 0 && r < rows && c >= 0 && c < cols && ms.mineGrid[r, c])
+                        count++;
+                }
+            }
+            plant.thePlantMaxHealth = count;
+            plant.thePlantHealth = count;
+            plant.UpdateText();
         }
     }
 }

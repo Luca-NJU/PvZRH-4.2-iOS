@@ -6,7 +6,7 @@ namespace PlaceRule
         {
             if (GameAPP.theBoardType == 1 && (GameAPP.theBoardLevel == 29 || GameAPP.theBoardLevel == 82))
             {
-                return TypeConfiguration.GetPlants(PlantCategory.PuffPlants).Contains(plantType);
+                return PlaceManager.IsPuffCompat(plantType);
             }
             return true;
         }

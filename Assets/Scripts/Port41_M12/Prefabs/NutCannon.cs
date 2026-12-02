@@ -7,6 +7,7 @@ public class NutCannon : MonoBehaviour
 {
     private readonly Queue<PlantType> magazine = new Queue<PlantType>();
     private float shootCooldown;
+    private int? aimPointer;
 
     public Transform cannonPos;
     public Transform shoot;
@@ -59,18 +60,47 @@ public class NutCannon : MonoBehaviour
 
     private void Update()
     {
-        if (GameAPP.theGameStatus != 0) return;
-        if (shootCooldown > 0f) shootCooldown -= Time.deltaTime;
-        if (Camera.main != null && (Input.GetMouseButton(0) || auto))
+        var view = Camera.main;
+        if (view == null || !M16WorldPointer.CanPlay || TouchSkillRouter.ModalOpen)
         {
-            Vector3 wp = Camera.main.ScreenToWorldPoint(Input.mousePosition);
-            Vector2 dir = (Vector2)(wp - transform.position);
-            if (dir.sqrMagnitude > 0.01f)
-            {
-                float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-                transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Clamp(angle, -60f, 60f));
-            }
-            if (Input.GetMouseButtonDown(0) || auto) Shoot();
+            aimPointer = null;
+            return;
         }
+        if (shootCooldown > 0f) shootCooldown -= Time.deltaTime;
+
+        if (aimPointer.HasValue)
+        {
+            int id = aimPointer.Value;
+            if (!M16WorldPointer.TryRead(id, out var screen, out var phase)
+                || phase == TouchPhase.Ended || phase == TouchPhase.Canceled
+                || !view.pixelRect.Contains(screen) || !M16WorldPointer.CanBeginOnLawn(id, screen))
+                aimPointer = null;
+            else if (M16WorldPointer.TryToWorld(view, screen, 0f, out var aim))
+                AimAt(aim);
+        }
+        else if (M16WorldPointer.TryGetPressedLawnPointer(out int pressedId, out var pressedScreen)
+            && view.pixelRect.Contains(pressedScreen) && M16WorldPointer.TryToWorld(view, pressedScreen, 0f, out var pressedAim))
+        {
+            aimPointer = pressedId;
+            AimAt(pressedAim);
+            if (!auto) Shoot();
+        }
+        else if (auto && M16WorldPointer.TouchCount == 0
+            && M16WorldPointer.CanBeginOnLawn(M16WorldPointer.MouseId, Input.mousePosition)
+            && M16WorldPointer.TryToWorld(view, Input.mousePosition, 0f, out var mouseAim))
+        {
+            AimAt(mouseAim);
+        }
+        if (auto) Shoot();
+    }
+
+    private void OnDisable() => aimPointer = null;
+
+    private void AimAt(Vector2 world)
+    {
+        Vector2 direction = world - (Vector2)transform.position;
+        if (direction.sqrMagnitude <= 0.01f) return;
+        float angle = Mathf.Atan2(direction.y, direction.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Clamp(angle, -60f, 60f));
     }
 }

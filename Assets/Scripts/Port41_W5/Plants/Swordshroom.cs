@@ -67,8 +67,20 @@ public class Swordshroom : Shooter
 
     public new virtual void Shoot1()
     {
-        if (CanSwing)
-            Swing(AttackRange, AttackZombie);
+        if (!CanSwing) return;
+        Swing(AttackRange, zombie =>
+        {
+            float armor = zombie.theArmor;
+            zombie.theArmor = armor * .5f;
+            try
+            {
+                AttackZombie(zombie);
+            }
+            finally
+            {
+                zombie.theArmor = armor;
+            }
+        });
     }
 
     public new virtual void Shoot2()

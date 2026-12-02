@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_天罚2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13043;
+        public override AdvBuff BuffType => AdvBuff.Shooting_天罚2;
         public override string Description => "护航-天罚：闪电的持续时间提高100%";
 
         public Shooting_天罚2()

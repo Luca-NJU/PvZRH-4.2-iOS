@@ -30,7 +30,7 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class OnGameStartNode : EventNodeBase
     {
-        public string trigger_PortName;
+        public string trigger_PortName = "触发";
 
         public OnGameStartNode()
         {
@@ -42,15 +42,16 @@ namespace GameLevel.EventNodes
                 EventNodeDebug.LogWarning($"[OnGameStartNode] Board.Instance 为 null，无法触发关卡开始事件，节点ID: {nodeId}");
                 return;
             }
-            TriggerConnectedNodes("完成");
+            TriggerConnectedNodes(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input) };
+            return Array.Empty<PortDefinition>();
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName,
+                legacyName: "完成", alternateName: "trigger") };
         }
     }
 }

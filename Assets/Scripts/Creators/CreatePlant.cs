@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
+using PlaceRule;
+using PlantType = MixData.PlantType;
 
 public partial class CreatePlant : MonoBehaviour
 {
@@ -19,8 +21,8 @@ public partial class CreatePlant : MonoBehaviour
 	public static GameObject SetPlantInAlmamac(Vector3 position, int theSeedType)
 	{
 		// Evolution previews are display assets and do not run a unit's combat scripts.
-		GameObject source = null;
-		if (Port41ContentBootstrap.TryGetPlantEntry(theSeedType, out _))
+		GameObject source = GameAPP.resourcesManager?.GetEquippedPrefab((PlantType)theSeedType, preview: true);
+		if (source == null && Port41ContentBootstrap.TryGetPlantEntry(theSeedType, out _))
 		{
 			source = GameAPP.prePlantPrefab[theSeedType];
 		}
@@ -65,13 +67,15 @@ public partial class CreatePlant : MonoBehaviour
 	internal static (bool isPot, bool isLily, bool isPumpkin, bool isFly) GetLayerFlags(int seedType, Plant prefab)
 	{
 		Port41ContentBootstrap.TryGetPlantEntry(seedType, out var entry);
-		return (prefab.isPot || entry?.isPot == true, prefab.isLily,
-			prefab.isPumpkin || entry?.isPumpkin == true, prefab.isFly || entry?.isFly == true);
+		var layer = PlaceManager.GetLayer(seedType);
+		return (prefab.isPot || entry?.isPot == true || layer == Layer.Pot, prefab.isLily || layer == Layer.Lily,
+			prefab.isPumpkin || entry?.isPumpkin == true || layer == Layer.Pumpkin,
+			prefab.isFly || entry?.isFly == true || layer == Layer.Fly);
 	}
 
 	public GameObject SetPlant(int theColumn, int theRow, int theSeedType, GameObject glovePlant = null, Vector2 puffV = default(Vector2), bool isFreeSet = false, float customX = 0f, bool allowSpecialSeed = false)
 	{
-		GameObject prefab = GameAPP.plantPrefab[theSeedType];
+		GameObject prefab = GameAPP.resourcesManager?.GetEquippedPrefab((PlantType)theSeedType) ?? GameAPP.plantPrefab[theSeedType];
 		if (prefab == null || !prefab.TryGetComponent<Plant>(out var incoming))
 		{
 			Debug.LogError("不存在该类型的植物");
@@ -81,8 +85,19 @@ public partial class CreatePlant : MonoBehaviour
 			}
 			return null;
 		}
-		if (theColumn < 0 || theColumn >= board.boxType.GetLength(0) || theRow < 0 || theRow >= board.roadNum
-			|| (!isFreeSet && board.IsPlantingBlocked(theColumn, theRow, theSeedType)))
+		if (theColumn < 0 || theColumn >= board.boxType.GetLength(0) || theRow < 0 || theRow >= board.roadNum)
+			return null;
+		if (!isFreeSet && glovePlant == null && theSeedType is (int)PlantType.Caltrop or (int)PlantType.WallNut)
+		{
+			var card = Mouse.Instance?.theCardOnMouse;
+			var materialData = TravelRogueManager.IsLevel && card != null && (int)card.thePlantType == theSeedType
+				? card.travelRogueCard?.Snapshot() : null;
+			if (LongDoomCaltrop.TrySwitch(this, board, theColumn, theRow, (PlantType)theSeedType, materialData, out Plant switched))
+				return switched != null ? switched.gameObject : null;
+		}
+
+		var layers = GetLayerFlags(theSeedType, incoming);
+		if (!isFreeSet && !layers.isFly && board.IsPlantingBlocked(theColumn, theRow, theSeedType))
 		{
 			return null;
 		}
@@ -92,7 +107,6 @@ public partial class CreatePlant : MonoBehaviour
 			x = customX;
 		}
 		float num = board.SceneLayout?.HeightAtX(theRow, x) ?? Mouse.Instance.GetBoxYFromRow(theRow);
-		var layers = GetLayerFlags(theSeedType, incoming);
 		if (!layers.isPot && !layers.isFly && GetPot(theColumn, theRow))
 		{
 			num += 0.25f;
@@ -103,7 +117,7 @@ public partial class CreatePlant : MonoBehaviour
 			vector = puffV;
 			vector = new Vector2(vector.x, vector.y - 0.3f);
 		}
-		if (isFreeSet || CheckBox(theColumn, theRow, theSeedType, layers, glovePlant, allowSpecialSeed))
+		if (isFreeSet || CheckBox(theColumn, theRow, theSeedType, glovePlant, allowSpecialSeed))
 		{
 			if (!board.isIZ)
 			{
@@ -123,6 +137,9 @@ public partial class CreatePlant : MonoBehaviour
 			GameObject gameObject;
 			if (glovePlant == null)
 			{
+				if (theSeedType == (int)PlantType.BigDoomNut && incoming is BigDoomNut doomNut
+					&& doomNut.bowlingPrefab != null && !Lawnf.TravelAdvanced(AdvBuff.越滚越大))
+					prefab = doomNut.bowlingPrefab.gameObject;
 				UnitVisualEffectBridge.BindImportedSpineAtlasText(prefab);
 				gameObject = Object.Instantiate(prefab, new Vector3(-10f, 0f, 0f), Quaternion.identity);
 				gameObject.name = prefab.name;
@@ -136,6 +153,7 @@ public partial class CreatePlant : MonoBehaviour
 			Plant component = gameObject.GetComponent<Plant>();
 			int originalColumn = component.thePlantColumn, originalRow = component.thePlantRow;
 			component.isPot |= layers.isPot;
+			component.isLily |= layers.isLily;
 			component.isPumpkin |= layers.isPumpkin;
 			component.isFly |= layers.isFly;
 			component.thePlantType = theSeedType;
@@ -143,6 +161,17 @@ public partial class CreatePlant : MonoBehaviour
 			component.thePlantRow = theRow;
 			component.board = board;
 			component.adjustPosByLily = false;
+			if (glovePlant == null)
+			{
+				Port41ContentBootstrap.FillPlantDefaults(component);
+				if (PlantDataManager.TryGetActiveOverride((PlantType)theSeedType, out var stats))
+				{
+					component.thePlantHealth = component.thePlantMaxHealth = Mathf.Max(1, Mathf.RoundToInt(stats.plantHealth));
+					component.thePlantAttackInterval = stats.attackInterval;
+					component.thePlantProduceInterval = stats.produceInterval;
+				}
+				component.HasInitializedStats = true;
+			}
 			vector = new Vector2(vector.x, vector.y + 0.3f);
 			if (theSeedType != 12)
 			{
@@ -150,17 +179,26 @@ public partial class CreatePlant : MonoBehaviour
 			}
 			SetTransform(gameObject, vector);
 			SetPlantAttributes(component);
-			if (GameLevel.LevelManager.TryGetLevelData(out var ld) && ld != null)
+			var adventure = GameAPP.theBoardType == (int)LevelType.StarAdvanture ? board.GetComponent<AdvantureManager>() : null;
+			if (glovePlant == null)
 			{
-				ld.ReinforcePlant(component);
+				if (GameLevel.LevelManager.TryGetLevelData(out var ld)) ld?.ReinforcePlant(component);
+				adventure?.ReinforcePlant(component);
 			}
 			if (TravelRogueManager.IsLevel) TravelRogueManager.Instance?.ApplyCardToSpawnedPlant(component);
-			if (theSeedType != 255 && theSeedType != 251 && glovePlant == null)
+			if (component is BigDoomNutBall roller)
+			{
+				board.boardEntity?.TrackDetachedPlant(roller);
+				roller.TriggerRound();
+			}
+			else if (theSeedType != 255 && theSeedType != 251 && glovePlant == null)
 			{
 				Board.TrackInstance(ref board.plantArray, gameObject);
 				if (board.boardEntity != null && !board.boardEntity.plantHead.Contains(component))
 				{
 					board.boardEntity.plantHead.Add(component);
+					board.boardEntity.plantArray.Add(component);
+					board.boardEntity.ForgetDetachedPlant(component);
 				}
 			}
 			board.EnsureGridSystem();
@@ -168,6 +206,14 @@ public partial class CreatePlant : MonoBehaviour
 				component.OnCreate(theColumn, theRow);
 			else if (originalColumn != theColumn || originalRow != theRow)
 				component.OnMove(originalColumn, originalRow, theColumn, theRow);
+			if (!component.isFly && !component.isPot)
+			{
+				var cell = board.gridSystem.GetGrid(theColumn, theRow);
+				if (cell != null)
+					foreach (Plant plant in cell.plants)
+						if (plant is SuperCaltropPot support && support.thePlantHealth > 0)
+							support.UniqueEffect(theColumn, theRow);
+			}
 			if (glovePlant == null && !board.isIZ)
 			{
 				UniqueEvent(theSeedType, gameObject, theRow);
@@ -182,6 +228,7 @@ public partial class CreatePlant : MonoBehaviour
 					effect.name = gameObject2.name;
 				}
 			}
+			if (glovePlant == null) adventure?.award?.FirstPlant(component);
 			EventManager.TriggerEvent(GameEvent.OnPlantCreate, component);
 			return gameObject;
 		}
@@ -201,140 +248,31 @@ public partial class CreatePlant : MonoBehaviour
 
 	public bool CheckBox(int theBoxColumn, int theBoxRow, int theSeedType, bool allowSpecialSeed = false)
 	{
-		GameObject prefab = GameAPP.plantPrefab[theSeedType];
-		return prefab != null && prefab.TryGetComponent<Plant>(out var incoming)
-			&& !board.IsPlantingBlocked(theBoxColumn, theBoxRow, theSeedType)
-			&& CheckBox(theBoxColumn, theBoxRow, theSeedType, GetLayerFlags(theSeedType, incoming), Mouse.Instance.thePlantOnGlove, allowSpecialSeed);
+		var prefab = GameAPP.plantPrefab[theSeedType];
+		return prefab != null && prefab.GetComponent<Plant>() != null
+			&& CheckBox(theBoxColumn, theBoxRow, theSeedType, Mouse.Instance?.thePlantOnGlove, allowSpecialSeed);
 	}
 
-	private bool CheckBox(int column, int row, int seedType,
-		(bool isPot, bool isLily, bool isPumpkin, bool isFly) incoming, GameObject glovePlant, bool allowSpecialSeed)
+	private bool CheckBox(int column, int row, int seedType, GameObject glovePlant, bool allowSpecialSeed)
 	{
-		if (column < 0 || column >= board.boxType.GetLength(0) || row < 0 || row >= board.roadNum
-			|| Mouse.Instance.GetBoxXFromColumn(column) > board.iceRoadX[row])
+		if (SpecialPlant(seedType) && glovePlant == null && !allowSpecialSeed)
+			return false;
+		if (!PlaceManager.CanPlace(board, column, row, seedType, glovePlant != null || allowSpecialSeed))
 			return false;
 
-		bool isPuff = IsPuff(seedType);
-		if ((GameAPP.theBoardType == 1 && GameAPP.theBoardLevel == 29 && !isPuff)
-			|| (SpecialPlant(seedType) && glovePlant == null && !allowSpecialSeed))
+		var grid = board.gridSystem.GetGrid(column, row);
+		if (grid.boxType == BoxType.Lava && PlaceManager.GetLayer(seedType) != Layer.Fly)
+			return false;
+		if (seedType == (int)PlantType.UltimatePresentKelp && grid.boxType == BoxType.Dirt)
 			return false;
 
-		bool hasPot = false, hasLily = false, hasPumpkin = false, hasFly = false;
-		bool hasOtherMain = false, hasPresent = false, acceptsPresent = false;
-		int puffCount = 0;
-		foreach (GameObject entry in board.plantArray)
-		{
-			if (entry == null || !entry.TryGetComponent<Plant>(out var plant)
-				|| plant.thePlantColumn != column || plant.thePlantRow != row)
-				continue;
-			// SetPlant resolves the directed recipe against this occupant before adding a layer.
-			if (entry != glovePlant && TryResolveMix(column, row, plant, seedType, out _))
+		foreach (var plant in grid.plants)
+			if (plant != null && plant.gameObject != glovePlant && TryResolveMix(column, row, plant, seedType, out _))
 				return false;
-
-			hasPot |= plant.isPot;
-			hasLily |= plant.isLily;
-			hasPumpkin |= plant.isPumpkin;
-			hasFly |= plant.isFly;
-			hasPresent |= plant.thePlantType == 256;
-			if (!plant.isPot && !plant.isLily && !plant.isPumpkin && !plant.isFly)
-			{
-				if (IsPuff(plant.thePlantType))
-					puffCount++;
-				else
-					hasOtherMain = true;
-				acceptsPresent |= PresentCheck(seedType, plant);
-			}
-		}
-
-		int terrain = board.boxType[column, row];
-		if (seedType == (int)MixData.PlantType.UltimatePresentKelp)
-		{
-			terrain = (int)board.GetBoxType(column, row);
-			if (terrain == (int)BoxType.Dirt) return false;
-		}
-		if (terrain == (int)BoxType.Stone || terrain == (int)BoxType.Lava)
-		{
-			if (!incoming.isFly)
-				return false;
-		}
-		if (column > 0 && !incoming.isFly)
-		{
-			GridSystem gs = board.EnsureGridSystem();
-			BoardGrid leftGrid = gs != null ? gs.GetGrid(column - 1, row) : null;
-			if (leftGrid != null && PlaceRule.DoubleBoxPlacement.HasPlant(leftGrid))
-				return false;
-		}
-		if (seedType == 1169)
-		{
-			GridSystem gs = board.EnsureGridSystem();
-			BoardGrid curGrid = gs != null ? gs.GetGrid(column, row) : null;
-			if (curGrid == null || !new PlaceRule.BigPumpkinRule().Check(board, curGrid, seedType))
-				return false;
-		}
-		if (TypeConfiguration.HasPlantCategory(seedType, PlantCategory.DoubleBoxPlants) && seedType != 1169)
-		{
-			GridSystem gs = board.EnsureGridSystem();
-			BoardGrid curGrid = gs != null ? gs.GetGrid(column, row) : null;
-			if (curGrid == null || !new PlaceRule.DoubleBoxRule().Check(board, curGrid, seedType)
-				|| board.IsPlantingBlocked(column + 1, row, seedType))
-				return false;
-		}
-		bool hasMain = hasOtherMain || puffCount > 0;
-		if ((incoming.isFly && hasFly) || (incoming.isPumpkin && hasPumpkin)
-			|| (incoming.isPot && hasPot) || (incoming.isLily && hasLily))
-			return false;
-		if (incoming.isFly)
-			return true;
-		if (incoming.isPumpkin)
-			return hasMain || hasPot || hasLily;
-		if (incoming.isPot)
-			return terrain != 1 && !hasLily && !hasMain;
-		if (incoming.isLily)
-			return terrain == 1 && !hasPot && !hasMain;
-
-		if (isPuff)
-			return !hasOtherMain && puffCount < 3 && (terrain != 1 || hasLily)
-				&& (terrain != 2 || hasPot) && (terrain != (int)BoxType.Roof || hasPot);
-
-		bool aquatic = IsWaterPlant(seedType);
-		if (terrain == 1)
-		{
-			if (OnHardLand(seedType) || (!aquatic && !hasLily)
-				|| (aquatic && hasLily && !ExtraWaterPlantIds.Contains(seedType)))
-				return false;
-		}
-		else if (aquatic)
-			return false;
-
-		if (terrain == (int)BoxType.Roof && !hasPot)
-			return false;
-
-		if (terrain == 2 && !hasPot && !TypeMgr.IsCaltrop(seedType)
-			&& !TypeMgr.IsNut(seedType) && !TypeMgr.IsPotatoMine(seedType))
-			return false;
-		return !hasMain || (acceptsPresent && !hasPresent);
+		return true;
 	}
 
-	public bool IsWaterPlant(int theSeedType)
-	{
-		switch (theSeedType)
-		{
-		case 12:
-		case 15:
-		case 252:
-		case 1049:
-		case 1050:
-		case 1051:
-		case 1056:
-		case 1066:
-		case 1067:
-		case 1068:
-		case 1069:
-			return true;
-		default:
-			return ExtraWaterPlantIds.Contains(theSeedType);
-		}
-	}
+	public bool IsWaterPlant(int theSeedType) => PlaceManager.IsWaterPlantCompat(theSeedType);
 
 	public bool OnHardLand(int theSeedType)
 	{
@@ -386,38 +324,23 @@ public partial class CreatePlant : MonoBehaviour
 		return second == opposite && MixData.TryGetMix(first, seedType, out result);
 	}
 
-	private bool MixResultIsBlocked(int column, int row, int resultType)
+	internal bool CanMixAt(int column, int row, int seedType, GameObject glovePlant)
 	{
-		var prefab = GameAPP.plantPrefab[resultType];
-		if (prefab == null || !prefab.TryGetComponent<Plant>(out _))
-			return true;
-		if (Lim(resultType))
+		var grid = board.EnsureGridSystem().GetGrid(column, row);
+		if (grid == null || board.IsPlantingBlocked(column, row, seedType)) return false;
+		foreach (var plant in grid.plants)
 		{
-			InGameText.Instance.EnableText("通关挑战模式解锁配方", 7f);
-			return true;
-		}
-		if (LimTravel(resultType))
-			return true;
-		if (GameAPP.theBoardType == 1 && GameAPP.theBoardLevel == 29 && !IsPuff(resultType))
-		{
-			InGameText.Instance.EnableText("只能融合小喷菇！", 7f);
-			return true;
-		}
-		if (OnHardLand(resultType) && board.boxType[column, row] == 1)
-		{
-			InGameText.Instance.EnableText("不能在水上融合！", 7f);
-			return true;
-		}
-		if (IsWaterPlant(resultType) && board.boxType[column, row] != 1)
-		{
-			InGameText.Instance.EnableText("不能在陆地上融合！", 7f);
-			return true;
+			if (plant != null && plant.gameObject != glovePlant
+				&& TryResolveMix(column, row, plant, seedType, out int result)
+				&& !MixFail(column, row, (PlantType)result, showMessage: false))
+				return true;
 		}
 		return false;
 	}
 
 	private GameObject CheckMix(int theBoxColumn, int theBoxRow, int theSeedType, GameObject glovePlant)
 	{
+		board.EnsureGridSystem();
 		bool randomMix = board.boardTag.isRandomMix2;
 		List<Plant> list = new List<Plant>();
 		GameObject[] plantArray = board.plantArray;
@@ -437,7 +360,7 @@ public partial class CreatePlant : MonoBehaviour
 			{
 				continue;
 			}
-			if (MixResultIsBlocked(theBoxColumn, theBoxRow, num))
+			if (MixFail(theBoxColumn, theBoxRow, (PlantType)num))
 			{
 				if (randomMix)
 					continue;
@@ -477,6 +400,14 @@ public partial class CreatePlant : MonoBehaviour
 			GameObject gameObject2 = SetPlant(theBoxColumn, theBoxRow, num, isFreeSet: !randomMix);
 			if (gameObject2 != null)
 			{
+				int extraMaterialType = num switch { 914 => 952, 942 => 1152, 943 => 1203, _ => -1 };
+				if (extraMaterialType >= 0)
+				{
+					foreach (Plant material in list)
+						if (material != null && material != item && material.thePlantType == extraMaterialType
+							&& (materials == null || !materials.Contains(material)))
+							material.Die((int)DieReason.ByMix);
+				}
 				if (num == 4)
 					BombPotato(theBoxColumn, theBoxRow);
 				Plant component3 = gameObject2.GetComponent<Plant>();
@@ -629,58 +560,6 @@ public partial class CreatePlant : MonoBehaviour
 			break;
 		}
 		return result;
-	}
-
-	private bool PresentCheck(int theSeedType, Plant p)
-	{
-		if (board.isIZ)
-		{
-			return false;
-		}
-		if (theSeedType == 256 && p.thePlantType == 256)
-		{
-			return false;
-		}
-		if (theSeedType == 256)
-		{
-			if (p.thePlantType >= 100)
-			{
-				switch (p.thePlantType)
-				{
-				case 1001:
-				case 1004:
-				case 1011:
-				case 1012:
-				case 1023:
-				case 1024:
-				case 1025:
-				case 1030:
-				case 1032:
-					return true;
-				case 1037:
-				case 1040:
-				case 1043:
-					return true;
-				case 1027:
-					return true;
-				case 1053:
-					return true;
-				case 1050:
-				case 1051:
-					return true;
-				case 1060:
-					return true;
-				case 1070:
-					return true;
-				case 1067:
-					return true;
-				default:
-					return false;
-				}
-			}
-			return true;
-		}
-		return false;
 	}
 
 	public bool GetPot(int column, int row)
@@ -927,58 +806,73 @@ public partial class CreatePlant : MonoBehaviour
 		return false;
 	}
 
-	internal bool LimTravel(int theSeedType)
+	internal bool LimTravel(int theSeedType) => LimTravelWithMessage(theSeedType, true);
+
+	internal bool LimTravelWithMessage(int theSeedType, bool showMessage)
 	{
 		if (GameAPP.developerMode || EvolutionModeDirector.GrantsUltimateFusion(theSeedType))
-		{
 			return false;
-		}
-		if (GameAPP.theBoardType == 1 && 0 < GameAPP.theBoardLevel && GameAPP.theBoardLevel < 7)
-		{
+
+		var type = (PlantType)theSeedType;
+		var travel = TravelMgr.Instance;
+		if (board.boardTag.enableAllTravelPlant || travel?.ulockedPlants_temp?.Contains(type) == true)
 			return false;
-		}
-		if (board.isTravel)
+		if (!Lawnf.IsUltiPlant(type) && theSeedType is not (911 or 967 or 5009 or 5010))
+			return false;
+
+		if (!board.boardTag.enableTravelPlant && !board.isTravel)
 		{
-			switch (theSeedType)
-			{
-			case 901:
-				if (GameAPP.unlocked[1])
-				{
-					return false;
-				}
-				InGameText.Instance.EnableText("尚未解锁配方", 7f);
-				return true;
-			case 902:
-				if (GameAPP.unlocked[2])
-				{
-					return false;
-				}
-				InGameText.Instance.EnableText("尚未解锁配方", 7f);
-				return true;
-			case 903:
-				if (GameAPP.unlocked[3])
-				{
-					return false;
-				}
-				InGameText.Instance.EnableText("尚未解锁配方", 7f);
-				return true;
-			case 904:
-				if (GameAPP.unlocked[4])
-				{
-					return false;
-				}
-				InGameText.Instance.EnableText("尚未解锁配方", 7f);
-				return true;
-			default:
-				return false;
-			}
-		}
-		if ((uint)(theSeedType - 900) <= 6u)
-		{
-			InGameText.Instance.EnableText("该配方仅旅行模式可用", 7f);
+			if (showMessage) InGameText.Instance?.EnableText("该配方仅旅行模式可用", 7f);
 			return true;
 		}
-		return false;
+
+		int unlock = theSeedType switch
+		{
+			901 or 939 => (int)TravelUnlocks.UltimateGatling,
+			902 or 948 => (int)TravelUnlocks.UltimateTorch,
+			903 or 921 => (int)TravelUnlocks.UltimateChomper,
+			904 or 933 => (int)TravelUnlocks.UltimateFume,
+			909 or 920 => (int)TravelUnlocks.UltimateStar,
+			910 or 949 => (int)TravelUnlocks.UltimateGloom,
+			911 or 922 => (int)TravelUnlocks.UltimatePumpkin,
+			913 or 925 => (int)TravelUnlocks.UltimateTallNut,
+			914 or 952 => (int)TravelUnlocks.UltimateMelon,
+			915 or 964 => (int)TravelUnlocks.UltimateCannon,
+			924 or 967 => (int)TravelUnlocks.UltimateHypno,
+			927 or 946 => (int)TravelUnlocks.UltimateBigGatling,
+			934 or 955 => (int)TravelUnlocks.UltimateCabbage,
+			940 or 991 => (int)TravelUnlocks.UltimateSpring,
+			941 or 5003 => (int)TravelUnlocks.UltimateKelp,
+			943 or 945 => (int)TravelUnlocks.UltimateCorn,
+			947 or 980 => (int)TravelUnlocks.UltimateSpruce,
+			951 => (int)TravelUnlocks.UltimateBigChomper,
+			953 or 966 => (int)TravelUnlocks.UltimateExplodeCannon,
+			954 => (int)TravelUnlocks.UltimateSunflower,
+			957 or 981 => (int)TravelUnlocks.UltimateWinterMelon,
+			958 or 996 => (int)TravelUnlocks.UltimateCattail,
+			960 => (int)TravelUnlocks.UltimateSeaShroom,
+			977 or 990 => (int)TravelUnlocks.UltimateJalapeno,
+			984 or 989 => (int)TravelUnlocks.UltimateLanternSplit,
+			985 or 986 => (int)TravelUnlocks.UltimateHelmetGatling,
+			997 => (int)TravelUnlocks.UltimateHugeNut,
+			5004 => (int)TravelUnlocks.UltimateFurnace,
+			_ => -1,
+		};
+		int buff = theSeedType switch
+		{
+			917 => 4, 923 => 14, 929 => 11, 930 => 2, 931 => 6, 938 => 18,
+			961 => 25, 962 => 8, 963 or 969 => 7001, 965 => 31, 968 => 5,
+			971 or 972 => 7000, 973 => 17, 974 => 26, 975 => 22, 978 => 32,
+			982 => 21, 983 => 28, 987 or 988 => 7003, 995 => 38,
+			999 or 5000 => 7002, 5005 => 36, 5006 or 5007 => 7004, 5010 => (int)AdvBuff.越滚越大,
+			_ => -1,
+		};
+		bool locked = unlock >= 0 ? travel?.data?.unlockedPlants?.Contains((TravelUnlocks)unlock) != true
+			: buff >= 0 && !Lawnf.TravelAdvanced(buff);
+		if (locked && !board.boardTag.enableTravelPlant && theSeedType is >= 901 and <= 904)
+			locked = !GameAPP.unlocked[theSeedType - 900];
+		if (locked && showMessage) InGameText.Instance?.EnableText("尚未解锁配方", 7f);
+		return locked;
 	}
 
 	private void MixEvent(int theSeedType, GameObject plant, int theRow)
@@ -1038,25 +932,7 @@ public partial class CreatePlant : MonoBehaviour
 		}
 	}
 
-	public bool IsPuff(int theSeedType)
-	{
-		switch (theSeedType)
-		{
-		case 6:
-		case 1018:
-		case 1019:
-		case 1021:
-		case 1022:
-		case 1031:
-		case 1035:
-		case 1036:
-		case 1044:
-		case 1065:
-			return true;
-		default:
-			return false;
-		}
-	}
+	public bool IsPuff(int theSeedType) => TypeMgr.IsPuff(theSeedType);
 
 	public bool InTheSameBox(Plant p1, Plant p2)
 	{

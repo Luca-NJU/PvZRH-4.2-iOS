@@ -129,7 +129,7 @@ namespace AutoChess
         public event Action<string> OnSaveSuccess;
         public int CurrentPlayTime => currentPlayTime;
         public static AutoChessSaveSystem Instance => instance;
-        public bool IsAutoSaveEnabled { get; set; }
+        public bool IsAutoSaveEnabled { get; set; } = true;
         public IReadOnlyList<SaveSlot> SaveSlots => saveSlots;
 
 #if UNITY_EDITOR
@@ -157,20 +157,22 @@ namespace AutoChess
         private void ApplyGameData(SaveData data)
         {
             var board = GetComponent<Board>();
+            var view = GetComponent<AutoChessUI>();
             bool hasBoardPlants = data.plantsOnBoard != null && data.plantsOnBoard.Any(ps => ps != null);
             if (board != null
-                ? (board != Board.Instance || (hasBoardPlants && board.createPlant == null))
+                ? (board != Board.Instance || (hasBoardPlants && (board.createPlant == null || view == null)))
                 : (Board.Instance != null || hasBoardPlants))
                 throw new InvalidOperationException("The AutoChess board is unavailable.");
+
+            if (hasBoardPlants) ValidateSavedPlants(board, view, data.plantsOnBoard);
 
             int round = Mathf.Clamp(data.currentRound, 1, RoundManager.MaxRounds);
             // The prior loader treated zero health as missing in older or hand-authored saves.
             int health = data.saveVersion < 2 && data.health == 0 ? 100 : data.health;
-            bool gameOver = data.isGameOver || health <= 0
+            bool gameOver = data.isGameOver || health <= 0 || data.currentRound > RoundManager.MaxRounds
                 || (round == RoundManager.MaxRounds && data.currentPhase == RoundPhase.Settlement);
-            bool won = data.lastRoundWon || (data.saveVersion < 2 && data.winStreak > 0);
+            bool won = data.currentRound > RoundManager.MaxRounds || data.lastRoundWon || (data.saveVersion < 2 && data.winStreak > 0);
             var shop = GetComponent<ShopManager>();
-            var view = GetComponent<AutoChessUI>();
             GetComponent<RoundManager>()?.RestoreCheckpoint(round, data.currentPhase, won, gameOver);
             view?.ClearOwnedPlants();
             currentPlayTime = data.playTime;
@@ -184,6 +186,33 @@ namespace AutoChess
             shop?.RestoreCheckpoint(data.shopPlantNames, data.shopLocked, data.shopRerolls);
             GetComponent<SynergyManager>()?.RecalculateAllSynergies();
         }
+
+        private static void ValidateSavedPlants(Board board, AutoChessUI view, List<PlantSaveData> plants)
+        {
+            var occupied = new HashSet<Vector2Int>();
+            var layout = board.SceneLayout;
+            var prefabs = GameAPP.plantPrefab;
+            foreach (var saved in plants)
+            {
+                if (saved == null) continue;
+                int column = saved.theColumn;
+                int row = saved.theRow;
+                if (board.boxType == null || column < 0 || column >= board.boxType.GetLength(0)
+                    || row < 0 || row >= board.boxType.GetLength(1) || row >= board.roadNum
+                    || (layout != null && (column >= layout.Columns || row >= layout.Rows))
+                    || !occupied.Add(new Vector2Int(column, row)))
+                    throw new System.IO.InvalidDataException($"Invalid AutoChess plant cell ({column}, {row}).");
+
+                int type = (int)saved.thePlantType;
+                if (!prefabs.TryGetValue(type, out var prefab) || prefab == null || !prefab.TryGetComponent<Plant>(out _))
+                    throw new System.IO.InvalidDataException($"No plant prefab for AutoChess type {type}.");
+
+                if (Lawnf.Get1x1Plants(column, row).Any(plant =>
+                    !view.OwnedPlants.Any(entry => entry.Plant == plant)))
+                    throw new System.IO.InvalidDataException($"AutoChess plant cell ({column}, {row}) is occupied.");
+            }
+        }
+
         public void AutoSaveGame()
         {
             if (!IsAutoSaveEnabled) return;
@@ -270,7 +299,7 @@ namespace AutoChess
             // Older saves never recorded purchase cost. Three equal ranks combine at each promotion.
             int cost = plantData.purchaseCost > 0 ? plantData.purchaseCost
                 : (shop?.FindPlant(plantData.thePlantType)?.Cost ?? 1) * (rank == 3 ? 9 : rank == 2 ? 3 : 1);
-            view?.TrackOwnedPlant(plant, cost);
+            view?.TrackOwnedPlant(plant, cost, select: false);
         }
         public void DeleteAutoSave()
         {
@@ -278,7 +307,7 @@ namespace AutoChess
         }
         public bool DeleteSave(int slotIndex)
         {
-            if (!DeleteCheckpoint(GetSaveFileName(slotIndex))) return false;
+            if (!IsValidSaveSlot(slotIndex) || !DeleteCheckpoint(GetSaveFileName(slotIndex))) return false;
             InitializeSaveSlots();
             return true;
         }
@@ -297,6 +326,7 @@ namespace AutoChess
             return data == null ? string.Empty : JsonUtility.ToJson(data, true);
         }
         private static string GetSaveFileName(int slotIndex) => $"slot_{slotIndex}.json";
+        private static bool IsValidSaveSlot(int slotIndex) => slotIndex >= 0 && slotIndex < maxSaveSlots;
 
         private string GetSaveFolderPath()
         {
@@ -345,7 +375,7 @@ namespace AutoChess
             InitializeSaveSlots();
         }
         public bool LoadAutoSave() => LoadCheckpoint(autoSaveFileName);
-        public bool LoadGame(int slotIndex) => LoadCheckpoint(GetSaveFileName(slotIndex));
+        public bool LoadGame(int slotIndex) => IsValidSaveSlot(slotIndex) && LoadCheckpoint(GetSaveFileName(slotIndex));
 
         private bool LoadCheckpoint(string name)
         {
@@ -361,7 +391,7 @@ namespace AutoChess
         }
         public bool SaveGame(int slotIndex, string saveName = null)
         {
-            if (slotIndex < 0 || slotIndex >= maxSaveSlots) return false;
+            if (!IsValidSaveSlot(slotIndex)) return false;
             try
             {
                 var data = CollectGameData();

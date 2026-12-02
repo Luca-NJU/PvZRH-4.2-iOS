@@ -54,7 +54,7 @@ public static class Port41Round12TerrainTests
             assetBundleName = "m12-terrain-ios-metal",
             assetNames = Shaders.Concat(materialPaths).Append(PoolVariants).ToArray()
         };
-        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "logs", "e15_metal_terrain_bundle"));
+        string output = Port41VerificationPaths.Artifact("e15_metal_terrain_bundle");
         Directory.CreateDirectory(output);
         Require(BuildPipeline.BuildAssetBundles(output, new[] { bundle },
             BuildAssetBundleOptions.ForceRebuildAssetBundle, BuildTarget.iOS) != null, "E15 terrain Metal bundle failed.");

@@ -109,20 +109,20 @@ public class PaperCherryZ : ArmorZombie
 		if (theStatus != (int)ZombieStatus.Dying) ChangeStatus((int)ZombieStatus.Paper_angry);
 	}
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
+		base.Tick(dt);
 		if (theStatus == (int)ZombieStatus.Paper_angry)
 		{
-			ZombieShootUpdate();
+			ZombieShootUpdate(dt);
 		}
 	}
 
-	private void ZombieShootUpdate()
+	private void ZombieShootUpdate(float dt)
 	{
 		if (GameAPP.theGameStatus == 0 && !beforeDying)
 		{
-			theZombieAttackCountDown -= Time.deltaTime;
+			theZombieAttackCountDown -= dt;
 			if (theZombieAttackCountDown < 0f)
 			{
 				theZombieAttackCountDown = theZombieAttackInterval;

@@ -13,7 +13,7 @@ public static class Port41Round19RecognitionTests
     public static void Run()
     {
         Require(MaLiangLocalRequest.TryGetIndexCounts(out int plants, out int zombies)
-            && plants == 740 && zombies == 238, "MLIX includes all 740 plants and 238 zombies");
+            && plants == 760 && zombies == 242, "MLIX includes all 760 plants and 242 zombies");
         MaLiangLocalRequest.ConfigureEndpoint("https://example.invalid");
         Require(MaLiangLocalRequest.endpoint == "local://offline", "recognition URL is always local");
 

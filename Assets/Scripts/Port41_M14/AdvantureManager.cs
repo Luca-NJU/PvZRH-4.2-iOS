@@ -82,7 +82,8 @@ public class AdvantureManager : MonoBehaviour
         {
             rcs.lockScene = false;
         }
-        data.enpowerStarCount += data.gameDifficulty + 1 + (data.hardMode ? 2 : 0);
+        if (level == AdvantureLevel.RandomChallenge)
+            data.enpowerStarCount += data.gameDifficulty + 1 + (data.hardMode ? 2 : 0);
         if (mission != null && mission.complete)
             data.MissonComplete(level, mission.result);
     }
@@ -123,6 +124,7 @@ public class AdvantureManager : MonoBehaviour
                         board.bulletStrikeP += 10f;
                         break;
                     case TalentType.精准打击:
+                    case TalentType.精准打击II:
                         board.bulletStrikeP += 20f;
                         break;
                     case TalentType.光合作用II:

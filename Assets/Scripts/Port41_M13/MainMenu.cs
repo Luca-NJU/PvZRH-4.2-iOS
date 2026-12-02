@@ -12,6 +12,7 @@ using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.Networking;
 using UnityEngine.Pool;
+using UnityEngine.SceneManagement;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
 using SortingGroup = UnityEngine.Rendering.SortingGroup;
@@ -57,6 +58,7 @@ public class MainMenu : BaseMenu
     protected static bool connected;
     private static readonly int IdleState = Animator.StringToHash("Base Layer.idle");
     private static bool classicEntranceShown;
+    private static bool travelEntranceShown;
     private readonly Dictionary<UIButton_mainMenu, Color> tombstoneColors = new Dictionary<UIButton_mainMenu, Color>();
     public static string LatestVersion;
     public TextMeshProUGUI nameMesh;
@@ -68,6 +70,7 @@ public class MainMenu : BaseMenu
     public UIButton_mainMenu challengeLevel;
     public UIButton_mainMenu izLevel;
     public UIButton_mainMenu survivalLevel;
+    public UIButton_mainMenu toNewPvz;
     public GameObject updateItem;
 
     private static string CurrentVersion => Application.version;
@@ -77,16 +80,21 @@ public class MainMenu : BaseMenu
     {
         base.Awake();
         GameAPP.TravelMenu = IsTravelTitle;
+        if (toNewPvz == null) return;
+        toNewPvz.clickEvent ??= new UnityEvent();
+        toNewPvz.clickEvent.AddListener(ToNewPvz);
     }
 
     private void OnEnable()
     {
         GameAPP.TravelMenu = IsTravelTitle;
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
     }
 
     private void AnimOver()
     {
         if (TryGetComponent<Animator>(out var a)) Destroy(a);
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
     }
 
     public void EnterChallengeMenu() => UIMgr.EnterChallengeMenu();
@@ -112,6 +120,15 @@ public class MainMenu : BaseMenu
     public void EnterTreasureMenu() => PushMenuUp("TreasureMainMenu");
     public void EnterUpdateUrl() => Application.OpenURL("https://wiki.biligame.com/pvzrh");
 
+    public void ToNewPvz()
+    {
+        Time.timeScale = 1f;
+        if (GameAPP.music != null) GameAPP.music.Stop();
+        if (GameAPP.musicDrum != null) GameAPP.musicDrum.Stop();
+        UnityEngine.SceneManagement.SceneManager.LoadScene(1);
+        if (GameAPP.gameAPP != null) GameAPP.gameAPP.SetActive(false);
+    }
+
     public void ExitGame()
     {
 #if !UNITY_IOS || UNITY_EDITOR
@@ -129,13 +146,15 @@ public class MainMenu : BaseMenu
             // Child menus temporarily hide this title. Keep its controls in the
             // finished pose when the user confirms or dismisses a modal.
             anim.keepAnimatorStateOnDisable = true;
-            if (name == "MainMenu" && classicEntranceShown && anim.HasState(0, IdleState))
+            if (((name == "MainMenu" && classicEntranceShown) || (IsTravelTitle && travelEntranceShown))
+                && anim.HasState(0, IdleState))
             {
                 anim.Play(IdleState, 0, 0f);
                 anim.Update(0f);
             }
         }
         if (name == "MainMenu") classicEntranceShown = true;
+        if (IsTravelTitle) travelEntranceShown = true;
         foreach (string button in new[] { "Garden", "Travel", "Shop" })
         {
             var control = transform.Find("Grave/LowerButtons/" + button);

@@ -301,7 +301,7 @@ public class HoverGardenConfig : ScriptableObject
             float c = v[i] / sum;
             if (c > 0.001f) parts.Add(string.Format("{0}{1:0}%", labels[i], c * 100f));
         }
-        return string.Join(" · ", parts);
+        return string.Join(" / ", parts);
     }
     public string QualityName(int quality)
     {

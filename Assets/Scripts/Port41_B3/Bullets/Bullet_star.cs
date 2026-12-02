@@ -29,6 +29,7 @@ public class Bullet_star : Bullet
     internal void BeginScaredyShot(Vector2 direction)
     {
         scaredyShot = true;
+        FreeAim = true;
         currentDireciton = direction;
     }
 
@@ -166,6 +167,11 @@ public class Bullet_star : Bullet
     {
         if (hasHitTarget || movingToCircle || zombie == null || !zombie.TryGetComponent<Zombie>(out var target)
             || !BulletHitFilter.CanHitZombie(this, target, sameLane: RequireSameLane, allowAirborne: AllowHitAir()))
+            return;
+        if (TargetOnly && target.gameObject != this.zombie)
+            return;
+        if (track && this.zombie != null && this.zombie.TryGetComponent<Zombie>(out var locked)
+            && locked.theHealth > 0f && !locked.beforeDying && target.gameObject != this.zombie)
             return;
         hasHitTarget = true;
         HitZombie(zombie);

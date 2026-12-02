@@ -1,17 +1,19 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class LanternUmbrella : CornUmbrella
 {
-    private float recoverEnergyTimer;
+    private float recoverEnergyTimer = 1f;
+    private bool lightRegistered;
 
-    public int maxEnergy;
+    public int maxEnergy = 2000;
+    private const float ShieldRadius = 2.4f;
 
     protected float _portAuraTimer;
 
     protected override void Awake()
     {
         base.Awake();
+        if (maxEnergy <= 0) maxEnergy = 2000;
         Transform sh = transform.Find("Shoot");
         if (sh == null) sh = transform.Find("shoot");
         if (sh == null && transform.Find("Shadow") == null)
@@ -30,13 +32,42 @@ public class LanternUmbrella : CornUmbrella
 
     protected override void Update()
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (_portAuraTimer > 0f) _portAuraTimer -= Time.deltaTime;
+        Tick(Time.deltaTime);
+    }
+
+    public override void Tick(float dt)
+    {
+        base.Tick(dt);
+        if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0 || !this.IsPlantActive()) return;
+        if (_portAuraTimer > 0f) _portAuraTimer -= dt;
         if (_portAuraTimer <= 0f)
         {
             _portAuraTimer = 0.5f;
             EvolutionFogSystem.RegisterLightPlant(this, 1);
+        }
+        RecoverEnergyUpdate(dt);
+        InterceptProjectiles();
+    }
+
+    protected override void OnTriggerStay2D(Collider2D collision)
+    {
+        if (this.GetAttributeCount() > 0)
+            base.OnTriggerStay2D(collision);
+    }
+
+    private void InterceptProjectiles()
+    {
+        Vector2 center = shadow != null ? shadow.transform.position : transform.position;
+        for (int i = board.bulletArray.Count - 1; i >= 0 && this.GetAttributeCount() > 0; i--)
+        {
+            Bullet incoming = board.bulletArray[i];
+            if (incoming == null || !incoming.isZombieBullet
+                || incoming.theMovingWay == (int)BulletMoveWay.Throw
+                || Mathf.Abs(incoming.theBulletRow - thePlantRow) > 1
+                || ((Vector2)incoming.transform.position - center).sqrMagnitude > ShieldRadius * ShieldRadius) continue;
+
+            UseEnergy(incoming.theBulletType == (int)CreateBullet.BulletType.SuperCherry ? 1000 : Mathf.Max(1, incoming.Damage));
+            base.Block(incoming);
         }
     }
 
@@ -44,44 +75,78 @@ public class LanternUmbrella : CornUmbrella
     {
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);
-        if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
+        if (lightRegistered)
+        {
+            board?.createPlant?.AdjustLightLevel(thePlantColumn, thePlantRow, -1, 1);
+            lightRegistered = false;
+        }
     }
     public virtual void GetDamage()
     {
         UseEnergy(1);
     }
+
+    protected override int GetDamage(int damage)
+    {
+        if (damage <= 0) return 0;
+        damage = base.GetDamage(damage);
+        int absorbed = this.GetAttributeCount() / 5;
+        int leftover = damage - absorbed;
+        UseEnergy(damage * 5);
+        return leftover > 0 ? leftover : 0;
+    }
+
+    public override void TakeDamage(int damage)
+    {
+        if (damage <= 0 || CanIgnoreOrRedirectIncomingDamage(damage)) return;
+        int reduced = GetDamage(damage);
+        if (reduced > 0) ApplyPostMitigationDamage(reduced);
+    }
     protected override void OnAfterInitText()
     {
         var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
+        if (slider != null) slider.RegisterText(Color.white, () => $"{this.GetAttributeCount()}/{maxEnergy}");
     }
     public override void OnCreate(int theColumn, int theRow)
     {
-        if (board != null) board.EnsureGridSystem();
+        if (board == null || board.createPlant == null || lightRegistered) return;
+        board.createPlant.AdjustLightLevel(theColumn, theRow, 1, 1);
+        lightRegistered = true;
     }
     public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
     {
-        if (board != null) board.EnsureGridSystem();
+        if (lightRegistered)
+        {
+            board?.createPlant?.AdjustLightLevel(originalColumn, originalRow, -1, 1);
+            lightRegistered = false;
+        }
+        OnCreate(newColumn, newRow);
     }
-    public virtual void RecoverEnergyUpdate()
+    public virtual void RecoverEnergyUpdate() => RecoverEnergyUpdate(Time.deltaTime);
+
+    private void RecoverEnergyUpdate(float dt)
     {
         if (GameAPP.theGameStatus != 0) return;
-        recoverEnergyTimer -= Time.deltaTime;
+        recoverEnergyTimer -= dt * this.GetAttributeSpeed();
         if (recoverEnergyTimer <= 0f)
         {
-            recoverEnergyTimer = 5.0f;
-            int cap = maxEnergy > 0 ? maxEnergy : 10;
-            this.SetAttributeCount(Mathf.Min(cap, this.GetAttributeCount() + 1));
+            recoverEnergyTimer = 1f;
+            int amount = 25 * this.GetLightLevel() * (1 + this.GetLevel()) * (1 + this.GetShootingLevel());
+            if (Lawnf.TravelAdvanced(AdvBuff.量子护盾)) amount *= 20;
+            if (amount > 0) UseEnergy(-amount);
         }
     }
 
     public void UseEnergy(int cost)
     {
-        int energy = Mathf.Max(0, this.GetAttributeCount() - cost);
+        int previous = this.GetAttributeCount();
+        int energy = Mathf.Clamp(previous - cost, 0, maxEnergy);
         this.SetAttributeCount(energy);
-        recoverEnergyTimer = 5.0f;
-        if (maxEnergy > 0 && energy > maxEnergy) this.SetAttributeCount(maxEnergy);
-        FlashOnce();
+        if (cost > 0)
+        {
+            if (previous > 0 && energy == 0) recoverEnergyTimer = 5f;
+            FlashOnce();
+        }
+        UpdateText();
     }
 }

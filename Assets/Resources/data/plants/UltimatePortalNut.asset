@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 16000
     cd: 90
-    cost: 525
+    cost: 350
   notes: 究极超时空坚果
   layer: Default
   categories:

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 4000
     cd: 50
-    cost: 200
+    cost: 275
   notes: 究极火焰帝果
   layer: Default
   categories:

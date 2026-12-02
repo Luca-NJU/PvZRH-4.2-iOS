@@ -29,27 +29,31 @@ namespace GameLevel.EventNodes
 {
     public class RandomIntNode : EventNodeBase
     {
-        public string min_PortName;
-        public string max_PortName;
-        public string result_PortName;
+        public string min_PortName = "最小值";
+        public string max_PortName = "最大值";
+        public string result_PortName = "随机整数";
 
         public RandomIntNode()
         {
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(min_PortName) ? "min" : min_PortName, PortType.Int, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(max_PortName) ? "max" : max_PortName, PortType.Int, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(min_PortName) ? "最小值" : min_PortName, PortType.Int, legacyName: "min"),
+                InputPort(string.IsNullOrEmpty(max_PortName) ? "最大值" : max_PortName, PortType.Int, legacyName: "max")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName, PortType.Int, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(result_PortName) ? "随机整数" : result_PortName, PortType.Int, legacyName: "result") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string resultPort = string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName;
+            string resultPort = string.IsNullOrEmpty(result_PortName) ? "随机整数" : result_PortName;
             if (portName != resultPort && portName != "随机整数") return defaultValue;
-            int mn = ReadInput(string.IsNullOrEmpty(min_PortName) ? "min" : min_PortName, 0);
-            int mx = ReadInput(string.IsNullOrEmpty(max_PortName) ? "max" : max_PortName, 100);
+            int mn = ReadInput(string.IsNullOrEmpty(min_PortName) ? "最小值" : min_PortName, 0);
+            int mx = ReadInput(string.IsNullOrEmpty(max_PortName) ? "最大值" : max_PortName, 100);
             if (mn > mx) { int tmp = mn; mn = mx; mx = tmp; }
             if (mx != int.MaxValue)
                 return ConvertValue(UnityEngine.Random.Range(mn, mx + 1), defaultValue);

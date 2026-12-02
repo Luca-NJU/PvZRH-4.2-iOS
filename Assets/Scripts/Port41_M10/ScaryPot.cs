@@ -9,6 +9,8 @@ public class ScaryPot : GridItem
     public SpriteRenderer back;
 
     private bool hitScheduled;
+    private bool clueReleased;
+    public override bool BlocksPlanting => !clueReleased && base.BlocksPlanting;
     private Animator revealAnimator;
     private static readonly int ShowContents = Animator.StringToHash("show");
 
@@ -115,9 +117,40 @@ public class ScaryPot : GridItem
         Invoke(nameof(OnHitted), 0.25f);
     }
 
-    private void OnHitted()
+    public void OnHitted()
     {
+        if (TryGetComponent<MinesweeperCell>(out var cell) && cell.IsFlagged)
+        {
+            InGameText.Instance?.ShowText("该格子已被标记，若想扫雷请移除上方的植物", 5f, -400f);
+            return;
+        }
         if (!IsRetiring) Die();
+    }
+
+    public override void Die()
+    {
+        if (TryGetComponent<MinesweeperCell>(out var cell))
+        {
+            cell.ManualReveal();
+            return;
+        }
+        base.Die();
+    }
+
+    internal void RevealMinesweeperClue()
+    {
+        if (clueReleased) return;
+        clueReleased = true;
+        if (Application.isPlaying)
+        {
+            GameAPP.PlaySound(SoundType.VaseBreaking);
+            ScatterFragments();
+        }
+        // The cell and its hitbox remain available for chording after the vase opens.
+        foreach (var sprite in GetComponentsInChildren<SpriteRenderer>(true))
+            sprite.enabled = false;
+        if (board != null && thePlantType >= 0)
+            ReleasePlant();
     }
 
     protected override void DieEvent()
@@ -165,6 +198,7 @@ public class ScaryPot : GridItem
         if (plant == null) return;
         plant.thePlantMaxHealth = Mathf.Max(1000, plant.thePlantMaxHealth);
         plant.Recover(plant.thePlantMaxHealth);
+        plant.Timers[(int)PlantTimer.IronCurtain] = 3f;
     }
 
     private void ScatterFragments()

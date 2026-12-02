@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_战锤1 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13010;
+        public override AdvBuff BuffType => AdvBuff.Shooting_战锤1;
         public override string Description => "不朽-战锤：锤子的伤害降低，但冷却时间降低至3秒";
 
         public Shooting_战锤1()

@@ -73,7 +73,7 @@ public class ThreeGoldPlantern : ThreePlantern
         foreach (var z in Lawnf.GetAllZombies(board))
         {
             if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, transform.position) <= radius)
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 300));
         }
     }
 

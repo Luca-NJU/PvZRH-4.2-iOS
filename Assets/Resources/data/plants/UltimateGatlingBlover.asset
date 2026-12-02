@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 90
-    cost: 950
+    cost: 1050
   notes: 究极浮空樱桃射手
   layer: Fly
   categories:

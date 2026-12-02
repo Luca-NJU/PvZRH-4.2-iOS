@@ -9,6 +9,8 @@ public class UltimateHypno : Shooter
     protected override void OnUpdate()
     {
         int charge = Charge;
+        if (charge == 2 && Lawnf.TravelUltimate(UltiBuff.永动机))
+            this.SetPlantStatus(PlantStatus.UltimateHypno_Charge2);
         if (mag1 != null) mag1.SetActive(charge >= 1);
         if (mag2 != null) mag2.SetActive(charge >= 2);
         if (mag3 != null) mag3.SetActive(charge >= 3);
@@ -16,15 +18,16 @@ public class UltimateHypno : Shooter
 
     protected override int GetBulletType() => 14;
 
-    public override void AttributeEvent() => this.SetPlantStatus(PlantStatus.Default);
+    public override void AttributeEvent() => this.SetPlantStatus(
+        Lawnf.TravelUltimate(UltiBuff.永动机) ? PlantStatus.UltimateHypno_Charge2 : PlantStatus.Default);
 
-    private int Charge => this.GetPlantStatus() switch
+    private int Charge => Mathf.Max(Lawnf.TravelUltimate(UltiBuff.永动机) ? 2 : 0, this.GetPlantStatus() switch
     {
         PlantStatus.UltimateHypno_Charge1 => 1,
         PlantStatus.UltimateHypno_Charge2 => 2,
         PlantStatus.UltimateHypno_Charge3 => 3,
         _ => 0
-    };
+    });
 
     public override bool UseItem(BucketType type, Bucket bucket)
     {

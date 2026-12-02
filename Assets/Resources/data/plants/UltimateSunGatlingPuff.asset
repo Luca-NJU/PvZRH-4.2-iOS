@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 40
     maxHealth: 300
     cd: 30
-    cost: 150
+    cost: 200
   notes: 究极阳光机枪小喷菇
   layer: Default
   categories:

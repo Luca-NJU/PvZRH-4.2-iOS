@@ -4,20 +4,81 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
+using PlantType = MixData.PlantType;
+
+public partial class Plant
+{
+    internal bool melonSputter;
+}
 
 public static class PotEffects
 {
     public static void CabbagePotEffect(Plant plant, Bullet bullet = null)
     {
-        if (bullet != null) bullet.theBulletDamage = Mathf.RoundToInt(bullet.theBulletDamage * 1.3f);
+        if (plant == null || plant.board == null || plant.board.boardTag.isChess) return;
+        float original = PlantDataManager.GetPlantData(plant.thePlantType).attackInterval;
+        if (original <= 0f) original = plant.thePlantAttackInterval;
+        float target = Pot.CabbagePotInterval(plant);
+        if (target > 0f)
+            CabbagePotEffect(plant, plant.thePlantColumn, plant.thePlantRow, original, target);
     }
+
+    public static void CabbagePotEffect(Plant plant, int column, int row, float originalValue, float targetValue)
+    {
+        if (plant != null)
+            plant.thePlantAttackInterval = HasPot(plant, column, row, PlantType.CabbagePot) ? targetValue : originalValue;
+    }
+
     public static void MelonPotEffect(Plant plant, Bullet bullet = null)
     {
-        if (bullet != null) bullet.theBulletDamage = Mathf.RoundToInt(bullet.theBulletDamage * 1.4f);
+        if (plant == null) return;
+        MelonPotEffect(plant, plant.thePlantColumn, plant.thePlantRow);
+        if (bullet is Bullet_melon melon)
+            melon.MelonPotAtLaunch = plant.melonSputter;
     }
+
+    public static void MelonPotEffect(Plant plant, int column, int row)
+    {
+        if (plant != null)
+            plant.melonSputter = HasPot(plant, column, row, PlantType.MelonPot);
+    }
+
     public static void CornPotEffect(Plant plant, Bullet bullet = null)
     {
-        if (bullet != null) bullet.theBulletDamage = Mathf.RoundToInt(bullet.theBulletDamage * 1.3f);
+        if (plant != null) CornPotEffect(plant, plant.thePlantColumn, plant.thePlantRow, 4, 2);
+    }
+
+    public static void CornPotEffect(Plant plant, int column, int row, int originalValue, int targetValue)
+    {
+        if (plant == null) return;
+        var cell = (plant.board ?? Board.Instance)?.gridSystem?.GetGrid(column, row);
+        if (cell == null) return;
+        var state = plant.GetExtraState();
+        foreach (Plant occupant in cell.plants)
+        {
+            if (occupant == null || occupant.thePlantHealth <= 0) continue;
+            if (occupant.thePlantType == (int)PlantType.SuperCaltropPot)
+            {
+                state.butterP = Lawnf.TravelAdvanced(AdvBuff.滑滑梯) ? 1 : targetValue;
+                return;
+            }
+            if (occupant.thePlantType == (int)PlantType.CornPot)
+            {
+                state.butterP = targetValue;
+                return;
+            }
+        }
+        state.butterP = originalValue;
+    }
+
+    internal static bool HasPot(Plant plant, int column, int row, PlantType type)
+    {
+        var cell = (plant.board ?? Board.Instance)?.gridSystem?.GetGrid(column, row);
+        if (cell == null) return false;
+        foreach (Plant occupant in cell.plants)
+            if (occupant != null && occupant.thePlantHealth > 0 && occupant.thePlantType == (int)type)
+                return true;
+        return false;
     }
 }
 
@@ -58,6 +119,9 @@ public class EffectManager : MonoBehaviour
         {
             case EffectType.Fragile_plant:
                 effects[effectType] = new PlantFragileEffect(plant, duration, value);
+                return true;
+            case EffectType.Curse:
+                ApplyCurse(plant, value, false);
                 return true;
             case EffectType.CherryFastShoot:
                 if (effects.TryGetValue(effectType, out var current) && current is CherryFastShoot cherry)
@@ -146,8 +210,10 @@ public class EffectManager : MonoBehaviour
                 zombie.SetJalaed();
                 break;
             case EffectType.Freeze:
-            case EffectType.IceDoomFreeze:
                 zombie.SetFreeze(dur);
+                break;
+            case EffectType.IceDoomFreeze:
+                zombie.SetIceDoomFreeze(dur);
                 break;
             case EffectType.Poison:
                 zombie.SetPoison(dur);

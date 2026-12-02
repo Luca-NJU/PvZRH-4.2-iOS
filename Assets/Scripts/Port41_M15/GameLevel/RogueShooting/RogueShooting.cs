@@ -42,6 +42,8 @@ namespace GameLevel.RogueShooting
 {
     public class RogueShooting : ChallengeLevelData
     {
+        private Board introBoard;
+
         public override int CardCount => 1;
         protected override ChallengeLevel Level => (ChallengeLevel)140;
         public override int MaxWave => 100;
@@ -57,7 +59,11 @@ namespace GameLevel.RogueShooting
         private void CustomDifficulty()
         {
             var data = ShootingManager.Data;
-            if (UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu, out var menu) == null) return;
+            if (UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu, out var menu) == null)
+            {
+                CustomStage();
+                return;
+            }
             GameAPP.theGameStatus = (int)GameAPP.GameStatus.InInterlude;
             menu.RegisterWindow(4);
             menu.SetCancelable(false);
@@ -85,7 +91,7 @@ namespace GameLevel.RogueShooting
             var data = ShootingManager.Data;
             if (UIResourcesLoader.Push<MultipleChoiceMenu>(UIType.MultipleChoiceMenu, out var menu) == null)
             {
-                GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+                BeginBattle(introBoard).Forget();
                 return;
             }
             menu.RegisterWindow(5);
@@ -105,32 +111,93 @@ namespace GameLevel.RogueShooting
                         ShootingManager.Instance.maxStage = stageLimit;
                     }
                     menu.PopMenu();
-                    GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+                    BeginBattle(introBoard).Forget();
                 });
             }
         }
 
         public override void OnAnimUIOver(Board board)
         {
+            if (board == null || board == introBoard || board != Board.Instance) return;
+            introBoard = board;
             base.OnAnimUIOver(board);
-            if (board == null) return;
-            var hud = InGameUIMgr.Instance;
-            var manager = board.GetComponent<GodManager>();
-            if (hud == null || manager == null) return;
-            var starter = GodManager.godData.selectedPlant;
-            if (!GodEvolution.Evolutions.ContainsKey(starter)) starter = PlantType.Peashooter;
-            var slots = (GameObject[])hud.cardOnBank.Clone();
-            foreach (var entry in slots)
+            GameAPP.theGameStatus = (int)GameAPP.GameStatus.InInterlude;
+            if (Level == (ChallengeLevel)140)
             {
-                if (entry == null || !entry.TryGetComponent<CardUI>(out var card) || card.thePlantType == starter) continue;
-                hud.RemoveCardFromBank(entry);
-                entry.SetActive(false);
-                UnityEngine.Object.Destroy(entry);
+                RegisterEvolutionCards(board);
+                SelectPlantCount();
             }
-            var packet = hud.CreateAndAddCard((int)starter, quick: true);
-            manager.RegisterStageCard(packet, starter);
-            if (Level == (ChallengeLevel)140) SelectPlantCount();
+            else
+            {
+                BeginBattle(board).Forget();
+            }
         }
+
+        private static void RegisterEvolutionCards(Board board)
+        {
+            if (board == null) return;
+            if (!board.TryGetComponent<GodManager>(out var god))
+                god = board.gameObject.AddComponent<GodManager>();
+            GodManager.LoadRoutes();
+            var cards = InGameUIMgr.Instance != null ? InGameUIMgr.Instance.cardOnBank : null;
+            if (cards == null) return;
+            foreach (var slot in cards)
+            {
+                if (slot == null || !slot.TryGetComponent(out CardUI card) || card == null) continue;
+                god.RegisterStageCard(card, GodEvolution.GetBasePlant(card.thePlantType));
+            }
+        }
+
+        public override bool ClickCard(CardUI card)
+        {
+            if (card != null && GodManager.Instance != null && GodManager.Instance.HandlesCard(card))
+            {
+                GodManager.Instance.ClickCard(card);
+                return true;
+            }
+            return base.ClickCard(card);
+        }
+
+        private async UniTask BeginBattle(Board board)
+        {
+            if (board == null || board != Board.Instance || !board.TryGetComponent(out ShootingManager manager)) return;
+            if (await BeforeInInterlude(board).SuppressCancellationThrow() || board == null || board != Board.Instance)
+                return;
+
+            var hud = InGameUIMgr.Instance;
+            var god = board.GetComponent<GodManager>();
+            bool usesStageCards = Level == (ChallengeLevel)140 && god != null && hud != null && hud.cardOnBank != null
+                && hud.cardOnBank.Any(slot => slot != null && slot.TryGetComponent<CardUI>(out var c) && god.HandlesCard(c));
+            if (usesStageCards)
+            {
+                GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+                OnStarterReady(board);
+                return;
+            }
+
+            PlantType starter = PlantType.Peashooter;
+            if (hud != null && hud.cardOnBank != null)
+            {
+                foreach (var packet in hud.cardOnBank)
+                {
+                    if (packet == null || !packet.TryGetComponent(out CardUI card)) continue;
+                    starter = (PlantType)card.theSeedType;
+                    break;
+                }
+            }
+            GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+            if (manager.SpawnStarter(starter))
+            {
+                if (hud != null && hud.SeedBank != null) hud.SeedBank.SetActive(false);
+            }
+            else
+            {
+                InGameText.Instance?.ShowText("初始植物载入失败", 3f, -400f);
+            }
+            OnStarterReady(board);
+        }
+
+        protected virtual void OnStarterReady(Board board) { }
 
         public override void OnBoardAwake(Board board)
         {
@@ -138,9 +205,12 @@ namespace GameLevel.RogueShooting
             if (board == null) return;
             board.boardTag.isShooting = true;
             board.boardTag.rogueShooting = true;
-            GodManager.LoadRoutes();
-            if (!board.TryGetComponent<GodManager>(out _)) board.gameObject.AddComponent<GodManager>();
             if (!board.TryGetComponent<ShootingManager>(out _)) board.gameObject.AddComponent<ShootingManager>();
+            if (Level == (ChallengeLevel)140)
+            {
+                if (!board.TryGetComponent<GodManager>(out _)) board.gameObject.AddComponent<GodManager>();
+                GodManager.LoadRoutes();
+            }
             if (TravelMgr.Instance != null)
             {
                 TravelMgr.Instance.GetNormalBuff((AdvBuff)1000);
@@ -156,40 +226,55 @@ namespace GameLevel.RogueShooting
             return base.GameOver(board);
         }
 
-        public override bool ClickCard(CardUI card)
+        public virtual async UniTask BeforeInInterlude(Board board)
         {
-            var manager = GodManager.Instance;
-            if (GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame || manager == null || !manager.HandlesCard(card))
-                return false;
-            manager.ClickCard(card);
-            return true;
+            if (ShootingManager.Instance != null)
+                await ShootingManager.Instance.SelectFirstRoundSettings();
         }
 
-        public override void ReinforcePlant(Plant plant)
+        public override async void ReinforcePlant(Plant plant)
         {
+            var sm = ShootingManager.Instance;
+            if (plant == null || sm == null || plant.board != sm.board) return;
+            bool isNew = sm.TryBeginPlantReinforcement(plant, out float configurationSpeedBonus);
             base.ReinforcePlant(plant);
-            if (plant == null) return;
-            plant.ModifyDamage(PlantDamageAdder.Shooting, 0.25f, true);
-            if (TravelMgr.Instance != null && TravelMgr.Instance.data != null)
+            if (isNew) plant.ModifyDamage(PlantDamageAdder.Shooting, 0.25f, true);
+            PlantType type = (PlantType)plant.thePlantType;
+            var travelData = TravelMgr.Instance?.data;
+            float speed = travelData?.GetSpeed(type) ?? 0f;
+            if (speed > 0f) plant.AddSpeed(speed);
+            if (!isNew)
             {
-                PlantType pt = (PlantType)plant.thePlantType;
-                float dMult = TravelMgr.Instance.data.GetDamageMultiplier(pt);
-                if (dMult > 0f) plant.ModifyDamage(PlantDamageAdder.Shooting, dMult, true);
-                float spd = TravelMgr.Instance.data.GetSpeed(pt);
-                if (spd > 0f) plant.AddSpeed(spd);
+                if (configurationSpeedBonus != 0f) plant.AddSpeed(configurationSpeedBonus);
+                return;
+            }
+            sm.ReinforcePlant(plant);
+            float damage = travelData?.GetDamageMultiplier(type) ?? 0f;
+            if (damage > 0f) plant.ModifyDamage(PlantDamageAdder.Shooting, damage, true);
+            await UniTask.Yield();
+            if (plant == null || sm == null || !sm.IsPlayerPlant(plant)) return;
+            if (sm.plantBuffRecords.TryGetValue(type, out var records)
+                && GameLevel.RogueShooting.Config.configs.TryGetValue(type, out var cfg)
+                && cfg.Buffs is List<BaseBuff> buffs)
+            {
+                foreach (var kv in records)
+                {
+                    string title = kv.Key;
+                    int count = kv.Value;
+                    if (title == "强化：速度" || title == "强化：力量" || title == "升级") continue;
+                    foreach (var b in buffs)
+                    {
+                        if (b == null || b.Title != title || b.Passive) continue;
+                        for (int i = 0; i < count; i++) b.OnGet();
+                    }
+                }
             }
         }
 
         public override void ReinforceZombie(Zombie zombie)
         {
+            ShootingManager.Instance?.ApplyWaveSpawnRow(zombie);
             base.ReinforceZombie(zombie);
-            if (zombie == null || ShootingManager.Instance == null) return;
-            float hpMult = Mathf.Max(1f, ShootingManager.Instance.BaseHealthMulitpier);
-            if (hpMult > 1f)
-            {
-                zombie.theMaxHealth = Mathf.RoundToInt(zombie.theMaxHealth * hpMult);
-                zombie.theHealth = zombie.theMaxHealth;
-            }
         }
 
         protected virtual void SelectPlantCount()

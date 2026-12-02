@@ -59,7 +59,7 @@ public class ExploreDataManager : MonoBehaviour
         {
             level = thePlantType,
             maxWave = 10,
-            firstWaveCountdown = 10f,
+            gloveCD = 10f,
             zombiesToAppear = new List<ZombieType> { (ZombieType)0 },
         };
     }

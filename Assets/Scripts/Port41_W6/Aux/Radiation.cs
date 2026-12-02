@@ -42,6 +42,7 @@ public class Radiation : MonoBehaviour
 
     protected virtual void Awake()
     {
+        if (TryGetComponent(out Particle particle) && particle.IsBorrowed) return;
         zombieLayer = LayerMask.GetMask("Zombie");
         board = GetComponentInParent<Board>();
         if (board == null) board = Board.Instance;

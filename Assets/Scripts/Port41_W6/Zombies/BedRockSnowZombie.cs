@@ -8,11 +8,7 @@ public class BedRockSnowZombie : SnowZombie
         base.Awake();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public override void TakeDamage(int theDamageType, int theDamage)
     {
@@ -34,8 +30,9 @@ public class BedRockSnowZombie : SnowZombie
 
     public override void KnockBack(float distance = 1f, int reason = 0) { }
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
+        base.OnFixedUpdate();
         if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
         if (theHealth > 0f) theSpeed = Mathf.Max(0.35f, theSpeed);
     }

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 40
     maxHealth: 300
     cd: 50
-    cost: 200
+    cost: 275
   notes: 寒冰忧郁菇
   layer: Default
   categories:

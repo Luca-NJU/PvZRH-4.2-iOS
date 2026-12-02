@@ -121,14 +121,14 @@ namespace GameLevel.EventNodes
         {
             foreach (var p in ports)
             {
-                if (p != null && p.IsInput == isInput && p.Port != null && p.Port.portName == portName)
+                if (p != null && p.IsInput == isInput && p.Port != null && p.Port.Matches(portName))
                     return p;
             }
             var container = isInput ? inputPortsContainer : outputPortsContainer;
             if (container != null)
             {
                 foreach (Transform c in container)
-                    if (c != null && c.TryGetComponent<RuntimePortUI>(out var rp) && rp.Port?.portName == portName) return rp;
+                    if (c != null && c.TryGetComponent<RuntimePortUI>(out var rp) && rp.Port?.Matches(portName) == true) return rp;
             }
             return null;
         }

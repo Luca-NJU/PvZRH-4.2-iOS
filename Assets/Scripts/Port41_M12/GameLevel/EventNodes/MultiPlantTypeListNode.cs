@@ -10,16 +10,16 @@ namespace GameLevel.EventNodes
     {
         public MultiPlantTypeListNode() { }
 
-        public string plantTypeList_PortName;
+        public string plantTypeList_PortName = "植物类型列表";
         public List<PlantType> plantTypes = new List<PlantType>();
 
-        private string ListPort => string.IsNullOrEmpty(plantTypeList_PortName) ? "plantTypeList" : plantTypeList_PortName;
+        private string ListPort => string.IsNullOrEmpty(plantTypeList_PortName) ? "植物类型列表" : plantTypeList_PortName;
 
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(ListPort, PortType.PlantTypeList)
+            OutputPort(ListPort, PortType.PlantTypeList, legacyName: "plantTypeList")
         };
 
         public override T GetPortValue<T>(string portName, T defaultValue) =>

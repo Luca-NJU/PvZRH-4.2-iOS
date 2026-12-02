@@ -54,6 +54,7 @@ namespace GameLevel.RogueShooting
         private RogueShootingPointer tapSurface;
         private Button aimButton;
         private Contact movement, aim;
+        private float lastMoveTap = float.NegativeInfinity;
         private Vector2 aimDirection = Vector2.right;
 
         public ShootingAimMode AimMode { get; private set; }
@@ -188,12 +189,9 @@ namespace GameLevel.RogueShooting
             if (!CanOperate || !Accepts(control)) return;
             ref Contact slot = ref ContactFor(control);
             if (slot.Finger != e.pointerId) return;
-            if (control == Control.Tap)
-            {
-                if ((e.position - slot.Press).sqrMagnitude > TapSlopSquared)
-                    slot.TapDragged = true;
-                return;
-            }
+            if ((e.position - slot.Press).sqrMagnitude > TapSlopSquared)
+                slot.TapDragged = true;
+            if (control == Control.Tap) return;
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, e.position,
                     e.pressEventCamera, out Vector2 local)) return;
             slot.Axis = Vector2.ClampMagnitude((local - rect.rect.center) / (rect.rect.width * 0.41f), 1f);
@@ -218,7 +216,18 @@ namespace GameLevel.RogueShooting
             if (CanOperate && slot.IsLive() && IOSDisplayAdapter.ContainsGameplayPoint(camera, e.position))
             {
                 Move(control, e, rect);
-                if (control == Control.Aim)
+                if (control == Control.Move && board.boardTag.playerShooting)
+                {
+                    if (slot.TapDragged || slot.Axis != Vector2.zero) lastMoveTap = float.NegativeInfinity;
+                    else if (Time.unscaledTime - lastMoveTap <= 0.35f)
+                    {
+                        player.cameraFollow = !player.cameraFollow;
+                        InGameText.Instance?.EnableText(player.cameraFollow ? "镜头跟随已开启" : "镜头跟随已关闭", 2f);
+                        lastMoveTap = float.NegativeInfinity;
+                    }
+                    else lastMoveTap = Time.unscaledTime;
+                }
+                else if (control == Control.Aim)
                     fire = slot.Axis.sqrMagnitude > 0f;
                 else if (control == Control.Tap && !slot.TapDragged && camera != null)
                 {
@@ -316,6 +325,7 @@ namespace GameLevel.RogueShooting
 
         public void CancelAll()
         {
+            lastMoveTap = float.NegativeInfinity;
             Release(Control.Move);
             // Both right-side variants share this single contact.
             Release(Control.Aim);

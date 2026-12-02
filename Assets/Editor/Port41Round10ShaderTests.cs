@@ -114,7 +114,7 @@ public static class Port41Round10ShaderTests
 
         string[] bundleAssets = ShaderPaths.Concat(materialPaths).Concat(UpgradedMaterials.Select(item => item.Path))
             .Append(PoolSurfaceVariants).Distinct(StringComparer.Ordinal).ToArray();
-        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "logs", "e13_metal_shader_bundle"));
+        string output = Port41VerificationPaths.Artifact("e13_metal_shader_bundle");
         Directory.CreateDirectory(output);
         var bundle = new AssetBundleBuild { assetBundleName = "m10-urp-ios-metal", assetNames = bundleAssets };
         Port41EngineeringTests.Require(

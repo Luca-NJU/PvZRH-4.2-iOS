@@ -45,16 +45,27 @@ namespace GameLevel.RogueShooting
         private static readonly Dictionary<string, int> BaseWeights = new Dictionary<string, int>
         {
             { "木桩", 100 }, { "烈阳", 100 }, { "战锤", 100 }, { "裂空", 100 },
-            { "明月", 100 }, { "硬化", 100 }, { "交易", 100 }, { "宝藏", 50 },
-            { "业火", 100 }, { "光棱", 100 }, { "天罚", 50 }, { "全能", 50 },
-            { "铁卫", 100 },
+            { "明月", 100 }, { "硬化", 100 }, { "交易", 50 }, { "宝藏", 50 },
+            { "全能", 50 }, { "系统", 25 }, { "业火", 100 }, { "光棱", 100 },
+            { "天罚", 100 }, { "铁卫", 100 }, { "慎行", 100 },
         };
+        private static readonly Dictionary<string, int> Weights = new Dictionary<string, int>
+        {
+            { "木桩", 100 }, { "烈阳", 100 }, { "战锤", 100 }, { "裂空", 100 },
+            { "明月", 100 }, { "硬化", 100 }, { "交易", 100 }, { "宝藏", 100 },
+            { "业火", 100 }, { "光棱", 100 }, { "天罚", 100 }, { "全能", 100 },
+            { "铁卫", 100 }, { "慎行", 100 }, { "系统", 100 },
+        };
+        private static readonly HashSet<string> endlessDisabledGroups = new HashSet<string> { "系统" };
+        private static readonly int BuffCount = Weights.Count;
         private static readonly Dictionary<string, AdvBuff[]> NameToBuffs = BuildNameToBuffs();
+
+        private static bool IsEndless => ShootingManager.Instance != null && ShootingManager.Instance.endless;
 
         private static Dictionary<string, AdvBuff[]> BuildNameToBuffs()
         {
             var dict = new Dictionary<string, AdvBuff[]>();
-            foreach (string name in BaseWeights.Keys)
+            foreach (string name in Weights.Keys)
             {
                 if (Enum.TryParse<AdvBuff>($"Shooting_{name}1", out var b1)
                     && Enum.TryParse<AdvBuff>($"Shooting_{name}2", out var b2)
@@ -84,18 +95,30 @@ namespace GameLevel.RogueShooting
                 if (Lawnf.TravelAdvanced(arr[i])) cnt++;
             return cnt;
         }
+        internal static bool IsDisabledInCurrentRun(AdvBuff buff)
+        {
+            if (!IsEndless) return false;
+            foreach (string group in endlessDisabledGroups)
+            {
+                if (NameToBuffs.TryGetValue(group, out var arr) && arr.Contains(buff))
+                    return true;
+            }
+            return false;
+        }
         private static float GetAdjustedWeight(string name)
         {
             if (string.IsNullOrEmpty(name) || !NameToBuffs.TryGetValue(name, out var arr)) return 0f;
+            if (IsEndless && endlessDisabledGroups.Contains(name)) return 0f;
             if (Lawnf.TravelAdvanced(arr[3])) return 0f;
-            float weight = BaseWeights[name];
-            int otherGroups = BaseWeights.Count - 1;
+            if (CountAcquiredBuffs(name) == 3 && !CanReceiveTacticMax(arr[3])) return 0f;
+            float weight = BaseWeights.TryGetValue(name, out var w) ? w : 100f;
+            int otherGroups = Mathf.Max(1, BuffCount - 1);
             return CountAcquiredBuffs(name) switch
             {
                 0 => weight,
                 1 => weight * otherGroups / 2f,
                 2 => weight * otherGroups / 3f,
-                3 when CanReceiveTacticMax(arr[3]) => weight * otherGroups / 7f,
+                3 => weight * otherGroups / 7f,
                 _ => 0f,
             };
         }

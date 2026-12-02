@@ -75,16 +75,6 @@ public class ExploreMakeCard : TheCard
                     public override void OnPointerDown(PointerEventData eventData)
     {
         if (dying || !CanReceivePointer(eventData)) return;
-        selected = !selected;
-        if (menu != null)
-        {
-            menu.selectedPlantType = thePlantType;
-            menu.thePlantType = thePlantType;
-        }
-        else if (ExploreMakeMenu.Instance != null)
-        {
-            ExploreMakeMenu.Instance.selectedPlantType = thePlantType;
-        }
         base.OnPointerDown(eventData);
     }
 }

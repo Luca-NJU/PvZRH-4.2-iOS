@@ -67,17 +67,10 @@ namespace GameLevel.Abyss
             AbyssManager.Instance?.OnBoardWin(board);
         }
 
-        public override void ReinforceZombie(Zombie zombie)
+        public override void OnAnimUIOver(Board board)
         {
-            base.ReinforceZombie(zombie);
-            if (zombie == null || LevelNumber <= 5 || zombie.board == null || zombie.board.config == null) return;
-
-            var config = zombie.board.config;
-            if (!Mathf.Approximately(config.zombieHealthMultiplier, 1f))
-                Lawnf.SetZombieHealth(zombie, config.zombieHealthMultiplier);
-            zombie.theAttackDamage = Mathf.Max(1, Mathf.RoundToInt(zombie.theAttackDamage * config.zombieDamageMultiplier));
-            zombie.theOriginSpeed *= config.zombieSpeedMultiplier;
-            zombie.theSpeed *= config.zombieSpeedMultiplier;
+            base.OnAnimUIOver(board);
+            AbyssManager.Instance?.PrepareSelectedCards(board);
         }
 
         public override void ReinforcePlant(Plant plant)

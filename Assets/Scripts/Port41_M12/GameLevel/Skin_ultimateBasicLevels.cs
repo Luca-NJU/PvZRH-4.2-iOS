@@ -44,6 +44,7 @@ namespace GameLevel
     public sealed class Skin_ultimateGatling : SkinBasicChallengeBase
     {
         protected override SkinLevel Level => SkinLevel.UltimateGatling;
+        public override int MaxWave => 30;
         protected override PlantType SkinPlant => PlantType.UltimateGatling;
         public override string Name => "究极樱桃战神皮肤挑战";
         public override List<ZombieType> SpawnZombies => new List<ZombieType>

@@ -46,7 +46,7 @@ public class SuperCaltrop : Caltrop
             if (thePlantAttackCountDown <= 0f)
             {
                 thePlantAttackCountDown = 0.5f;
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 40));
             }
         }
     }

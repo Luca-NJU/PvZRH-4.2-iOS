@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class GetFloatVariableValueNode : EventNodeBase
     {
-        public string variable_PortName;
-        public string value_PortName;
+        public string variable_PortName = "变量";
+        public string value_PortName = "值";
         private EventNodeBase variableSourceNode;
         private string variableSourcePort;
 
@@ -39,15 +39,15 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { InputPort(string.IsNullOrEmpty(variable_PortName) ? "variable" : variable_PortName, PortType.FloatVariable) };
+            return new[] { InputPort(string.IsNullOrEmpty(variable_PortName) ? "变量" : variable_PortName, PortType.FloatVariable, legacyName: "variable") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName, PortType.Float) };
+            return new[] { OutputPort(string.IsNullOrEmpty(value_PortName) ? "值" : value_PortName, PortType.Float, legacyName: "value") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string vp = string.IsNullOrEmpty(variable_PortName) ? "variable" : variable_PortName;
+            string vp = string.IsNullOrEmpty(variable_PortName) ? "变量" : variable_PortName;
             var node = variableSourceNode != null ? variableSourceNode.ReadPortValue<FloatVariableNode>(variableSourcePort, null) : ReadInput<FloatVariableNode>(vp, null);
             if (node == null) return defaultValue;
             return ConvertValue(node.Value, defaultValue);

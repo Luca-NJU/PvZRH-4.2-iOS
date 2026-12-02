@@ -83,7 +83,7 @@ public static class Port41Round16GraphicsTests
             && drops.IsKeywordEnabled("_SURFACE_TYPE_TRANSPARENT") && drops.IsKeywordEnabled("_SOFTPARTICLES_ON"),
             "E19 URP droplets retain the original texture and transparent blend/depth setup.");
 
-        string output = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "logs", "e19_metal_shader_bundle"));
+        string output = Port41VerificationPaths.Artifact("e19_metal_shader_bundle");
         Directory.CreateDirectory(output);
         var bundle = new AssetBundleBuild
         {
@@ -217,6 +217,19 @@ public static class Port41Round16GraphicsTests
             first.DrawAtUV(new Vector2(0.5f, 0.5f));
             var allocated = first.scratchRT;
             Require(allocated != null && allocated.IsCreated(), "E19 scratch allocates again after reset.");
+            menu.CloseMenu();
+            Require(menu.gameObject.activeSelf && allocated.IsCreated(),
+                "E19 an incomplete ticket stays open and retains its mask.");
+
+            foreach (var cell in menu.cells.Where(cell => cell.Unlocked))
+            {
+                var stroke = Touch(cell, 601, new Vector2(0.1f, 0.5f));
+                cell.OnPointerDown(stroke);
+                stroke.position = ScreenPoint(cell, new Vector2(0.9f, 0.5f));
+                cell.OnPointerUp(stroke);
+                Require(cell.GetScratchProgressSync() >= 0.1f, "E19 a full stroke reveals the cell.");
+            }
+
             menu.CloseMenu();
             Require(!menu.gameObject.activeSelf && !allocated.IsCreated() && ScratchCell.ActiveMaskCount == initialCount
                 && ScratchCell.ActiveMaskBytes == initialBytes, "E19 closing releases mask memory synchronously.");

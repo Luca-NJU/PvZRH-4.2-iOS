@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 300
     cd: 7.5
-    cost: 25
+    cost: -25
   notes: 海螺胆小菇
   layer: Default
   categories:

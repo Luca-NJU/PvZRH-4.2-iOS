@@ -39,6 +39,7 @@ public class DiamondPotatoNut : WallNut
 
     public override void DieEvent(DieReason reason = DieReason.Default)
     {
+        board?.GetPoint(500f);
         if (shadow != null) EmitNutDust();
     }
 

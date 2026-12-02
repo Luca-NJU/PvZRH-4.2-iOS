@@ -14,12 +14,12 @@ public class LostMachineIV : LostMachine, IRedSignal
         attributeCountDown = 1f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (!CanShoot()) return;
 
-        attributeCountDown -= Time.deltaTime;
+        attributeCountDown -= dt;
         if (attributeCountDown <= 0f) AttributeEvent();
     }
 

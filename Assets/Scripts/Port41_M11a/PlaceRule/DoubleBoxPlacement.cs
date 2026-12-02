@@ -1,12 +1,9 @@
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace PlaceRule
 {
     public static class DoubleBoxPlacement
     {
-        private static readonly HashSet<int> EmptyMixBombAllowed = new HashSet<int> { 14, 25, 5, 19, 28, 1027, 1070, 26, 990, 17 };
-
         public static bool HasPlant(BoardGrid grid)
         {
             if (grid == null)
@@ -54,11 +51,11 @@ namespace PlaceRule
 
             bool waterPlant = PlaceManager.IsWaterPlantCompat(plantType);
             Plant[] result = new Plant[2];
-            if (!CheckGrid(left, neededType, waterPlant, out result[0]))
+            if (!CheckGrid(left, neededType, plantType, waterPlant, out result[0]))
             {
                 return null;
             }
-            if (!CheckGrid(right, neededType, waterPlant, out result[1]))
+            if (!CheckGrid(right, neededType, plantType, waterPlant, out result[1]))
             {
                 return null;
             }
@@ -75,18 +72,20 @@ namespace PlaceRule
             return n;
         }
 
-        private static bool CheckGrid(BoardGrid grid, int neededType, bool waterPlant, out Plant material)
+        private static bool CheckGrid(BoardGrid grid, int neededType, int plantType, bool waterPlant, out Plant material)
         {
             material = null;
             if (grid == null)
             {
                 return false;
             }
+            Layer supportLayer = Layer.Pot;
             switch (grid.boxType)
             {
                 case BoxType.Water:
-                    if (grid.HasPlantOnLayer(Layer.Lily) != waterPlant)
+                    if (grid.HasPlantOnLayer(Layer.Lily) == waterPlant)
                         return false;
+                    supportLayer = Layer.Lily;
                     break;
                 case BoxType.Grass:
                 case BoxType.Roof:
@@ -95,8 +94,13 @@ namespace PlaceRule
                         return false;
                     break;
                 case BoxType.Dirt:
+                case BoxType.Dirt_water:
+                    if (!OrdinaryTerrainRule.CanPlantOnRoad(plantType)) return false;
+                    break;
                 case BoxType.Stone:
                     return false;
+                default:
+                    return true;
             }
 
             foreach (var kv in grid.PlantsByLayer)
@@ -112,7 +116,7 @@ namespace PlaceRule
                         material = p;
                         continue;
                     }
-                    if (layer == Layer.Fly || layer == Layer.Pot || (waterPlant && layer == Layer.Lily))
+                    if (layer == Layer.Fly || layer == supportLayer)
                     {
                         continue;
                     }

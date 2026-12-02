@@ -11,11 +11,7 @@ public class SnowBucketZombie : SnowNormalZombie
         base.Awake();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     protected override void FirstArmorFall()
     {

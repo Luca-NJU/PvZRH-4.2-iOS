@@ -141,7 +141,8 @@ public class HoverGardenManager : MonoBehaviour
     }
     public int InventoryLimit => HoverGardenConfig.Instance != null && HoverGardenConfig.Instance.inventoryLimit > 0 ? HoverGardenConfig.Instance.inventoryLimit : 18;
     public static bool IsLevel => Instance != null && Instance.board != null;
-    public float ManualWorkSpeed => Mathf.Max(0f, HoverGardenConfig.Instance != null ? HoverGardenConfig.Instance.manualWorkSpeed : 0.25f);
+    public float ManualWorkSpeed => Mathf.Max(0f, (Config != null ? Config.manualWorkSpeed : 0.25f)
+        * (1f + ResearchLevel(HoverGardenResearch.Hover) * (Config != null ? Config.researchHoverStep : 0f)));
     public IReadOnlyList<HoverGardenPlant> Plants => plants;
 
     public HoverGardenManager()
@@ -527,7 +528,7 @@ public class HoverGardenManager : MonoBehaviour
     {
         if (Run == null) return false;
         int cost = ResearchCost(research);
-        if (Run.researchPoints < cost) return false;
+        if (cost <= 0 || Run.researchPoints < cost) return false;
         Run.researchPoints -= cost;
         int count = Enum.GetValues(typeof(HoverGardenResearch)).Length;
         if (Run.researchLevels == null || Run.researchLevels.Length < count)
@@ -584,7 +585,7 @@ public class HoverGardenManager : MonoBehaviour
     }
     public void CancelVisualDrag()
     {
-        if (dragItem != null) dragItem.Dragged = false;
+        if (dragItem != null) dragItem.ReleaseDragCapture();
         dragItem = null;
         if (dragGhost != null) dragGhost.gameObject.SetActive(false);
         if (dropHighlight != null) dropHighlight.gameObject.SetActive(false);
@@ -730,9 +731,9 @@ public class HoverGardenManager : MonoBehaviour
     {
         var cfg = HoverGardenConfig.Instance;
         int idx = Mathf.Clamp(quality - 1, 0, 4);
-        float baseSpd = cfg != null && cfg.coffeeSpeeds != null && idx < cfg.coffeeSpeeds.Length ? cfg.coffeeSpeeds[idx] : 0.25f;
+        float baseSpd = cfg != null && cfg.coffeeSpeeds != null && idx < cfg.coffeeSpeeds.Length ? cfg.coffeeSpeeds[idx] : 1f;
         float step = cfg != null ? cfg.researchCoffeeStep : 0f;
-        return Mathf.Max(0f, baseSpd + ResearchLevel(HoverGardenResearch.CoffeeEfficiency) * step);
+        return 1f + (baseSpd - 1f) * (1f + ResearchLevel(HoverGardenResearch.CoffeeEfficiency) * step);
     }
     public void CollectGardenSun(string id)
     {
@@ -973,9 +974,8 @@ public class HoverGardenManager : MonoBehaviour
     {
         if (card == null) return 0;
         var cfg = HoverGardenConfig.Instance;
-        int basePrice = Mathf.Max(25, Mathf.RoundToInt(PlantDataManager.GetPlantData((int)card.plant).cardPrice));
-        int scaled = basePrice * Mathf.Clamp(card.quality, 1, 5);
-        return cfg != null ? Mathf.Max(5, cfg.Refund(scaled)) : Mathf.Max(5, scaled / 2);
+        int price = Mathf.RoundToInt(PlantDataManager.GetPlantData((int)card.plant).cardPrice);
+        return cfg != null ? cfg.Refund(price) : price / 2;
     }
     private bool IsGardenMenuActive(BaseMenu menu)
     {
@@ -1016,6 +1016,7 @@ public class HoverGardenManager : MonoBehaviour
     }
     private void LateUpdate()
     {
+        if (dragItem != null && !dragItem.DragContactIsLive) CancelVisualDrag();
         if (board == null || board != Board.Instance) return;
         interfaceMenu?.RefreshSceneCamera();
         RefreshBadgePositions();
@@ -1034,6 +1035,8 @@ public class HoverGardenManager : MonoBehaviour
         if (dragGhost != null) PlaceAtScreen(dragGhost.rectTransform, screenPosition);
         if (CellAtScreen(screenPosition, out int c, out int r))
             PositionAreaDropTarget(c, r);
+        else if (interfaceMenu?.AreaDropTarget != null)
+            interfaceMenu.AreaDropTarget.gameObject.SetActive(false);
     }
     private void Notice(string text, Nullable<float> time = null)
     {
@@ -1044,14 +1047,15 @@ public class HoverGardenManager : MonoBehaviour
     private void OnApplicationFocus(bool focused)
     {
         windowFocused = focused;
-        if (focused) return;
-        ClearFocus();
-        CancelVisualDrag();
-        SaveLocalProgress();
+        if (!focused) SuspendInputAndSave();
     }
     private void OnApplicationPause(bool paused)
     {
-        if (!paused) return;
+        if (paused) SuspendInputAndSave();
+    }
+    private void SuspendInputAndSave()
+    {
+        heldPlacementFinger = null;
         ClearFocus();
         CancelVisualDrag();
         SaveLocalProgress();
@@ -1225,7 +1229,7 @@ public class HoverGardenManager : MonoBehaviour
         {
             case HoverGardenTool.Pot: return $"{qName}花盆：放置于格子提升植物工作速度 {PotSpeedPreview(quality) * 100f:0}%";
             case HoverGardenTool.Reader: return $"{qName}读卡器：安装于卡槽加速冷却 ({ReaderSpeed(quality):0.##}x)";
-            case HoverGardenTool.Coffee: return $"{qName}咖啡：为植物提神 +{CoffeeSpeed(quality) * 100f:0}% 速度 ({CoffeeDuration:0.#}秒)";
+            case HoverGardenTool.Coffee: return $"{qName}咖啡：为植物提神 +{(CoffeeSpeed(quality) - 1f) * 100f:0}% 速度 ({CoffeeDuration:0.#}秒)";
             case HoverGardenTool.GrowthShovel: return "培育铲：回收植物并返还高额阳光，保留花盆";
             case HoverGardenTool.SunPulse: return "阳光脉冲：立刻推动3x3范围产光/育种进度";
             case HoverGardenTool.StasisHourglass: return "时停沙漏：短时间冻结附近僵尸移动";
@@ -1239,18 +1243,15 @@ public class HoverGardenManager : MonoBehaviour
     {
         var cfg = HoverGardenConfig.Instance;
         int idx = Mathf.Clamp(quality - 1, 0, 4);
-        return cfg != null && cfg.potSpeeds != null && idx < cfg.potSpeeds.Length ? cfg.potSpeeds[idx] : 0.25f;
+        float speed = cfg != null && cfg.potSpeeds != null && idx < cfg.potSpeeds.Length ? cfg.potSpeeds[idx] : 0f;
+        return speed * (1f + ResearchLevel(HoverGardenResearch.Pot) * (cfg != null ? cfg.researchPotStep : 0f));
     }
     public float PotSpeed(int column, int row)
     {
         if (Run?.pots == null) return 0f;
         var pot = Run.pots.FirstOrDefault(p => p != null && p.column == column && p.row == row);
         if (pot == null || pot.installation > 0f) return 0f;
-        var cfg = HoverGardenConfig.Instance;
-        int idx = Mathf.Clamp(pot.quality - 1, 0, 4);
-        float baseSpd = cfg != null && cfg.potSpeeds != null && idx < cfg.potSpeeds.Length ? cfg.potSpeeds[idx] : 0f;
-        float step = cfg != null ? cfg.researchPotStep : 0f;
-        return baseSpd + ResearchLevel(HoverGardenResearch.Pot) * step;
+        return PotSpeedPreview(pot.quality);
     }
     public static void PrepareRun(SurvivalData saved)
     {
@@ -1310,8 +1311,8 @@ public class HoverGardenManager : MonoBehaviour
         var cfg = HoverGardenConfig.Instance;
         int qIdx = plant != null && plant.Data != null ? Mathf.Clamp(plant.Data.quality - 1, 0, 4) : 0;
         int baseAmt = cfg != null && cfg.sunAmounts != null && qIdx < cfg.sunAmounts.Length && cfg.sunAmounts[qIdx] > 0 ? cfg.sunAmounts[qIdx] : (25 * (qIdx + 1));
-        int bonus = Mathf.RoundToInt(ResearchLevel(HoverGardenResearch.SunGain) * (cfg != null ? cfg.researchSunStep : 0f));
-        return Mathf.Max(5, baseAmt + bonus);
+        float multiplier = 1f + ResearchLevel(HoverGardenResearch.SunGain) * (cfg != null ? cfg.researchSunStep : 0f);
+        return Mathf.Max(1, Mathf.RoundToInt(baseAmt * multiplier));
     }
     public float ReaderSpeed(int quality)
     {
@@ -1319,7 +1320,7 @@ public class HoverGardenManager : MonoBehaviour
         int idx = Mathf.Clamp(quality - 1, 0, 4);
         float baseSpd = cfg != null && cfg.readerSpeeds != null && idx < cfg.readerSpeeds.Length ? cfg.readerSpeeds[idx] : 1f;
         float step = cfg != null ? cfg.researchReaderStep : 0f;
-        return Mathf.Max(0.1f, baseSpd + ResearchLevel(HoverGardenResearch.Reader) * step);
+        return Mathf.Max(0f, baseSpd * (1f + ResearchLevel(HoverGardenResearch.Reader) * step));
     }
     private bool RecycleVisualItem(HoverGardenDragItem source)
     {
@@ -1419,7 +1420,7 @@ public class HoverGardenManager : MonoBehaviour
         if (panelMenu == null || inspectedPlant?.Plant == null || inspectedPlant.Data == null) return;
         var cfg = HoverGardenConfig.Instance;
         string qName = cfg != null ? cfg.QualityName(inspectedPlant.Data.quality) : $"Q{inspectedPlant.Data.quality}";
-        if (panelMenu.InspectorTitle != null) panelMenu.InspectorTitle.text = $"{qName} · {PlantName((PlantType)inspectedPlant.Plant.thePlantType)}";
+        if (panelMenu.InspectorTitle != null) panelMenu.InspectorTitle.text = $"{qName} / {PlantName((PlantType)inspectedPlant.Plant.thePlantType)}";
         if (panelMenu.PlantStats != null) panelMenu.PlantStats.text = $"生命 {inspectedPlant.Plant.thePlantHealth}/{inspectedPlant.Plant.thePlantMaxHealth}\n工作倍率 {inspectedPlant.WorkRate:0.##}x";
         if (panelMenu.PlantPortrait != null) panelMenu.PlantPortrait.sprite = PlantIcon((PlantType)inspectedPlant.Plant.thePlantType);
     }
@@ -1591,12 +1592,9 @@ public class HoverGardenManager : MonoBehaviour
     {
         int lvl = ResearchLevel(research);
         var cfg = HoverGardenConfig.Instance;
-        if (cfg?.researchCosts != null && cfg.researchCosts.Length > 0)
-        {
-            int idx = Mathf.Clamp(lvl, 0, cfg.researchCosts.Length - 1);
-            if (cfg.researchCosts[idx] > 0) return cfg.researchCosts[idx];
-        }
-        return Mathf.Max(1, lvl + 1);
+        if (!Enum.IsDefined(typeof(HoverGardenResearch), research) || cfg?.researchCosts == null
+            || lvl >= cfg.researchCosts.Length) return 0;
+        return Mathf.Max(0, cfg.researchCosts[lvl]);
     }
     public string ResearchDescription(HoverGardenResearch research)
     {
@@ -1605,13 +1603,13 @@ public class HoverGardenManager : MonoBehaviour
         switch (research)
         {
             case HoverGardenResearch.SunGain:
-                return $"每级使产光植物单次产量+{((cfg != null ? cfg.researchSunStep : 5f)):0}阳光 (当前Lv.{lvl})";
+                return $"每级使产光植物单次产量+{((cfg != null ? cfg.researchSunStep * 100f : 15f)):0}% (当前Lv.{lvl})";
             case HoverGardenResearch.Reader:
                 return $"每级提升读卡器读取速度+{((cfg != null ? cfg.researchReaderStep * 100f : 15f)):0}% (当前Lv.{lvl})";
             case HoverGardenResearch.Pot:
                 return $"每级提升花盆加速+{((cfg != null ? cfg.researchPotStep * 100f : 15f)):0}% (当前Lv.{lvl})";
             case HoverGardenResearch.CoffeeDuration:
-                return $"每级延长咖啡持续时间+{((cfg != null ? cfg.researchCoffeeSeconds : 3f)):0.#}秒 (当前Lv.{lvl} · {CoffeeDuration:0.#}秒)";
+                return $"每级延长咖啡持续时间+{((cfg != null ? cfg.researchCoffeeSeconds : 3f)):0.#}秒 (当前Lv.{lvl} / {CoffeeDuration:0.#}秒)";
             case HoverGardenResearch.CoffeeEfficiency:
                 return $"每级额外增加咖啡加速+{((cfg != null ? cfg.researchCoffeeStep * 100f : 20f)):0}% (当前Lv.{lvl})";
             case HoverGardenResearch.Damage:
@@ -1717,14 +1715,14 @@ public class HoverGardenManager : MonoBehaviour
         CaptureRun();
         var data = new SurvivalData
         {
-            name = $"超级叠叠乐 · {CheckpointLabel}",
+            name = $"超级叠叠乐 / {CheckpointLabel}",
             version = Application.version,
             savedTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
             hoverGardenRun = CopyRun(Run),
             plants = new List<SavePlantData>(Run.plants)
         };
         SaveInfo.Instance.SaveSurvivalData(data, 41, 0);
-        Notice($"超级叠叠乐 · {CheckpointLabel}\n\n波次中途的操作不保存，重进从此处继续");
+        Notice($"超级叠叠乐 / {CheckpointLabel}\n\n波次中途的操作不保存，重进从此处继续");
     }
     private void SelectHeldPlacement(HoverGardenDragItem view)
     {
@@ -1870,7 +1868,7 @@ public class HoverGardenManager : MonoBehaviour
     {
         var cfg = HoverGardenConfig.Instance;
         if (cfg == null) return string.Empty;
-        return kind == HoverGardenKind.Nursery ? cfg.ProductionDescription(quality) : $"{cfg.QualityName(quality)} · {ProductionSunAmount(null)}阳光";
+        return kind == HoverGardenKind.Nursery ? cfg.ProductionDescription(quality) : $"{cfg.QualityName(quality)} / {ProductionSunAmount(null)}阳光";
     }
     public int StageToolQuality(HoverGardenTool tool)
     {
@@ -2244,31 +2242,33 @@ public class HoverGardenManager : MonoBehaviour
     {
         interfaceMenu?.RefreshBalances();
         if (Run != null && hud != null)
-            hud.text = $"波次 {Run.wave} · 基地生命 {Run.health} · 阳光 {Mathf.Max(0, Run.totalSun - Run.spentSun):0}";
+            hud.text = $"波次 {Run.wave} / 基地生命 {Run.health} / 阳光 {Mathf.Max(0, Run.totalSun - Run.spentSun):0}";
     }
     private void UpdateVisualInput()
     {
+        if (!windowFocused) return;
         if (Input.GetKeyDown(KeyCode.Escape))
         {
             CloseVisualPanel();
             CancelVisualDrag();
             CancelHeldPlacement(true);
         }
-        if (!HasHeldPlacement || HasOpenPanel)
+        if (!HasHeldPlacement || HasOpenPanel || !M16WorldPointer.CanPlay)
         {
             heldPlacementFinger = null;
             return;
         }
 
-        if (Input.touchCount > 0)
+        int touchCount = M16WorldPointer.TouchCount;
+        if (touchCount > 0)
         {
-            if (Input.touchCount != 1)
+            if (touchCount != 1)
             {
                 heldPlacementFinger = null;
                 return;
             }
 
-            var touch = Input.GetTouch(0);
+            var touch = M16WorldPointer.GetTouch(0);
             if (touch.phase == TouchPhase.Began)
             {
                 heldPlacementFinger = null;
@@ -2302,9 +2302,9 @@ public class HoverGardenManager : MonoBehaviour
         }
 
         heldPlacementFinger = null;
-        if (Input.GetMouseButtonDown(0) && !BlocksGardenInput(Input.mousePosition) &&
-            !TouchSkillRouter.IsPointerOverUI(-1, Input.mousePosition, out _) &&
-            CellAtScreen(Input.mousePosition, out int mouseColumn, out int mouseRow))
+        if (M16WorldPointer.TryGetMouseDown(out var screen) && !BlocksGardenInput(screen) &&
+            !TouchSkillRouter.IsPointerOverUI(M16WorldPointer.MouseId, screen, out _) &&
+            CellAtScreen(screen, out int mouseColumn, out int mouseRow))
             TryPlaceHeldItem(mouseColumn, mouseRow);
     }
     private void UpdateWorkFeedback()

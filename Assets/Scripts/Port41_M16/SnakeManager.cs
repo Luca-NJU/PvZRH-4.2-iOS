@@ -106,7 +106,8 @@ public class SnakeManager : MonoBehaviour
     private Direction direction;
     private float moveTimer;
     private Present present;
-    private int restPresent;
+    private int restPresent = 54;
+    private float refillTimer;
     private bool change;
     private readonly List<SnakeLine> lines = new List<SnakeLine>();
     private LineRenderer lineTemplate;
@@ -213,11 +214,9 @@ public class SnakeManager : MonoBehaviour
             present.gameObject.SetActive(false);
             Destroy(present.gameObject);
             present = null;
-            restPresent = Mathf.Max(0, restPresent - 1);
             var seg = SpawnSnakePlant(prevTailCol, prevTailRow, GetPlantType());
             if (seg != null) body.Add(seg);
             GameAPP.PlaySound(3);
-            SummonUpdate();
         }
         board?.EnsureGridSystem();
         UpdateLines();
@@ -264,13 +263,15 @@ public class SnakeManager : MonoBehaviour
                 head = SpawnSnakePlant(2, 3, (PlantType)1014);
                 if (head != null && !body.Contains(head)) body.Add(head);
             }
-            if (present == null) SummonUpdate();
             UpdateLines();
         }
     }
     private void SummonUpdate()
     {
-        if (board == null || present != null) return;
+        if (!CanPlay || present != null || restPresent <= 0) return;
+        refillTimer -= Time.deltaTime;
+        if (refillTimer > 0f) return;
+        refillTimer = 1f;
         int maxCols = MaxCols;
         int maxRows = MaxRows;
         var free = new List<(int c, int r)>();
@@ -293,7 +294,7 @@ public class SnakeManager : MonoBehaviour
             present.thePlantColumn = cell.c;
             present.thePlantRow = cell.r;
             UnitVisualEffectBridge.GetOrAdd(spawned.gameObject).SetSortingLayerAndOrder("up", 0);
-            restPresent++;
+            restPresent--;
         }
     }
 
@@ -338,6 +339,7 @@ public class SnakeManager : MonoBehaviour
     {
         HandleSnakeInput();
         MoveUpdate();
+        SummonUpdate();
     }
 
     private void HandleSnakeInput()

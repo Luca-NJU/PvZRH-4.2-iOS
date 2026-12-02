@@ -1,3 +1,4 @@
+using Cysharp.Threading.Tasks;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -44,7 +45,13 @@ public class UltimateJalaPuff : UltimateJalapeno
 
     protected override void OnFixedUpdate() => UdpateSheildPosition();
 
-    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) => UdpateSheildPosition();
+    public override async void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    {
+        base.OnMove(originalColumn, originalRow, newColumn, newRow);
+        if (await UniTask.Yield(PlayerLoopTiming.Update, this.GetCancellationTokenOnDestroy()).SuppressCancellationThrow())
+            return;
+        UdpateSheildPosition();
+    }
 
     public void UdpateSheildPosition()
     {

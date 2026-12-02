@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 1000
     cd: 7.5
-    cost: 125
+    cost: 50
   notes: 铁豆小喷菇
   layer: Default
   categories:

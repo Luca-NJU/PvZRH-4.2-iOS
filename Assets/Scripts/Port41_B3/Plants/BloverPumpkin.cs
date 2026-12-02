@@ -5,20 +5,23 @@ public class BloverPumpkin : Pumpkin
     protected override void Start()
     {
         base.Start();
-        attributeCountdown = 30f;
+        SetAttributeCountdown(30f);
     }
 
     public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        attributeCountdown = 30f;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        foreach (var plant in Lawnf.GetAllPlants(board))
+        if (board == null || board.createPlant == null || GameAPP.theGameStatus != 0) return;
+        SetAttributeCountdown(30f);
+        for (int column = thePlantColumn; column < board.columnNum; column++)
         {
-            if (plant != null && plant.thePlantHealth < plant.thePlantMaxHealth
-                && Mathf.Abs(plant.thePlantColumn - thePlantColumn) <= 1
-                && Mathf.Abs(plant.thePlantRow - thePlantRow) <= 1)
-                plant.Recover(40);
+            GameObject summoned = board.createPlant.SetPlant(column, thePlantRow, 22);
+            if (summoned == null) continue;
+
+            Plant blover = summoned.GetComponent<Plant>();
+            Vector3 position = blover != null && blover.shadow != null
+                ? blover.shadow.transform.position : summoned.transform.position;
+            ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, position + Vector3.up * 0.5f, thePlantRow);
+            break;
         }
     }
 }

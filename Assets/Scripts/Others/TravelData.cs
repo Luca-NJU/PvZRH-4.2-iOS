@@ -4,7 +4,7 @@ using UnityEngine;
 using PlantType = MixData.PlantType;
 
 [Serializable]
-public class TravelData
+public class TravelData : ISerializationCallbackReceiver
 {
     public static bool[] travelData = new bool[256];
 
@@ -15,6 +15,7 @@ public class TravelData
     public List<InvestBuff> investmentBuffs = new List<InvestBuff>();
     public List<UltiBuff> ultiBuffs = new List<UltiBuff>();
     public List<UltiBuff> ultiBuffs_lv2 = new List<UltiBuff>();
+    [SerializeField] private int shootingBuffIdVersion;
 
     [Header("长期数据")]
     public int difficulty;
@@ -50,6 +51,23 @@ public class TravelData
 
     public TravelData()
     {
+    }
+
+    public void OnBeforeSerialize()
+    {
+        if (shootingBuffIdVersion == 0) shootingBuffIdVersion = 1;
+    }
+
+    public void OnAfterDeserialize()
+    {
+        if (shootingBuffIdVersion != 0 || advBuffs == null) return;
+        for (int i = 0; i < advBuffs.Count; i++)
+        {
+            int id = (int)advBuffs[i];
+            if (id >= 13002 && id <= 13053)
+                advBuffs[i] = (AdvBuff)((int)AdvBuff.Shooting_木桩1 + id - 13002);
+        }
+        shootingBuffIdVersion = 1;
     }
 
     public static void GetData()

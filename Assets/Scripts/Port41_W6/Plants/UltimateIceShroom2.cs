@@ -78,6 +78,11 @@ public class UltimateIceShroom2 : Plant
         base.Die(reason);
     }
 
+    public override void DieEventMustExecute(DieReason reason = DieReason.Default)
+    {
+        EventManager.RemoveListenerOnZombieTakeDamage(OnZombieTakeDamage);
+    }
+
     public virtual void FromTo(Vector2 from, Vector2 to, int row)
     {
         var lineObject = new GameObject("IceLine");

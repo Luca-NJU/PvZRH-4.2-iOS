@@ -73,7 +73,7 @@ public class Bucket : MonoBehaviour
 			return;
 		}
 		if (owner == Board.Instance && !ultimag && !(this is Fertilize) && Lawnf.TravelAdvanced(46)
-			&& TryGetStoredPlant(out var storedPlant) && AutoStorage(owner, storedPlant))
+			&& TryGetStoredPlant(theBucketType, out var storedPlant) && AutoStorage(owner, storedPlant))
 		{
 			enabled = false;
 			if (TryGetComponent<Collider2D>(out var collider)) collider.enabled = false;
@@ -214,9 +214,9 @@ public class Bucket : MonoBehaviour
 		if (TryGetComponent<Collider2D>(out var hit)) hit.enabled = true;
 	}
 
-    private bool TryGetStoredPlant(out PlantType plantType)
+    internal static bool TryGetStoredPlant(BucketType type, out PlantType plantType)
     {
-        switch (theBucketType)
+        switch (type)
         {
             case BucketType.Bucket: plantType = PlantType.BucketPlant; return true;
             case BucketType.Helmet: plantType = PlantType.HelmetPlant; return true;

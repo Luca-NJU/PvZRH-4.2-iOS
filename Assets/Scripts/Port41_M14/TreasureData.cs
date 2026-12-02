@@ -300,43 +300,8 @@ public class TreasureData
     }
     public static void LevelEnd()
     {
-        if (treasureCards == null) treasureCards = new List<TreasureCardData>();
-        var cards = InGameUI.Instance != null ? InGameUI.Instance.Cards : null;
-        bool escaped = TreasureManager.Instance != null && TreasureManager.Instance.evacuated;
-        if (cards != null)
-        {
-            foreach (var c in cards)
-            {
-                if (c?.data == null) continue;
-                c.data.equiped = !escaped && c.safe;
-                c.data.durability = Mathf.Max(0, c.Durability);
-            }
-        }
-        if (!escaped)
-        {
-            treasureCards.RemoveAll(c => c == null || (!c.equiped && !c.inGraden));
-        }
-        else
-        {
-            treasureCards.RemoveAll(c => c == null || c.durability <= 0);
-            if (!WareHouseUnfull)
-            {
-                var ordered = treasureCards.OrderByDescending(a => GetCardLevel(a.thePlantType)).ToList();
-                int cap = Math.Max(1, wareHouseLevel) * 44;
-                if (ordered.Count > cap)
-                {
-                    treasureCards = ordered.Take(cap).ToList();
-                    InGameText.Instance?.ShowText("仓库已满，已优先丢弃低价值卡牌", 5f, -400f);
-                }
-            }
-        }
-        if (escaped)
-        {
-            if (difficulty == TreasureDifficulty.Hard) treasureMoney += 1000;
-            else if (difficulty == TreasureDifficulty.Hell) treasureMoney += 3000;
-            else if (difficulty >= TreasureDifficulty.Upgrade) treasureMoney += 10000;
-        }
-        SaveLocalProgress();
+        var manager = TreasureManager.Instance;
+        if (manager != null) manager.Settle(manager.evacuated);
     }
     public static void LoadData(TreasureSaveData saved)
     {
@@ -362,12 +327,23 @@ public class TreasureData
         treasureMoney = 0;
         wareHouseLevel = 0;
     }
-    public static void ResetLevel()
+    public static bool ResetLevel()
     {
-        equipmentData?.Clear();
-        treasureCards?.RemoveAll(c => c == null || c.durability <= 0);
-        treasureMoney = Mathf.Max(treasureMoney, 999);
-        wareHouseLevel = Mathf.Max(wareHouseLevel, 1);
+        var oldCards = treasureCards;
+        var oldEquipment = equipmentData;
+        int oldMoney = treasureMoney;
+        int oldLevel = wareHouseLevel;
+        treasureCards = new List<TreasureCardData>();
+        equipmentData = new List<EquipmentData>();
+        treasureMoney = 999;
+        wareHouseLevel = 1;
+        if (SaveLocalProgress()) return true;
+
+        treasureCards = oldCards;
+        equipmentData = oldEquipment;
+        treasureMoney = oldMoney;
+        wareHouseLevel = oldLevel;
+        return false;
     }
     public static TreasureSaveData SaveData()
     {

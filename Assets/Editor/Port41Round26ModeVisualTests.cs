@@ -157,10 +157,11 @@ public static class Port41Round26ModeVisualTests
         else
         {
             var picker = Object.FindObjectOfType<EveBuffMenu>();
-            var close = picker.quitButton.GetComponent<UIButton>().HitGraphic.rectTransform;
+            Require(picker != null && picker.quitButton != null && !picker.quitButton.activeInHierarchy,
+                "E29 the live Eve draft requires a choice.");
             var choices = picker.windows.Where(window => window != null && window.isActiveAndEnabled)
-                .Select(window => window.HitGraphic.rectTransform).Append(close);
-            RequireSeparate(camera, choices, "Eve active choices and Close");
+                .Select(window => window.HitGraphic.rectTransform);
+            RequireSeparate(camera, choices, "Eve active choices");
         }
     }
 

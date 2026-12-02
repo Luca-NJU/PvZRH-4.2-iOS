@@ -24,7 +24,7 @@ public static class Port41Round97AllPlantsAuditTests
         typeof(GameAPP).GetMethod("LoadResources", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
         Port41ContentBootstrap.ForceRegisterInEditorOrTests();
         var manifest = Port41ContentBootstrap.GetLoadedManifest();
-        Require(manifest.plants.Select(p => p.seedType).Distinct().Count() == 633, "R97 requires the 633-plant expansion manifest.");
+        Require(manifest.plants.Select(p => p.seedType).Distinct().Count() == 653, "R97 requires the 653-plant expansion manifest.");
         var failures = new List<string>();
         var sources = new HashSet<string>();
         var rig = new GameObject("R97 inactive board");
@@ -73,7 +73,7 @@ public static class Port41Round97AllPlantsAuditTests
             CheckResourceLoads(failures);
         }
         finally { Object.DestroyImmediate(rig); }
-        string path = Path.Combine(Application.dataPath, "../../logs/round97_edit_findings.txt");
+        string path = Port41VerificationPaths.Artifact("round97_edit_findings.txt");
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         File.WriteAllLines(path, failures);
         Require(failures.Count == 0, $"R97 {failures.Count} catalog findings:\n" + string.Join("\n", failures));
@@ -100,13 +100,15 @@ public static class Port41Round97AllPlantsAuditTests
         _ => false
     };
 
-    private static bool CanReceive(Type t, string name)
+    internal static bool CanReceive(Type t, string name, bool requireAccessible = false)
     {
         for (; t != null && t != typeof(MonoBehaviour); t = t.BaseType)
         {
             foreach (var method in t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
             {
                 if (method.Name != name) continue;
+                if (requireAccessible && (!method.IsPublic && !method.IsFamily && !method.IsFamilyOrAssembly && !method.IsFamilyAndAssembly
+                    || method.IsGenericMethod)) continue;
                 var args = method.GetParameters();
                 if (args.Length == 0) return true;
                 if (args.Length != 1) continue;
@@ -130,7 +132,7 @@ public static class Port41Round97AllPlantsAuditTests
     {
         var loads = new Regex(@"\bResources\.Load(?:<([\w.]+)>)?\(\s*""([^""]+)""\s*\)");
         var checkedPaths = new HashSet<(string, string)>();
-        var gameTypes = typeof(Plant).Assembly.GetTypes();
+        var gameTypes = typeof(Plant).Assembly.GetTypes().Concat(typeof(NewPVZ.GameAPP).Assembly.GetTypes());
         foreach (string file in Directory.EnumerateFiles(Path.Combine(Application.dataPath, "Scripts"), "*.cs", SearchOption.AllDirectories))
         foreach (Match match in loads.Matches(File.ReadAllText(file)))
         {
@@ -146,6 +148,9 @@ public static class Port41Round97AllPlantsAuditTests
                 "Material" => typeof(Material),
                 "Texture2D" => typeof(Texture2D),
                 "PhysicsMaterial2D" => typeof(PhysicsMaterial2D),
+                "AudioClip" => typeof(AudioClip),
+                "Shader" => typeof(Shader),
+                "TMP_FontAsset" => typeof(TMPro.TMP_FontAsset),
                 _ => gameTypes.SingleOrDefault(t => (t.FullName == typeName || t.Name == typeName) && typeof(Object).IsAssignableFrom(t))
             };
             if (type == null || Resources.Load(key, type) == null)

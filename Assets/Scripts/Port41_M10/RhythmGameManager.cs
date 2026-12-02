@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using TMPro;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
+using UnityEngine.Networking;
 
 namespace RhythmGame
 {
     public class RhythmGameManager : MonoBehaviour
     {
         public static RhythmGameManager Instance;
-
         public AudioSource bgmSource;
         public float songStartTime;
         public float currentBGMTime;
@@ -25,61 +26,78 @@ namespace RhythmGame
         public bool isPlaying;
         public bool isPaused;
         public bool allSet;
-        public bool[] holdKeyPressed = new bool[4];
+        public bool[] holdKeyPressed = new bool[LaneCount];
 
         private const int LaneCount = 4;
+        private const int KeyboardPointer = -100;
+        private const float HoldStartWindow = 0.20f;
+        private const float StartDelay = 1f;
+
         private sealed class PlaybackNote
         {
             public NoteData Source;
             public float Hit;
             public float End;
-            public FallingNote View;
+            public float JudgeAt = float.PositiveInfinity;
+            public float NextBeat;
             public bool Holding;
+            public bool Scored;
+            public FallingNote View;
+            public SpriteRenderer Tail;
+
+            public bool IsHold => Source.type == NoteType.Hold;
         }
 
         private readonly List<PlaybackNote> chart = new List<PlaybackNote>();
         private readonly List<PlaybackNote> active = new List<PlaybackNote>();
         private readonly int?[] owners = new int?[LaneCount];
         private readonly bool[] nativeContacts = new bool[LaneCount];
+        private readonly KeyCode[] pressedKeys = new KeyCode[LaneCount];
         private readonly PlaybackNote[] held = new PlaybackNote[LaneCount];
         private readonly Stack<FallingNote> visuals = new Stack<FallingNote>();
-        private CanvasGroup input;
-        private RectTransform safe;
-        private GameObject hud;
-        private TextMeshProUGUI status;
-        private Sprite noteSprite;
+        private int nextNote;
+        private bool useDspClock;
+        private bool audioStarted;
+        private bool suspended;
+        private bool focusLost;
+        private bool appPaused;
+        private double startClock;
+        private double pausedAt;
+        private float beatDuration;
+        private float targetScale = 0.8f;
+        private float targetScale2 = 0.7f;
+        private Particle particle;
         private AudioSource mutedMusic;
         private AudioSource mutedDrums;
         private bool originalMute;
         private bool originalDrumMute;
-        private int nextNote;
-        private bool audioStarted;
-        private double startClock;
-        private double pausedAt;
-        private bool useDspClock;
-        private bool suspended;
-        private bool focusLost;
-        private bool appPaused;
+        private CancellationTokenSource audioLoad;
+        private AudioClip importedClip;
+        private static Sprite fallbackNoteSprite;
+
         private double Clock => useDspClock ? AudioSettings.dspTime : Time.realtimeSinceStartupAsDouble;
-        public bool TouchReady => isActiveAndEnabled && isPlaying && !isPaused && !focusLost && !appPaused
+        private bool CanAdvance => isActiveAndEnabled && isPlaying && !isPaused && !focusLost && !appPaused
             && M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen && (board == null || Board.Instance == board);
+        public bool TouchReady => CanAdvance && audioLoad == null;
+        public float FallTime => currentLevel != null && IsFinite(currentLevel.fallTime) && currentLevel.fallTime > 0f
+            ? currentLevel.fallTime : 1f;
+        public float CurrentTime => currentBGMTime;
+        public bool IsPaused => isPaused;
 
         private void Awake() => Instance = this;
         private void OnEnable() => UIModalInput.WorldInputBlocked += Suspend;
-
         private void Start() => AlignWithCamera();
 
         private void AlignWithCamera()
         {
             if (board != null) BoardViewportController.RefreshModeFraming(board);
-            if (tracks.Count == 0) return;
             var cam = Camera.main;
-            if (cam == null) return;
-            if (!cam.TryGetComponent<BoardViewportController>(out var vp) || !vp.IsTrackingLayout)
+            if (cam == null || tracks.Count == 0) return;
+            if (!cam.TryGetComponent<BoardViewportController>(out var viewport) || !viewport.IsTrackingLayout)
             {
                 cam.orthographicSize = 7f;
-                var p = cam.transform.position;
-                cam.transform.position = new Vector3(6f, -1f, p.z);
+                var position = cam.transform.position;
+                cam.transform.position = new Vector3(6f, -1f, position.z);
             }
             transform.position = new Vector3(cam.transform.position.x, cam.transform.position.y, 0f);
         }
@@ -87,141 +105,313 @@ namespace RhythmGame
         public void StartRhythmGame(RhythmLevelData levelData)
         {
             StopRhythmGame();
-            Instance = this;
-            board = board != null ? board : GetComponentInParent<Board>();
-            currentLevel = levelData ?? new RhythmLevelData();
-            chart.Clear();
-            if (currentLevel.notes != null)
+            if (levelData == null)
             {
-                foreach (var note in currentLevel.notes)
+                Debug.LogError("Rhythm game requires a chart.");
+                return;
+            }
+
+            Instance = this;
+            if (board == null) board = GetComponentInParent<Board>();
+            currentLevel = levelData;
+            chart.Clear();
+            float offset = IsFinite(levelData.audioOffset) ? levelData.audioOffset : 0f;
+            float bpm = IsFinite(levelData.bpm) && levelData.bpm > 0f ? levelData.bpm : 160f;
+            beatDuration = 60f / bpm;
+            if (levelData.notes != null)
+            {
+                foreach (var source in levelData.notes)
                 {
-                    if (note == null || note.track < 0 || note.track >= LaneCount
-                        || float.IsNaN(note.time) || float.IsInfinity(note.time)) continue;
-                    float hit = Mathf.Max(0f, note.time + currentLevel.audioOffset);
-                    float end = note.type == NoteType.Hold ? Mathf.Max(hit, note.endTime + currentLevel.audioOffset) : hit;
-                    if (!float.IsNaN(end) && !float.IsInfinity(end))
-                        chart.Add(new PlaybackNote { Source = note, Hit = hit, End = end });
+                    if (source == null || source.track < 0 || source.track >= LaneCount) continue;
+                    float hit = source.time + offset;
+                    float end = source.type == NoteType.Hold ? source.endTime + offset : hit;
+                    if (!IsFinite(hit) || !IsFinite(end) || (source.type == NoteType.Hold && end <= hit)) continue;
+                    chart.Add(new PlaybackNote { Source = source, Hit = hit, End = end });
                 }
                 chart.Sort((a, b) => a.Hit.CompareTo(b.Hit));
             }
 
             comboManager = new ComboManager();
-            judgeSystem = judgeSystem ?? new NoteJudgeSystem();
+            judgeSystem ??= new NoteJudgeSystem();
             holdKeyPressed = new bool[LaneCount];
             nextNote = 0;
+            allSet = false;
             isPlaying = true;
             isPaused = false;
-            allSet = false;
             audioStarted = false;
             currentBGMTime = 0f;
-            songStartTime = Time.time;
+            targetScale = 0.8f;
+            targetScale2 = 0.7f;
             useDspClock = AudioSettings.dspTime > 0d;
-            startClock = Clock;
+            pausedAt = Clock;
+            startClock = pausedAt + StartDelay;
             suspended = true;
-            pausedAt = startClock;
+
             if (bgmSource == null) bgmSource = gameObject.AddComponent<AudioSource>();
             bgmSource.playOnAwake = false;
             bgmSource.loop = false;
             bgmSource.spatialBlend = 0f;
-            bgmSource.clip = string.IsNullOrEmpty(currentLevel.musicName) ? null
-                : Resources.Load<AudioClip>(currentLevel.musicName);
-            if (bgmSource.clip == null) bgmSource.clip = GameAPP.GetMusicClip(currentLevel.musicType);
+            bgmSource.clip = ResolveMusicClip(levelData);
             mutedMusic = GameAPP.music != bgmSource ? GameAPP.music : null;
             mutedDrums = GameAPP.musicDrum != bgmSource ? GameAPP.musicDrum : null;
-            if (mutedMusic != null) { originalMute = mutedMusic.mute; mutedMusic.mute = true; }
-            if (mutedDrums != null) { originalDrumMute = mutedDrums.mute; mutedDrums.mute = true; }
-            if (bgmSource.clip != null) bgmSource.time = 0f;
-            BuildLanes();
-            RefreshJudgement(null);
-        }
+            if (mutedMusic != null)
+            {
+                originalMute = mutedMusic.mute;
+                mutedMusic.mute = true;
+            }
+            if (mutedDrums != null)
+            {
+                originalDrumMute = mutedDrums.mute;
+                mutedDrums.mute = true;
+            }
 
-        private void BuildLanes()
-        {
+            string file = FindMusicFile(levelData.musicName);
+            if (file != null) LoadStageMusic(file).Forget();
             AlignWithCamera();
-            hud = null;
-            safe = null;
-            input = null;
-            noteSprite = notePrefab != null ? notePrefab.GetComponentInChildren<SpriteRenderer>()?.sprite : null;
             for (int lane = 0; lane < tracks.Count; lane++)
             {
                 var track = tracks[lane];
                 if (track == null) continue;
                 track.trackIndex = lane;
                 track.RefreshLine();
-                if (track.GetComponent<Collider2D>() == null)
-                {
-                    var box = track.gameObject.AddComponent<BoxCollider2D>();
-                    box.isTrigger = true;
-                    box.size = new Vector2(1.8f, 8.5f);
-                }
             }
+            UpdateComboText();
         }
 
-        private float GetLaneX(int lane)
+        private async UniTask LoadStageMusic(string path)
         {
-            if (lane >= 0 && lane < tracks.Count && tracks[lane] != null)
-                return tracks[lane].transform.position.x;
-            return (lane - (LaneCount - 1) * 0.5f) * 2.2f;
-        }
-
-        private (float hitY, float spawnY) GetLaneRangeY(int lane)
-        {
-            if (lane >= 0 && lane < tracks.Count && tracks[lane] != null)
+            using var load = CancellationTokenSource.CreateLinkedTokenSource(this.GetCancellationTokenOnDestroy());
+            audioLoad = load;
+            try
             {
-                float trackHitY = tracks[lane].transform.position.y;
-                return (trackHitY, trackHitY + 13f);
-            }
-            return (-3.5f, 4.0f);
-        }
-
-        private int FindNearestWorldLane(Vector2 screen)
-        {
-            var cam = Camera.main;
-            if (cam == null || !M16WorldPointer.TryToWorld(cam, screen, transform.position.z, out Vector2 world))
-                return -1;
-            int bestLane = -1;
-            float bestDist = tracks.Count > 0 ? 2.4f : 1.4f;
-            int count = tracks.Count > 0 ? Mathf.Min(LaneCount, tracks.Count) : LaneCount;
-            for (int lane = 0; lane < count; lane++)
-            {
-                float d = Mathf.Abs(world.x - GetLaneX(lane));
-                if (d < bestDist)
+                var clip = await LoadMusicFile(path, load.Token);
+                if (clip == null) return;
+                if (!isPlaying || audioLoad != load)
                 {
-                    bestDist = d;
-                    bestLane = lane;
+                    Destroy(clip);
+                    return;
                 }
+                importedClip = clip;
+                bgmSource.clip = clip;
             }
-            return bestLane;
+            catch (OperationCanceledException) { }
+            finally
+            {
+                if (audioLoad == load) audioLoad = null;
+            }
         }
 
-        private readonly bool[] virtualKeysDown = new bool[LaneCount];
+        internal static AudioClip ResolveMusicClip(RhythmLevelData level)
+        {
+            if (level == null) return null;
+            var clip = GameAPP.GetMusicClip(level.musicType);
+            if (clip == null && !string.IsNullOrWhiteSpace(level.musicName))
+                clip = Resources.Load<AudioClip>(level.musicName);
+            return clip;
+        }
+
+        internal static bool IsMusicFile(string path) =>
+            !string.IsNullOrWhiteSpace(path) && MusicFileType(path) != AudioType.UNKNOWN;
+
+        internal static string FindMusicFile(string name)
+        {
+            if (!IsMusicFile(name) || Path.GetFileName(name) != name) return null;
+            string root = SaveInfo.GetDataPath();
+            string path = Path.Combine(root, name);
+            if (File.Exists(path)) return path;
+            path = Path.Combine(root, "RhythmCharts", name);
+            return File.Exists(path) ? path : null;
+        }
+
+        private static AudioType MusicFileType(string path)
+        {
+            return Path.GetExtension(path)?.ToLowerInvariant() switch
+            {
+                ".ogg" => AudioType.OGGVORBIS,
+                ".wav" => AudioType.WAV,
+                ".mp3" => AudioType.MPEG,
+                _ => AudioType.UNKNOWN,
+            };
+        }
+
+        internal static async UniTask<AudioClip> LoadMusicFile(string path, CancellationToken token)
+        {
+            var type = MusicFileType(path);
+            if (type == AudioType.UNKNOWN || !File.Exists(path)) return null;
+            using var request = UnityWebRequestMultimedia.GetAudioClip(new Uri(Path.GetFullPath(path)).AbsoluteUri, type);
+            try
+            {
+                await request.SendWebRequest().WithCancellation(token);
+                return DownloadHandlerAudioClip.GetContent(request);
+            }
+            catch (UnityWebRequestException ex)
+            {
+                Debug.LogWarning(ex.Message);
+                return null;
+            }
+        }
+
+        private void Update()
+        {
+            if (!isPlaying) return;
+            if (!TouchReady)
+            {
+                Suspend();
+                return;
+            }
+            if (!UpdateMusicTime()) return;
+
+            SpawnNotes();
+            HandleInput();
+            UpdateNotes();
+            ComboUpdate();
+
+            if (allSet && active.Count == 0 && chart.Count > 0)
+                StopRhythmGame(true);
+        }
+
+        private bool UpdateMusicTime()
+        {
+            double now = Clock;
+            if (suspended)
+            {
+                startClock += Math.Max(0d, now - pausedAt);
+                songStartTime = (float)startClock;
+                suspended = false;
+                if (audioStarted && bgmSource != null) bgmSource.UnPause();
+            }
+            if (!audioStarted)
+            {
+                if (now < startClock) return false;
+                startClock = now;
+                songStartTime = (float)now;
+                if (bgmSource != null && bgmSource.clip != null) bgmSource.Play();
+                audioStarted = true;
+            }
+            if (bgmSource != null && mutedMusic != null) bgmSource.volume = mutedMusic.volume;
+            currentBGMTime = (float)(now - startClock);
+            return true;
+        }
+
+        private void SpawnNotes()
+        {
+            while (nextNote < chart.Count && chart[nextNote].Hit - FallTime <= currentBGMTime)
+            {
+                var note = chart[nextNote++];
+                note.View = GetVisual(note);
+                PositionVisual(note);
+                active.Add(note);
+            }
+            allSet = nextNote == chart.Count;
+        }
+
+        private void HandleInput()
+        {
+            for (int lane = 0; lane < LaneCount; lane++)
+            {
+                if (nativeContacts[lane] && owners[lane] is int owner)
+                {
+                    if (!M16WorldPointer.TryRead(owner, out _, out var phase) || phase == TouchPhase.Canceled)
+                        ReleaseLane(lane, owner, true);
+                    else if (phase == TouchPhase.Ended)
+                        ReleaseLane(lane, owner, false);
+                }
+
+                var pressed = pressedKeys[lane];
+                if (pressed != KeyCode.None && (!GameAPP.GetKey(pressed) || Input.GetKeyUp(pressed)))
+                    EndLane(lane, KeyboardPointer - lane);
+            }
+
+            for (int index = 0; index < M16WorldPointer.TouchCount; index++)
+            {
+                var touch = M16WorldPointer.GetTouch(index);
+                if (touch.phase == TouchPhase.Began) TryBeginAt(touch.fingerId, touch.position);
+            }
+            if (M16WorldPointer.TryGetMouseDown(out var position))
+                TryBeginAt(M16WorldPointer.MouseId, position);
+
+            var settings = GameAPP.config?.rhythmSettings;
+            for (int lane = 0; lane < LaneCount; lane++)
+            {
+                var track = GetTrack(lane);
+                var fallbackKey = track != null ? track.keyCode : KeyCode.None;
+                var key = settings?.GetLaneKey(lane, fallbackKey) ?? fallbackKey;
+                if (key != KeyCode.None && GameAPP.GetKeyDown(key) && BeginLane(lane, KeyboardPointer - lane))
+                    pressedKeys[lane] = key;
+            }
+        }
+
+        private void TryBeginAt(int pointerId, Vector2 screen)
+        {
+            if (!M16WorldPointer.CanBeginOnLawn(pointerId, screen)
+                || !M16WorldPointer.TryToWorld(Camera.main, screen, transform.position.z, out var world)) return;
+
+            for (int lane = 0; lane < LaneCount; lane++)
+            {
+                var track = GetTrack(lane);
+                if (track == null || !track.gameObject.activeInHierarchy) continue;
+                var collider = track.GetComponent<Collider2D>();
+                if (pointerId == M16WorldPointer.MouseId && collider != null)
+                {
+                    if (!collider.OverlapPoint(world)) continue;
+                }
+                else
+                {
+                    var center = track.transform.position;
+                    float width = collider != null ? collider.bounds.extents.x : 0f;
+                    float height = collider != null ? collider.bounds.extents.y : 0f;
+                    if (Mathf.Abs(world.x - center.x) > Mathf.Max(1.1f, width)
+                        || Mathf.Abs(world.y - center.y) > Mathf.Max(0.65f, height)) continue;
+                }
+                if (BeginLane(lane, pointerId)) nativeContacts[lane] = true;
+                return;
+            }
+        }
 
         public bool BeginLane(int lane, int pointerId)
         {
             if (lane < 0 || lane >= LaneCount || !TouchReady || owners[lane].HasValue
-                || Array.IndexOf(owners, (int?)pointerId) >= 0) return false;
-            if (suspended) Resume();
-            AdvanceChart();
+                || Array.IndexOf(owners, (int?)pointerId) >= 0 || !UpdateMusicTime()) return false;
+            SpawnNotes();
             owners[lane] = pointerId;
-            nativeContacts[lane] = pointerId >= 0 && M16WorldPointer.TryRead(pointerId, out _, out _);
             holdKeyPressed[lane] = true;
             SetTrackSprite(lane, true);
-            PlaybackNote closest = null;
-            float distance = NoteJudgeSystem.HitWindow;
+
+            float judgeAt = PressJudgeTime;
+            PlaybackNote tap = null;
             foreach (var note in active)
             {
-                if (note.Source.track != lane || note.Holding) continue;
-                float error = Mathf.Abs(currentBGMTime - note.Hit);
-                if (error <= distance) { distance = error; closest = note; }
+                if (note.Source.track != lane || note.Scored || note.Holding || !float.IsPositiveInfinity(note.JudgeAt))
+                    continue;
+                if (note.IsHold)
+                {
+                    if (Mathf.Abs(currentBGMTime - note.Hit) > HoldStartWindow) continue;
+                    StartHold(note);
+                    return true;
+                }
+                if (tap == null && Mathf.Abs(judgeAt - note.Hit) <= NoteJudgeSystem.HitWindow)
+                    tap = note;
             }
-            if (closest == null) return true;
-            if (closest.End > closest.Hit + 0.01f)
-            {
-                closest.Holding = true;
-                held[lane] = closest;
-            }
-            else Finish(closest, judgeSystem.Judge(currentBGMTime, closest.Hit));
+            if (tap != null) PressNote(tap, judgeAt);
             return true;
+        }
+
+        private float PressJudgeTime => currentBGMTime + (GameAPP.config?.rhythmSettings?.ClickDelaySeconds ?? 0f);
+
+        private void PressNote(PlaybackNote note, float judgeAt)
+        {
+            note.JudgeAt = judgeAt;
+            if (note.JudgeAt <= currentBGMTime) JudgePress(note);
+        }
+
+        private void StartHold(PlaybackNote note)
+        {
+            note.Holding = true;
+            note.NextBeat = note.Hit + beatDuration;
+            held[note.Source.track] = note;
+            var track = GetTrack(note.Source.track);
+            if (track != null) track.currentHoldNote = note.View;
+            PressNote(note, PressJudgeTime);
         }
 
         public void EndLane(int lane, int pointerId)
@@ -229,314 +419,389 @@ namespace RhythmGame
             if (lane < 0 || lane >= LaneCount || owners[lane] != pointerId) return;
             bool canceled = nativeContacts[lane] && M16WorldPointer.TryRead(pointerId, out _, out var phase)
                 && phase == TouchPhase.Canceled;
+            ReleaseLane(lane, pointerId, canceled);
+        }
+
+        private void ReleaseLane(int lane, int pointerId, bool canceled)
+        {
+            if (owners[lane] != pointerId) return;
             owners[lane] = null;
             nativeContacts[lane] = false;
+            pressedKeys[lane] = KeyCode.None;
             holdKeyPressed[lane] = false;
             SetTrackSprite(lane, false);
             var note = held[lane];
-            held[lane] = null;
             if (note == null) return;
-            if (canceled || !TouchReady) { note.Holding = false; return; }
-            float releaseTime = (float)(Clock - startClock);
-            Finish(note, judgeSystem.JudgeHoldReleasedEarly(releaseTime, note.End)
-                ? JudgeResult.Miss : JudgeResult.Perfect);
-        }
-
-        private readonly Dictionary<int, int> activeTouchLanes = new Dictionary<int, int>();
-
-        private static Sprite fallbackNoteSprite;
-        private static Sprite GetFallbackNoteSprite()
-        {
-            if (fallbackNoteSprite != null) return fallbackNoteSprite;
-            var tex = new Texture2D(16, 16, TextureFormat.RGBA32, false);
-            var cols = new Color32[16 * 16];
-            for (int i = 0; i < cols.Length; i++) cols[i] = new Color32(255, 224, 96, 255);
-            tex.SetPixels32(cols);
-            tex.Apply();
-            fallbackNoteSprite = Sprite.Create(tex, new Rect(0f, 0f, 16f, 16f), new Vector2(0.5f, 0.5f), 16f);
-            return fallbackNoteSprite;
-        }
-
-        private void HandleWorldTouchInput()
-        {
-            for (int i = 0; i < M16WorldPointer.TouchCount; i++)
+            if (!TouchReady) return;
+            UpdateMusicTime();
+            if (canceled || judgeSystem.JudgeHoldReleasedEarly(currentBGMTime, note.End))
             {
-                UnityEngine.Touch t = M16WorldPointer.GetTouch(i);
-                if (t.phase == TouchPhase.Began && M16WorldPointer.CanBeginOnLawn(t.fingerId, t.position))
-                {
-                    int lane = FindNearestWorldLane(t.position);
-                    if (lane >= 0 && BeginLane(lane, t.fingerId))
-                        activeTouchLanes[t.fingerId] = lane;
-                }
-                else if ((t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-                    && activeTouchLanes.TryGetValue(t.fingerId, out int lane))
-                {
-                    activeTouchLanes.Remove(t.fingerId);
-                    EndLane(lane, t.fingerId);
-                }
-            }
-            if (M16WorldPointer.TouchCount == 0 && M16WorldPointer.TryGetMouseDown(out Vector2 mPos)
-                && M16WorldPointer.CanBeginOnLawn(M16WorldPointer.MouseId, mPos))
-            {
-                int lane = FindNearestWorldLane(mPos);
-                if (lane >= 0 && BeginLane(lane, M16WorldPointer.MouseId))
-                    activeTouchLanes[M16WorldPointer.MouseId] = lane;
-            }
-            if (activeTouchLanes.TryGetValue(M16WorldPointer.MouseId, out int mLane)
-                && (!M16WorldPointer.TryRead(M16WorldPointer.MouseId, out _, out TouchPhase mPhase)
-                    || mPhase == TouchPhase.Ended || mPhase == TouchPhase.Canceled))
-            {
-                activeTouchLanes.Remove(M16WorldPointer.MouseId);
-                EndLane(mLane, M16WorldPointer.MouseId);
-            }
-        }
-
-        private void Update()
-        {
-            if (!isPlaying) return;
-            if (!TouchReady) { Suspend(); return; }
-            if (suspended) Resume();
-            if (bgmSource != null && GameAPP.music != null) bgmSource.volume = GameAPP.music.volume;
-            AdvanceChart();
-            HandleWorldTouchInput();
-            for (int lane = 0; lane < LaneCount; lane++)
-            {
-                if (nativeContacts[lane] && owners[lane].HasValue
-                    && (!M16WorldPointer.TryRead(owners[lane].Value, out _, out var phase) || phase == TouchPhase.Canceled))
-                {
-                    activeTouchLanes.Remove(owners[lane].Value);
-                    if (held[lane] != null) held[lane].Holding = false;
-                    held[lane] = null;
-                    owners[lane] = null;
-                    nativeContacts[lane] = false;
-                    holdKeyPressed[lane] = false;
-                    SetTrackSprite(lane, false);
-                }
-                if (lane >= tracks.Count || tracks[lane] == null || tracks[lane].keyCode == KeyCode.None) continue;
-                var code = tracks[lane].keyCode;
-                if (GameAPP.GetKeyDown(code))
-                {
-                    virtualKeysDown[lane] = true;
-                    BeginLane(lane, -100 - lane);
-                }
-                else if (virtualKeysDown[lane] && (!GameAPP.GetKey(code) || Input.GetKeyUp(code)))
-                {
-                    virtualKeysDown[lane] = false;
-                    EndLane(lane, -100 - lane);
-                }
-            }
-            if (allSet && active.Count == 0 && chart.Count > 0) StopRhythmGame(true);
-        }
-
-        private void AdvanceChart()
-        {
-            currentBGMTime = Mathf.Max(0, (float)(Clock - startClock));
-            float fall = Mathf.Max(0.15f, currentLevel.fallTime);
-            while (nextNote < chart.Count && chart[nextNote].Hit - fall <= currentBGMTime)
-            {
-                var note = chart[nextNote++];
-                if (!GameAPP.developerMode && currentBGMTime - note.Hit > NoteJudgeSystem.HitWindow)
-                    RefreshJudgement(JudgeResult.Miss);
-                else
-                {
-                    note.View = GetVisual(note.Source);
-                    active.Add(note);
-                }
-            }
-            allSet = nextNote == chart.Count;
-            for (int i = active.Count - 1; i >= 0; i--)
-            {
-                var note = active[i];
-                if (GameAPP.developerMode && currentBGMTime >= note.Hit) note.Holding = note.End > note.Hit;
-                if (GameAPP.developerMode && currentBGMTime >= note.End
-                    || note.Holding && currentBGMTime >= note.End)
-                {
-                    Finish(note, JudgeResult.Perfect);
-                    continue;
-                }
-                if (!note.Holding && currentBGMTime - note.Hit > NoteJudgeSystem.HitWindow)
-                {
-                    Finish(note, JudgeResult.Miss);
-                    continue;
-                }
-                if (note.View == null) continue;
-                float progress = note.Holding ? 0f : Mathf.Clamp01((note.Hit - currentBGMTime) / fall);
-                var (hitY, spawnY) = GetLaneRangeY(note.Source.track);
-                note.View.transform.position = new Vector3(GetLaneX(note.Source.track), Mathf.Lerp(hitY, spawnY, progress), 0f);
-            }
-        }
-
-        private FallingNote GetVisual(NoteData note)
-        {
-            FallingNote view;
-            if (visuals.Count > 0) view = visuals.Pop();
-            else if (notePrefab != null)
-            {
-                var go = Instantiate(notePrefab, transform);
-                if (!go.TryGetComponent<FallingNote>(out view))
-                    view = go.AddComponent<FallingNote>();
+                OnHoldNoteFailed(note.View);
+                Recycle(note);
             }
             else
             {
-                var go = new GameObject("FallingNote", typeof(SpriteRenderer), typeof(FallingNote));
-                go.transform.SetParent(transform, false);
-                var sr = go.GetComponent<SpriteRenderer>();
-                sr.sprite = noteSprite ?? GetFallbackNoteSprite();
-                sr.sortingOrder = 15;
-                view = go.GetComponent<FallingNote>();
+                ScoreHoldBeats(note, currentBGMTime);
+                CompleteHold(note);
             }
-            view.enabled = false;
-            view.data = note;
-            view.trackIndex = note.track;
-            var (hitY, spawnY) = GetLaneRangeY(note.track);
-            view.transform.position = new Vector3(GetLaneX(note.track), spawnY, 0f);
-            view.gameObject.SetActive(true);
-            if (note.track < tracks.Count && tracks[note.track] != null)
-                tracks[note.track].activeNotes.Add(view);
-            return view;
         }
 
-        private void Finish(PlaybackNote note, JudgeResult result)
+        private void UpdateNotes()
         {
-            active.Remove(note);
-            if (held[note.Source.track] == note) held[note.Source.track] = null;
-            if (note.View != null)
+            // Iteration order is chart order, even when several notes are due in one frame.
+            for (int index = 0; index < active.Count;)
             {
-                if (note.Source.track < tracks.Count && tracks[note.Source.track] != null)
-                    tracks[note.Source.track].activeNotes.Remove(note.View);
-                note.View.gameObject.SetActive(false);
-                visuals.Push(note.View);
-                note.View = null;
+                var note = active[index];
+                if (GameAPP.developerMode && currentBGMTime >= note.Hit && !note.Scored
+                    && float.IsPositiveInfinity(note.JudgeAt))
+                {
+                    if (note.IsHold)
+                    {
+                        note.Holding = true;
+                        note.NextBeat = note.Hit + beatDuration;
+                    }
+                    note.JudgeAt = note.Hit;
+                }
+
+                if (!note.Scored && currentBGMTime >= note.JudgeAt)
+                {
+                    JudgePress(note);
+                    if (!note.IsHold) continue;
+                }
+
+                if (note.Holding)
+                {
+                    int lane = note.Source.track;
+                    if (!GameAPP.developerMode && (held[lane] != note || !IsHoldKeyPressed(lane)))
+                    {
+                        OnHoldNoteFailed(note.View);
+                        Recycle(note);
+                        continue;
+                    }
+                    ScoreHoldBeats(note, currentBGMTime);
+                    if (currentBGMTime >= note.End)
+                    {
+                        CompleteHold(note);
+                        continue;
+                    }
+                }
+                else if (float.IsPositiveInfinity(note.JudgeAt)
+                    && currentBGMTime > note.Hit + (note.IsHold ? HoldStartWindow : NoteJudgeSystem.HitWindow))
+                {
+                    OnNoteMissed(note.View);
+                    Recycle(note);
+                    continue;
+                }
+
+                PositionVisual(note);
+                index++;
             }
-            note.Holding = false;
-            RefreshJudgement(result);
-            if (board == null || board != Board.Instance || result == JudgeResult.Miss) return;
-            board.thePoints += judgeSystem.GetScore(result);
-            if (note.Source.type != NoteType.Hold) Shoot(result);
+        }
+
+        private void JudgePress(PlaybackNote note)
+        {
+            note.Scored = true;
+            ApplyTapResult(note.View, judgeSystem.Judge(note.JudgeAt, note.Hit));
+            if (!note.IsHold) Recycle(note);
+        }
+
+        private void ScoreHoldBeats(PlaybackNote note, float now)
+        {
+            if (!note.Scored || now >= note.End || now < note.NextBeat) return;
+            OnHoldBeatJudge(note.View, note.NextBeat);
+            note.NextBeat += beatDuration;
+        }
+
+        private void CompleteHold(PlaybackNote note)
+        {
+            if (!note.Scored) JudgePress(note);
+            OnHoldNoteComplete(note.View, note.End);
+            Recycle(note);
+        }
+
+        public void OnNoteClicked(FallingNote note, float clickTime)
+        {
+            var playback = active.Find(item => item.View == note);
+            if (playback != null && !playback.Scored)
+            {
+                playback.JudgeAt = clickTime;
+                JudgePress(playback);
+            }
+        }
+
+        public void OnNoteMissed(FallingNote note) => RegisterResult(JudgeResult.Miss);
+        public bool IsHoldKeyPressed(int lane) =>
+            holdKeyPressed != null && lane >= 0 && lane < holdKeyPressed.Length && holdKeyPressed[lane];
+
+        public void OnHoldNoteStart(FallingNote note, float startTime)
+        {
+            var playback = active.Find(item => item.View == note);
+            if (playback != null && playback.IsHold && !playback.Holding) StartHold(playback);
+        }
+
+        public void OnHoldNoteComplete(FallingNote note, float endTime) => AwardHold(note);
+
+        public void OnHoldNoteFailed(FallingNote note)
+        {
+            RegisterResult(JudgeResult.Miss);
+            GameAPP.PlaySound(26, 0.5f, 1f);
+        }
+
+        public void OnHoldKeyReleased(int lane)
+        {
+            if (lane >= 0 && lane < LaneCount && owners[lane].HasValue)
+                EndLane(lane, owners[lane].Value);
+        }
+
+        public void OnHoldBeatJudge(FallingNote note, float judgeTime) => AwardHold(note);
+
+        private void AwardHold(FallingNote note)
+        {
+            RegisterResult(JudgeResult.Perfect);
+            if (note == null) return;
+            Burst(note.transform.position, 3, 3f);
+        }
+
+        private void ApplyTapResult(FallingNote note, JudgeResult result)
+        {
+            RegisterResult(result);
+            if (note == null) return;
+            Vector3 position = note.transform.position;
+            var particles = ParticleManager.Instance;
+            if (result == JudgeResult.Miss)
+            {
+                particles?.SetParticle(11, position, 11);
+                GameAPP.PlaySound(26, 0.5f, 1f);
+                return;
+            }
+
+            int count = result == JudgeResult.Perfect ? 3 : result == JudgeResult.Great ? 2 : 1;
+            Burst(position, count, result == JudgeResult.Good ? 1f : 3f);
+            GameAPP.PlaySound(97, 0.5f, 1f);
+            if (particle != null && particle.gameObject.activeSelf) particle.Die();
+            int judgeParticle = result == JudgeResult.Perfect ? (int)ParticleType.Perfect
+                : result == JudgeResult.Great ? (int)ParticleType.Great : (int)ParticleType.Good;
+            particle = particles?.SetParticle(judgeParticle, position + Vector3.up * 0.6f, 11);
+            Shoot(result);
+        }
+
+        private static void Burst(Vector3 position, int count, float scale)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var effect = ParticleManager.Instance?.SetParticle(62, position, 11);
+                if (effect != null) effect.transform.localScale *= scale;
+            }
+        }
+
+        private void RegisterResult(JudgeResult result)
+        {
+            if (board != null && Board.Instance == board) board.thePoints += judgeSystem.GetScore(result);
+            if (result == JudgeResult.Miss)
+            {
+                comboManager.currentCombo = 0;
+                comboManager.missCount++;
+            }
+            else
+            {
+                comboManager.currentCombo++;
+                comboManager.maxCombo = Mathf.Max(comboManager.maxCombo, comboManager.currentCombo);
+                switch (result)
+                {
+                    case JudgeResult.Perfect: comboManager.perfectCount++; break;
+                    case JudgeResult.Great: comboManager.greatCount++; break;
+                    case JudgeResult.Good: comboManager.goodCount++; break;
+                }
+                targetScale = 1.6f;
+                targetScale2 = 0.9f;
+            }
+            UpdateComboText();
+        }
+
+        private void UpdateComboText()
+        {
+            string count = comboManager.currentCombo.ToString();
+            if (comboText != null) comboText.text = count;
+            if (comboText2 != null) comboText2.text = count;
+        }
+
+        private void ComboUpdate()
+        {
+            float step = Time.deltaTime * 5f;
+            if (comboText != null)
+                comboText.transform.localScale = Vector3.Lerp(comboText.transform.localScale, Vector3.one * targetScale, step);
+            if (comboText2 != null)
+                comboText2.transform.localScale = Vector3.Lerp(comboText2.transform.localScale, Vector3.one * targetScale2, step);
+            targetScale = Mathf.Lerp(targetScale, 0.8f, step);
+            targetScale2 = Mathf.Lerp(targetScale2, 0.7f, step);
         }
 
         private void Shoot(JudgeResult result)
         {
             var creator = CreateBullet.Instance;
-            if (creator == null || board.roadNum <= 0) return;
-            int bulletType = (int)(result == JudgeResult.Perfect ? CreateBullet.BulletType.SuperCherry
-                : result == JudgeResult.Great ? CreateBullet.BulletType.Cherry : CreateBullet.BulletType.Pea);
+            if (creator == null || board == null || board != Board.Instance || board.roadNum <= 0) return;
+            var type = result == JudgeResult.Perfect ? CreateBullet.BulletType.SuperCherry
+                : result == JudgeResult.Great ? CreateBullet.BulletType.Cherry : CreateBullet.BulletType.Pea;
             int damage = result == JudgeResult.Good ? 100 : 300;
-            int shotCount = 1 + Mathf.Min(comboManager.currentCombo / 10, 5);
+            int count = 1 + Mathf.Min(comboManager.currentCombo / 10, 5);
             float x = Lawnf.GetBoxXFromColumn(-1);
-            Vector3 origin = new Vector2(x, Lawnf.GetBoxYFromRow(board.roadNum / 2));
-            for (int i = 0; i < shotCount; i++)
+            var origin = new Vector2(x, Lawnf.GetBoxYFromRow(board.roadNum / 2));
+            for (int i = 0; i < count; i++)
             {
-                // The PC chooses the nearest zombie lane two times out of three.
                 var nearest = Lawnf.GetNearestZombie(origin, maxDist: float.PositiveInfinity);
                 int row = nearest != null && UnityEngine.Random.Range(0, 3) != 0
                     ? nearest.theZombieRow : UnityEngine.Random.Range(0, board.roadNum);
                 float y = Lawnf.GetBoxYFromRow(row) + 0.7f;
-                var shot = creator.SetBullet(x, y, row, bulletType, 0);
+                var shot = creator.SetBullet(x, y, row, (int)type, 0);
                 if (shot != null && shot.TryGetComponent<Bullet>(out var bullet)) bullet.Damage = damage;
             }
         }
 
-        private void RefreshJudgement(JudgeResult? result)
+        private NoteTrack GetTrack(int lane) => lane >= 0 && lane < tracks.Count ? tracks[lane] : null;
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+        private FallingNote GetVisual(PlaybackNote note)
         {
-            if (result.HasValue)
+            FallingNote view = null;
+            while (view == null && visuals.Count > 0) view = visuals.Pop();
+            if (view == null)
             {
-                switch (result.Value)
+                var go = notePrefab != null ? Instantiate(notePrefab, transform) : new GameObject("FallingNote");
+                go.transform.SetParent(transform, false);
+                if (!go.TryGetComponent(out view)) view = go.AddComponent<FallingNote>();
+                if (notePrefab == null)
                 {
-                    case JudgeResult.Perfect: comboManager.perfectCount++; break;
-                    case JudgeResult.Great: comboManager.greatCount++; break;
-                    case JudgeResult.Good: comboManager.goodCount++; break;
-                    case JudgeResult.Miss: comboManager.missCount++; break;
+                    var sprite = go.AddComponent<SpriteRenderer>();
+                    sprite.sprite = GetFallbackNoteSprite();
+                    sprite.sortingOrder = 15;
                 }
-                comboManager.currentCombo = result == JudgeResult.Miss ? 0 : comboManager.currentCombo + 1;
-                comboManager.maxCombo = Mathf.Max(comboManager.maxCombo, comboManager.currentCombo);
             }
-            if (comboText != null) comboText.text = comboManager.currentCombo.ToString();
-            if (comboText2 != null) comboText2.text = comboManager.currentCombo.ToString();
-            if (status != null) status.text = result.HasValue ? $"连击 {comboManager.currentCombo}  ·  {result.Value}" : "等待音符";
+            view.enabled = false;
+            view.data = note.Source;
+            view.trackIndex = note.Source.track;
+            var tail = view.transform.Find("Hold duration");
+            if (note.IsHold)
+            {
+                if (tail == null)
+                {
+                    var head = view.GetComponentInChildren<SpriteRenderer>();
+                    tail = new GameObject("Hold duration", typeof(SpriteRenderer)).transform;
+                    tail.SetParent(view.transform, false);
+                    var sprite = tail.GetComponent<SpriteRenderer>();
+                    sprite.sprite = head != null ? head.sprite : GetFallbackNoteSprite();
+                    sprite.sortingLayerID = head != null ? head.sortingLayerID : 0;
+                    sprite.sortingOrder = head != null ? head.sortingOrder - 1 : 14;
+                    sprite.color = new Color(1f, 1f, 1f, 0.6f);
+                }
+                note.Tail = tail.GetComponent<SpriteRenderer>();
+            }
+            if (tail != null) tail.gameObject.SetActive(note.IsHold);
+            view.gameObject.SetActive(true);
+            GetTrack(note.Source.track)?.activeNotes.Add(view);
+            return view;
+        }
+
+        private static Sprite GetFallbackNoteSprite()
+        {
+            if (fallbackNoteSprite == null)
+                fallbackNoteSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1),
+                    new Vector2(0.5f, 0.5f), 1f);
+            return fallbackNoteSprite;
+        }
+
+        private void PositionVisual(PlaybackNote note)
+        {
+            if (note.View == null) return;
+            var track = GetTrack(note.Source.track);
+            Vector3 hit = track != null ? track.transform.position
+                : new Vector3((note.Source.track - 1.5f) * 2.2f, -3.5f);
+            float speed = 13f / FallTime;
+            float head = note.Holding ? 0f : Mathf.Max(0f, (note.Hit - currentBGMTime) * speed);
+            note.View.transform.position = hit + Vector3.up * head;
+            if (note.Tail == null || note.Tail.sprite == null) return;
+            float duration = note.End - (note.Holding ? currentBGMTime : note.Hit);
+            float height = Mathf.Max(0f, duration * speed) / Mathf.Max(0.01f, Mathf.Abs(note.View.transform.lossyScale.y));
+            note.Tail.transform.localPosition = Vector3.up * (height * 0.5f);
+            var size = note.Tail.sprite.bounds.size;
+            note.Tail.transform.localScale = new Vector3(0.3f, height / size.y, 1f);
+        }
+
+        private void Recycle(PlaybackNote note)
+        {
+            active.Remove(note);
+            int lane = note.Source.track;
+            var track = GetTrack(lane);
+            if (held[lane] == note) held[lane] = null;
+            if (track != null)
+            {
+                if (track.currentHoldNote == note.View) track.currentHoldNote = null;
+                track.activeNotes.Remove(note.View);
+            }
+            if (note.View == null) return;
+            note.View.gameObject.SetActive(false);
+            visuals.Push(note.View);
+            note.View = null;
+            note.Tail = null;
         }
 
         private void SetTrackSprite(int lane, bool highlighted)
         {
-            if (safe != null)
-            {
-                var pad = safe.Find($"Rhythm lane {lane}/Pad inner")?.GetComponent<Image>();
-                if (pad != null)
-                    pad.color = highlighted ? new Color(1f, 0.96f, 0.65f, 0.45f) : new Color(1f, 1f, 1f, 0.14f);
-            }
-            if (lane >= tracks.Count || tracks[lane] == null || tracks[lane].trackRenderer == null) return;
-            var track = tracks[lane];
+            var track = GetTrack(lane);
+            if (track == null || track.trackRenderer == null) return;
             var sprite = highlighted ? track.highlightSprite : track.trackSprite;
             if (sprite != null) track.trackRenderer.sprite = sprite;
         }
 
+        public void PauseGame()
+        {
+            if (!isPlaying || isPaused) return;
+            isPaused = true;
+            Suspend();
+        }
+
+        public void ResumeGame() => isPaused = false;
+
         private void Suspend()
         {
-            if (input != null) input.blocksRaycasts = false;
-            activeTouchLanes.Clear();
-            Array.Clear(virtualKeysDown, 0, virtualKeysDown.Length);
             for (int lane = 0; lane < LaneCount; lane++)
             {
-                if (held[lane] != null) held[lane].Holding = false;
-                held[lane] = null;
                 owners[lane] = null;
                 nativeContacts[lane] = false;
+                pressedKeys[lane] = KeyCode.None;
+                held[lane] = null;
                 if (holdKeyPressed != null && lane < holdKeyPressed.Length) holdKeyPressed[lane] = false;
                 SetTrackSprite(lane, false);
             }
             if (!isPlaying || suspended) return;
             pausedAt = Clock;
             suspended = true;
-            if (bgmSource != null) bgmSource.Pause();
+            if (audioStarted && bgmSource != null) bgmSource.Pause();
         }
 
-        private void Resume()
+        private void StopRhythmGame(bool completed = false)
         {
-            startClock += Math.Max(0d, Clock - pausedAt);
-            suspended = false;
-            if (input != null) input.blocksRaycasts = true;
-            if (bgmSource != null && bgmSource.clip != null)
-            {
-                if (audioStarted) bgmSource.UnPause();
-                else
-                {
-                    bgmSource.Play();
-                    audioStarted = true;
-                }
-            }
-        }
-
-        private void StopRhythmGame(bool completedCleanly = false)
-        {
-            if (!isPlaying && hud == null) return;
+            var load = audioLoad;
+            audioLoad = null;
+            load?.Cancel();
+            if (!isPlaying) return;
             Suspend();
             isPlaying = false;
             if (bgmSource != null) bgmSource.Stop();
+            if (importedClip != null)
+            {
+                if (bgmSource != null) bgmSource.clip = null;
+                Destroy(importedClip);
+                importedClip = null;
+            }
             if (mutedMusic != null) mutedMusic.mute = originalMute;
             if (mutedDrums != null) mutedDrums.mute = originalDrumMute;
             mutedMusic = mutedDrums = null;
-            if (hud != null)
+            while (active.Count > 0) Recycle(active[active.Count - 1]);
+            if (completed && board != null && board == Board.Instance && !board.droppedAwardOrOver)
             {
-                hud.SetActive(false);
-                Destroy(hud);
-                hud = null;
-            }
-            foreach (var track in tracks)
-            {
-                if (track == null) continue;
-                track.activeNotes.Clear();
-                track.currentHoldNote = null;
-            }
-            foreach (var note in active)
-                if (note.View != null)
-                {
-                    note.View.gameObject.SetActive(false);
-                    visuals.Push(note.View);
-                    note.View = null;
-                }
-            active.Clear();
-            if (completedCleanly && board != null && board == Board.Instance && !board.droppedAwardOrOver)
+                board.boardTag.disableSummonZombie = true;
                 GameLevel.BoardVictory.Win(board);
+            }
         }
 
         private void OnApplicationFocus(bool focused) { focusLost = !focused; if (!focused) Suspend(); }

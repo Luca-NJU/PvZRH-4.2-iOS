@@ -44,20 +44,17 @@ public class BulletMovement
 
     public bool CanHit(Zombie zombie)
     {
-        if (zombie == null || zombie.theStatus == 1) return false;
         if (bullet != null)
-        {
-            if (bullet.hasHitTarget && bullet.hitTimes <= 0) return false;
-            if (bullet.isZombieBullet && !zombie.isMindControlled) return false;
-            if (!bullet.isZombieBullet && zombie.isMindControlled) return false;
-        }
+            return !bullet.hasHitTarget && BulletHitFilter.CanHit(bullet, zombie);
+        if (zombie == null || zombie.theStatus == 1) return false;
         return Lawnf.InLandStatus(zombie.theStatus);
     }
 
     public bool CanSearch(Zombie zombie)
     {
+        if (bullet != null)
+            return BulletHitFilter.CanSearch(bullet, zombie);
         if (zombie == null || zombie.theStatus == 1) return false;
-        if (bullet != null && !bullet.isZombieBullet && zombie.isMindControlled) return false;
         if (zombie.shadow != null && zombie.shadow.transform.position.x > 9.6f) return false;
         return Lawnf.InLandStatus(zombie.theStatus);
     }

@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class AndNode : EventNodeBase
     {
-        public string a_PortName;
-        public string b_PortName;
-        public string output_PortName;
+        public string a_PortName = "条件A";
+        public string b_PortName = "条件B";
+        public string output_PortName = "结果";
         private EventNodeBase aSourceNode;
         private string aSourcePort;
         private EventNodeBase bSourceNode;
@@ -44,18 +44,18 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, PortType.Bool),
-                InputPort(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, PortType.Bool)
+                InputPort(string.IsNullOrEmpty(a_PortName) ? "条件A" : a_PortName, PortType.Bool, legacyName: "a"),
+                InputPort(string.IsNullOrEmpty(b_PortName) ? "条件B" : b_PortName, PortType.Bool, legacyName: "b")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName, PortType.Bool) };
+            return new[] { OutputPort(string.IsNullOrEmpty(output_PortName) ? "结果" : output_PortName, PortType.Bool, legacyName: "output") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            if (portName != (string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName)) return defaultValue;
-            return ConvertValue(ReadInput(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, false) && ReadInput(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, false), defaultValue);
+            if (portName != (string.IsNullOrEmpty(output_PortName) ? "结果" : output_PortName)) return defaultValue;
+            return ConvertValue(ReadInput(string.IsNullOrEmpty(a_PortName) ? "条件A" : a_PortName, false) && ReadInput(string.IsNullOrEmpty(b_PortName) ? "条件B" : b_PortName, false), defaultValue);
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

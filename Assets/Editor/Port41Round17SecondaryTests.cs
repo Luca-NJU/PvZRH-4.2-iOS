@@ -181,7 +181,7 @@ public static class Port41Round17SecondaryTests
 
     private static IEnumerator VerifyAutoChess()
     {
-        string sandbox = Path.Combine(Path.GetTempPath(), "e20-autochess-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("e20-autochess-" + Guid.NewGuid().ToString("N"));
         using var saveScope = AutoChessSaveSystem.UseTestSaveDirectory(sandbox);
         var previous = EnterGame();
         Board board = null;

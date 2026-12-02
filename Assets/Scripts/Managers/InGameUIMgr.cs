@@ -45,6 +45,7 @@ public class InGameUIMgr : MonoBehaviour
 	private InGameUI authoredHud;
 	private Vector2 lastHudSize;
 	private int lastToolStateMask = -1;
+	private bool battleHudShown;
 
 	private void Awake()
 	{
@@ -129,6 +130,17 @@ public class InGameUIMgr : MonoBehaviour
 		SetActive(authoredHud.canvasUp != null ? authoredHud.canvasUp.transform.Find("Synergy")?.gameObject : null, false);
 		InGameHudControls.BindTools(ShovelBank, GloveBank, authoredHud.HammerBank, authoredHud.WheelBank);
 		HideToolHotkeyLabels(ShovelBank, GloveBank, authoredHud.HammerBank, authoredHud.WheelBank);
+		if (authoredHud.buttonContainer != null && authoredHud.buttonContainer.TryGetComponent<GridLayoutGroup>(out var leftButtons))
+		{
+			// Keep the battle switches in the bottom margin without stacking into the lawn.
+			leftButtons.constraint = GridLayoutGroup.Constraint.FixedRowCount;
+			leftButtons.constraintCount = 1;
+			leftButtons.spacing = new Vector2(8f, 8f);
+			leftButtons.transform.localScale = Vector3.one;
+		}
+		InGameHudControls.BindButton(authoredHud.ChangeGlove, authoredHud.OnChangeGloveButtonClick);
+		InGameHudControls.BindButton(authoredHud.CameraCtrl, authoredHud.OnCameraScaleButtonClick);
+		InGameHudControls.UseRootGraphic(authoredHud.ShowCardBank);
 		InGameHudControls.BindButton(BackToMenu, authoredHud.PauseGame);
 		InGameHudControls.BindButton(IngameMenu, authoredHud.PauseGame);
 		InGameHudControls.BindButton(SlowTrigger, () =>
@@ -202,6 +214,41 @@ public class InGameUIMgr : MonoBehaviour
 		}
 	}
 
+	internal void RestoreEndlessDeck(IEnumerable<GameAPP.LastCards> cards)
+	{
+		var preselected = new List<CardUI>();
+		foreach (var item in cardOnBank)
+			if (item != null && item.TryGetComponent<CardUI>(out var packet))
+				preselected.Add(packet);
+
+		foreach (var saved in cards)
+		{
+			int id = saved.theSeedType;
+			if (!CardUI.TryGetEvolutionStats(id, out _, out _)) continue;
+			int existing = preselected.FindIndex(card => card.theSeedType == id && card.isExtra == saved.isExtra);
+			if (existing >= 0)
+			{
+				preselected.RemoveAt(existing);
+				continue;
+			}
+			var restored = CreateAndAddCard(id, quick: true, reuseExisting: false);
+			if (restored == null) break;
+			if (!saved.isExtra) continue;
+			restored.isExtra = true;
+			restored.theSeedCost *= 2;
+			restored.ApplyExtraCardVisual(true);
+		}
+	}
+
+	internal void RememberSelectedDeck()
+	{
+		GameAPP.lastCards.Clear();
+		if (cardOnBank == null) return;
+		foreach (var packet in cardOnBank)
+			if (packet != null && packet.TryGetComponent<CardUI>(out var card) && card.theSeedType != 256)
+				GameAPP.lastCards.Add(new GameAPP.LastCards { theSeedType = card.theSeedType, isExtra = card.isExtra });
+	}
+
 	private void PreviewLawn()
 	{
 		if (GameAPP.theGameStatus == 3) StartCoroutine(PreviewLawnBriefly());
@@ -253,6 +300,9 @@ public class InGameUIMgr : MonoBehaviour
 		if (authoredHud.HammerBank != null && authoredHud.HammerBank.activeSelf) mask |= 1 << 4;
 		if (authoredHud.WheelBank != null && authoredHud.WheelBank.activeSelf) mask |= 1 << 5;
 		if (authoredHud.MoneyBank != null && authoredHud.MoneyBank.activeSelf) mask |= 1 << 6;
+		if (authoredHud.ChangeGlove != null && authoredHud.ChangeGlove.activeSelf) mask |= 1 << 7;
+		if (authoredHud.BulletDamageButton != null && authoredHud.BulletDamageButton.gameObject.activeSelf) mask |= 1 << 8;
+		if (authoredHud.TrackingButton != null && authoredHud.TrackingButton.gameObject.activeSelf) mask |= 1 << 9;
 		return mask;
 	}
 
@@ -277,8 +327,40 @@ public class InGameUIMgr : MonoBehaviour
 			if (tool != null && tool.activeSelf)
 				activeTools[activeToolCount++] = tool;
 
-		float reservedRight = 286f + activeToolCount * 92f;
-		float bankScale = Mathf.Clamp((rect.rect.width - reservedRight) / 810f, 0.5f, 1.45f);
+		bool conveyorActive = authoredHud.ConveyorBelt != null && authoredHud.ConveyorBelt.activeSelf && (SeedBank == null || !SeedBank.activeSelf);
+		float bankWidth = conveyorActive ? 692f : 810f;
+		float bankHeightUnscaled = conveyorActive ? 86f : 87f;
+		Canvas parentCanvas = GetComponentInParent<Canvas>();
+		float canvasScale = parentCanvas != null && parentCanvas.rootCanvas != null ? parentCanvas.rootCanvas.scaleFactor : 1f;
+		if (canvasScale <= 0.01f) canvasScale = 1f;
+		float minTouchPx = UISafeAreaAdapter.TouchTargetPixels(Screen.dpi);
+		const float toolWidth = 83f;
+		const float toolGap = 10f;
+		const float toolOffset = 22f;
+		const float maxToolScale = 1.30f;
+		float rowEnd = rect.rect.width - 286f;
+		// Reserve the top strip immediately left of the pause and slow buttons.
+		var switches = new[] { authoredHud.ChangeGlove,
+			authoredHud.BulletDamageButton != null ? authoredHud.BulletDamageButton.gameObject : null,
+			authoredHud.TrackingButton != null ? authoredHud.TrackingButton.gameObject : null };
+		int switchCount = 0;
+		foreach (var control in switches)
+			if (control != null && control.activeSelf) switchCount++;
+		float switchWidth = Mathf.Clamp(rowEnd / (switchCount + 2f) - toolGap, 60f, 125f);
+		foreach (var control in switches)
+		{
+			if (control == null || !control.activeSelf) continue;
+			rowEnd -= switchWidth;
+			InGameHudControls.Pin(control, transform, topLeft, new Vector2(rowEnd, -10f));
+			((RectTransform)control.transform).sizeDelta = new Vector2(switchWidth, 52f);
+			UISafeAreaAdapter.EnsureTouchTarget(control.GetComponent<Graphic>());
+			rowEnd -= toolGap;
+		}
+		float maxToolWidth = Mathf.Max(toolWidth * maxToolScale, minTouchPx / canvasScale);
+		float maxToolStride = Mathf.Max(toolWidth * maxToolScale + toolGap, (minTouchPx + 4f) / canvasScale);
+		float toolsWidth = activeToolCount > 0 ? (activeToolCount - 1) * maxToolStride + maxToolWidth : 0f;
+		float minBankScale = switchCount == 0 ? 0.5f : Mathf.Clamp((rowEnd - toolOffset) / bankWidth, 0.1f, 0.5f);
+		float bankScale = Mathf.Clamp((rowEnd - toolOffset - toolsWidth) / bankWidth, minBankScale, 1.45f);
 		const float bankInset = 10f;
 		if (IOSDisplayAdapter.UsesLetterbox && BoardViewportController.UsesStandardBattleFrame(Board.Instance))
 		{
@@ -302,23 +384,16 @@ public class InGameUIMgr : MonoBehaviour
 		InGameHudControls.Pin(SlowTrigger, transform, topRight, new Vector2(-150, -10));
 
 		// Pack active 4.1 battle tools (铲子 / 手套 / 锤子 / 小推车) cleanly beside SeedBank / ConveyorBelt.
-		bool conveyorActive = authoredHud.ConveyorBelt != null && authoredHud.ConveyorBelt.activeSelf && (SeedBank == null || !SeedBank.activeSelf);
-		float bankWidth = conveyorActive ? 692f : 810f;
-		float bankHeightUnscaled = conveyorActive ? 86f : 87f;
-		Canvas parentCanvas = GetComponentInParent<Canvas>();
-		float canvasScale = parentCanvas != null && parentCanvas.rootCanvas != null ? parentCanvas.rootCanvas.scaleFactor : 1f;
-		if (canvasScale <= 0.01f) canvasScale = 1f;
-		float toolGap = 10f;
-		float toolStartX = 8f + bankWidth * bankScale + 14f;
-		float toolScale = Mathf.Clamp(bankScale * 1.02f, 0.85f, 1.30f);
-		float minTouchPx = UISafeAreaAdapter.TouchTargetPixels(Screen.dpi);
-		float toolStride = Mathf.Max(70f * toolScale + toolGap, (minTouchPx + 4f) / canvasScale);
+		float toolStartX = toolOffset + bankWidth * bankScale;
+		float toolScale = Mathf.Clamp(bankScale * 1.02f, 0.85f, maxToolScale);
+		float toolStride = Mathf.Max(toolWidth * toolScale + toolGap, (minTouchPx + 4f) / canvasScale);
+		float lastToolWidth = Mathf.Max(toolWidth * toolScale, minTouchPx / canvasScale);
 		float toolY = -bankInset;
-		if (activeToolCount > 0 && toolStartX + (activeToolCount - 1) * toolStride + 70f * toolScale > rect.rect.width - 286f)
+		if (activeToolCount > 0 && toolStartX + (activeToolCount - 1) * toolStride + lastToolWidth > rowEnd + 0.01f)
 		{
 			toolStartX = 8f;
 			toolScale = 0.85f;
-			toolStride = Mathf.Max(70f * toolScale + toolGap, (minTouchPx + 6f) / canvasScale);
+			toolStride = Mathf.Max(toolWidth * toolScale + toolGap, (minTouchPx + 6f) / canvasScale);
 			float upwardPad = Mathf.Max(0f, (minTouchPx / canvasScale - 70f * toolScale) * 0.5f);
 			toolY = -bankInset - bankHeightUnscaled * bankScale - upwardPad - 14f;
 		}
@@ -335,6 +410,8 @@ public class InGameUIMgr : MonoBehaviour
 			{
 				var position = authoredHud.buttonContainer.anchoredPosition;
 				position.y = wallet.gameObject.activeSelf ? wallet.anchoredPosition.y + wallet.rect.height * wallet.localScale.y + 8f : 0f;
+				if (GameAPP.theBoardType == GameLevel.RogueShooting.ShootingManager.TouchBoardType)
+					position.y = Mathf.Max(position.y, 286f); // Clear the lower-left movement stick.
 				authoredHud.buttonContainer.anchoredPosition = position;
 			}
 		}
@@ -409,6 +486,10 @@ public class InGameUIMgr : MonoBehaviour
 		SetActive(authoredHud.WheelBank, false);
 		SetActive(authoredHud.MoneyBank, false);
 		SetActive(authoredHud.Inputs, false);
+		SetActive(authoredHud.ChangeGlove, false);
+		SetActive(authoredHud.CameraCtrl, false);
+		SetActive(authoredHud.ShowCardBank, false);
+		authoredHud.SetBulletDamageButtonVisible(false);
 		SetActive(ZombieNum, false);
 		lastToolStateMask = -1;
 		FitAuthoredHud();
@@ -417,12 +498,19 @@ public class InGameUIMgr : MonoBehaviour
 	public void ShowBattleHud()
 	{
 		var board = Board.Instance;
+		if (!battleHudShown && board != null && InitBoard.Instance != null && InitBoard.Instance.theInGameUI == gameObject)
+			board.SuppressOpeningTutorial();
+		battleHudShown = true;
 		bool conveyor = board != null && board.boardTag.isConvey;
 		SetActive(SeedBank, !conveyor && (board == null
 			|| (!board.boardTag.isFruitNinjia && (board.cardBank || !board.boardTag.billiardBall))));
 		if (authoredHud != null)
 		{
 			SetActive(authoredHud.ConveyorBelt, conveyor);
+			SetActive(authoredHud.CameraCtrl, false);
+			SetActive(authoredHud.ShowCardBank, !BoardViewportController.UsesStandardBattleFrame(board)
+				&& !conveyor && InitBoard.Instance != null && InitBoard.Instance.CanOpenCardBank(board));
+			authoredHud.SetBulletDamageButtonVisible(GameAPP.config?.showBulletDamage == true);
 			bool needsDirectionalInputs = Board.Instance != null &&
 				(Board.Instance.boardTag.playerShooting || Board.Instance.boardTag.zombieBattle
 				 || Board.Instance.boardTag.rogueShooting || Board.Instance.boardTag.is2048
@@ -470,6 +558,7 @@ public class InGameUIMgr : MonoBehaviour
 		{
 			SetActive(authoredHud.HammerBank, showHammer);
 			SetActive(authoredHud.WheelBank, showWheel);
+			RefreshChangeGlove(board, showGlove);
 			bool hasMoney = GameAPP.theGameStatus == 0 && (EvolutionEconomy.GetMoney() > 0 || (board != null && board.theMoney > 0));
 			SetActive(authoredHud.MoneyBank, hasMoney);
 		}
@@ -480,6 +569,12 @@ public class InGameUIMgr : MonoBehaviour
 	private static void SetActive(GameObject node, bool active)
 	{
 		if (node != null && node.activeSelf != active) node.SetActive(active);
+	}
+
+	private void RefreshChangeGlove(Board board, bool showGlove)
+	{
+		SetActive(authoredHud.ChangeGlove, board != null && board.boardTag.isGloveZombie
+			&& showGlove && GameAPP.theGameStatus == 0);
 	}
 
 	// The last two entries of the legacy 16-slot array have no seed holder.
@@ -804,6 +899,8 @@ public class InGameUIMgr : MonoBehaviour
 
 	private void Update()
 	{
+		if (authoredHud != null)
+			RefreshChangeGlove(Board.Instance, GloveBank != null && GloveBank.activeSelf);
 		FitAuthoredHud();
 		if (authoredHud == null || !authoredHud.isActiveAndEnabled || sun != authoredHud.sun)
 			InGameUI.UpdateSunLabel(sun, Board.Instance);
@@ -829,6 +926,7 @@ public class InGameUIMgr : MonoBehaviour
 	public void PauseGame()
 	{
 		if (GameAPP.theGameStatus != 0 && GameAPP.theGameStatus != 3) return;
+		authoredHud?.CloseOpenBag();
 		UIMgr.EnterPauseMenu(0);
 		if (GameAPP.gameAPP != null && GameAPP.gameAPP.TryGetComponent<AudioSource>(out var music)) music.Pause();
 		if (Camera.main != null && Camera.main.TryGetComponent<AudioSource>(out var drums)) drums.Pause();
@@ -1110,6 +1208,8 @@ public class InGameUIMgr : MonoBehaviour
 	{
 		int bt = GameAPP.theBoardType;
 		int lvl = GameAPP.theBoardLevel;
+		if (bt == GameLevel.RogueShooting.ShootingManager.TouchBoardType)
+			return $"关卡：{Mathf.Max(1, lvl)}";
 		if (bt == 0) return $"冒险模式：第{lvl}关";
 		if (bt == 1)
 		{

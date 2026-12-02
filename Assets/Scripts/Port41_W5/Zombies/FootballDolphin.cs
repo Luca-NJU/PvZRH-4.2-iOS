@@ -8,11 +8,7 @@ public class FootballDolphin : Zombie
         base.Awake();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public virtual void CanAttack()
     {
@@ -61,36 +57,9 @@ public class FootballDolphin : Zombie
         helmet.GetChild(0).gameObject.SetActive(stage == CrackStatus.Normal);
         helmet.GetChild(1).gameObject.SetActive(stage == CrackStatus.Bad);
     }
-
-    protected void SpawnBossReinforcement()
+    protected override void OnFixedUpdate()
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
+        base.OnFixedUpdate();
         if (GameAPP.theGameStatus != 0 || board == null || isMindControlled ||
             theStatus == (int)ZombieStatus.Dying)
             return;

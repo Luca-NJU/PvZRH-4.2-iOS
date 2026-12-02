@@ -22,7 +22,6 @@ public class TravelStore : BaseMenu
     private Board ownerBoard;
     private TravelMgr ownerTravel;
     private TravelData ownerData;
-    private bool boughtOffer;
     private bool closed;
 
     private bool OwnsRun => ownerBoard != null && ownerTravel != null && ownerData != null
@@ -53,6 +52,7 @@ public class TravelStore : BaseMenu
             ownerBoard = board;
             ownerTravel = travel;
             ownerData = travel.data;
+            ownerData.usePoint = false;
             if (Lawnf.TravelCurse() && ownerData.curseStoreVisitCount < int.MaxValue)
                 ownerData.curseStoreVisitCount++;
             RefreshOffers = RollBuffOffers;
@@ -74,17 +74,69 @@ public class TravelStore : BaseMenu
     public void Exit()
     {
         if (closed || !UIModalInput.CanReceive(this)) return;
+        if (OwnsRun && Lawnf.TravelHell())
+        {
+            int elapsed = ownerBoard.theCurrentSurvivalRound;
+            bool leader = !ownerData.Invest || (elapsed % 3 == 0 && elapsed < (ownerData.invest_challenge ? 21 : 15));
+            if (leader)
+            {
+                if (TravelBuffMenu.ShowLeaderReward(ownerBoard, ownerTravel, FinishExit))
+                    return;
+            }
+            else if (ShowInvestPenalties()) return;
+        }
+        FinishExit();
+    }
+
+    private void FinishExit()
+    {
+        if (closed) return;
         closed = true;
         var next = AdvanceRound;
         AdvanceRound = null;
-        bool ownsRun = OwnsRun;
-        if (ownsRun && !boughtOffer && Lawnf.TravelInvest(InvestBuff.存款回报))
+        bool resume = ownerData == null || OwnsRun;
+        if (OwnsRun && !ownerData.usePoint && Lawnf.TravelInvest(InvestBuff.存款回报))
             AddExtraRefreshes(6);
         PopMenu();
-        if (ownsRun && OwnsRun && Lawnf.TravelCurse()
-            && TravelBuffMenu.ShowLeaderReward(ownerBoard, ownerTravel, next))
-            return;
-        if (ownerData == null || OwnsRun) next?.Invoke();
+        if (resume) next?.Invoke();
+    }
+
+    private bool ShowInvestPenalties()
+    {
+        var route = ownerTravel.TravelPackage;
+        IEnumerable<TravelDebuff> candidates = route?.Debuffs != null ? route.Debuffs
+            : ownerTravel.GetDebuffPool().Where(buff => (int)buff < 3000);
+        var pool = candidates.Where(buff => !ownerTravel.HasDebuff((int)buff))
+            .Distinct().ToList();
+        if (pool.Count == 0) return false;
+        var prefab = Resources.Load<GameObject>("ui/prefabs/MultipleChoiceMenu3");
+        if (!(PushPrefab(prefab) is MultipleChoiceMenu3 menu)) return true;
+        int remaining = ownerData.invest_challenge ? 2 : 1;
+        menu.AllowGenericClose = false;
+        menu.SetCloseOnSelect(false);
+        void Roll()
+        {
+            var options = pool.OrderBy(_ => UnityEngine.Random.value).Take(3).Select(buff =>
+                new MultipleChoiceMenu3.Option
+                {
+                    title = buff.ToString(), text = ownerTravel.GetText(buff),
+                    zombie = TravelDictionary.debuffData.TryGetValue(buff, out var info) ? info.Item2 : ZombieType.Nothing,
+                    click = () =>
+                    {
+                        if (!OwnsRun || !pool.Remove(buff)) return;
+                        ownerTravel.GetDebuff(buff);
+                        if (--remaining > 0 && pool.Count > 0) Roll();
+                        else
+                        {
+                            menu.PopMenu();
+                            FinishExit();
+                        }
+                    }
+                }).ToList();
+            menu.SetContent("选择僵尸词条", $"还需选择 {remaining} 个词条", options, null);
+        }
+        Roll();
+        return true;
     }
 
     private void RollBuffOffers()
@@ -158,7 +210,9 @@ public class TravelStore : BaseMenu
         UpdateInvestText();
     }
 
-    public void SelectBuff(TravelStoreWindow window)
+    public void SelectBuff(TravelStoreWindow window) => SelectBuff(window, false);
+
+    private void SelectBuff(TravelStoreWindow window, bool confirmed)
     {
         if (closed || window == null || !window.gameObject.activeInHierarchy || !window.set || window.sold
             || (!buyPlantWindows.Contains(window) && !buyBuffWindows.Contains(window))
@@ -198,8 +252,29 @@ public class TravelStore : BaseMenu
         }
         if (purchase == null) return;
 
+        if (!confirmed && curse && GetBaseCost(window.buff, true) >= 10000)
+        {
+            var offer = window.buff;
+            int price = window.cost;
+            var prefab = Resources.Load<GameObject>("ui/prefabs/ConfirmMenu");
+            if (PushPrefab(prefab) is ConfirmMenu dialog)
+            {
+                dialog.SetTitle($"花费 {price} 积分购买该词条？其他昂贵词条将会涨价。");
+                if (dialog.activeButton != null)
+                {
+                    dialog.activeButton.clickEvent ??= new UnityEngine.Events.UnityEvent();
+                    dialog.activeButton.clickEvent.AddListener(() =>
+                    {
+                        dialog.PopMenu();
+                        if (this != null && OwnsRun && window != null && Equals(window.buff, offer)
+                            && window.cost == price) SelectBuff(window, true);
+                    });
+                }
+            }
+            return;
+        }
         window.sold = true;
-        boughtOffer = true;
+        ownerData.usePoint = true;
         ownerBoard.thePoints -= window.cost;
         purchase();
         UpdateInvestText();

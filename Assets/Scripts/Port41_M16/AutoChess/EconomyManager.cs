@@ -70,8 +70,8 @@ namespace AutoChess
         private int currentHealth;
         private int winStreak;
         private int currentRound;
-        [NonSerialized]
-        private int currentGold = initialGold;
+        private Board board;
+        private int lastDisplayedGold = initialGold;
 
         public event Action<int, int> OnExpChanged;
         public event Action<bool> OnGameOver;
@@ -81,7 +81,16 @@ namespace AutoChess
         public event Action<int> OnLevelChanged;
         public event Action<int> OnRoundChanged;
         public int CurrentExp => currentExp;
-        public int CurrentGold => currentGold;
+        public int CurrentGold
+        {
+            get => board != null ? board.theSun : lastDisplayedGold;
+            private set
+            {
+                if (board != null) board.theSun = value;
+                lastDisplayedGold = value;
+                OnGoldChanged?.Invoke(value);
+            }
+        }
         public int CurrentHealth => currentHealth;
         public int CurrentLevel => currentLevel;
         public int CurrentRound => currentRound;
@@ -107,6 +116,13 @@ namespace AutoChess
             }
             OnExpChanged?.Invoke(currentExp, ExpToNextLevel);
         }
+        private void LateUpdate()
+        {
+            if (lastDisplayedGold == CurrentGold) return;
+            lastDisplayedGold = CurrentGold;
+            OnGoldChanged?.Invoke(lastDisplayedGold);
+        }
+
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
@@ -115,6 +131,9 @@ namespace AutoChess
         private void Awake()
         {
             Instance = this;
+            board = GetComponent<Board>();
+            if (board != null) board.theSun = initialGold;
+            lastDisplayedGold = initialGold;
             currentLevel = initialLevel;
             currentHealth = initialHealth;
             currentRound = 1;
@@ -138,13 +157,12 @@ namespace AutoChess
         }
         private int CalculateInterest()
         {
-            return Mathf.Clamp(currentGold / 10, 0, maxInterest);
+            return Mathf.Clamp(CurrentGold / 10, 0, maxInterest);
         }
         public void EarnGold(int amount)
         {
             if (amount <= 0) return;
-            currentGold += amount;
-            OnGoldChanged?.Invoke(currentGold);
+            CurrentGold += amount;
         }
         private int GetRequiredExp(int level)
         {
@@ -172,7 +190,7 @@ namespace AutoChess
         private void InitializeGameData()
         {
             ResetGameData();
-            Debug.Log($"[EconomyManager] 游戏初始化完成 - 金币:{currentGold} 等级:{currentLevel} 血量:{currentHealth}");
+            Debug.Log($"[EconomyManager] 游戏初始化完成 - 金币:{CurrentGold} 等级:{currentLevel} 血量:{currentHealth}");
         }
         public void OnBattleLose(int damage)
         {
@@ -202,19 +220,18 @@ namespace AutoChess
             currentLevel = initialLevel;
             currentExp = initialExp;
             currentHealth = initialHealth;
-            currentGold = initialGold;
+            CurrentGold = initialGold;
             winStreak = 0;
             currentRound = 1;
         }
         internal void RestoreCheckpoint(int gold, int level, int experience, int health, int streak, int round)
         {
-            currentGold = Mathf.Max(0, gold);
+            CurrentGold = Mathf.Max(0, gold);
             currentLevel = Mathf.Clamp(level, initialLevel, maxLevel);
             currentExp = Mathf.Clamp(experience, 0, ExpToNextLevel - 1);
             currentHealth = Mathf.Clamp(health, 0, maxHealth);
             winStreak = Mathf.Max(0, streak);
             currentRound = round;
-            OnGoldChanged?.Invoke(currentGold);
             OnLevelChanged?.Invoke(currentLevel);
             OnExpChanged?.Invoke(currentExp, ExpToNextLevel);
             OnHealthChanged?.Invoke(currentHealth, maxHealth);
@@ -226,9 +243,8 @@ namespace AutoChess
         }
         public bool SpendGold(int amount)
         {
-            if (amount < 0 || currentGold < amount) return false;
-            currentGold -= amount;
-            OnGoldChanged?.Invoke(currentGold);
+            if (amount < 0 || CurrentGold < amount) return false;
+            CurrentGold -= amount;
             return true;
         }
         public void TakeDamage(int damage)

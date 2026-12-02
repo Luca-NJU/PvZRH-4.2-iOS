@@ -34,6 +34,8 @@ public static class Port41Round17TouchTests
         var savedType = GameAPP.theBoardType;
         var savedLevel = GameAPP.theBoardLevel;
         var savedDev = GameAPP.developerMode;
+        var savedConfig = GameAPP.config;
+        bool savedDamageOption = savedConfig?.showBulletDamage == true;
         var camera = Camera.main;
         var savedPixelRect = camera.pixelRect;
         var savedAspect = camera.aspect;
@@ -53,6 +55,8 @@ public static class Port41Round17TouchTests
         int directPlacements = 0;
         try
         {
+            GameAPP.config ??= new GameConfig();
+            GameAPP.config.showBulletDamage = false;
             foreach (var test in new[] { (SceneType.Day, 5, false), (SceneType.Day_6, 6, true) })
             {
                 GameAPP.theGameStatus = 2;
@@ -72,6 +76,20 @@ public static class Port41Round17TouchTests
                 hud.ShowBattleHud();
                 yield return null;
 
+                var authored = hud.GetComponent<InGameUI>();
+                Require(!authored.CameraCtrl.activeInHierarchy && !authored.ShowCardBank.activeInHierarchy
+                    && !authored.ChangeGlove.activeInHierarchy && ActiveButton(authored, "子弹伤害") == null
+                    && ActiveButton(authored, "追踪僵尸") == null, "E20 default Adventure hides optional battle controls.");
+
+                var (savedTags, savedCardBank) = (board.boardTag, board.cardBank);
+                typeof(UIMgr).GetMethod("ApplyBoardFlags", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { board, (int)LevelType.Challenge, (int)ChallengeLevel.GloveZombie });
+                GameAPP.config.showBulletDamage = true;
+                hud.ShowBattleHud();
+                var tracking = (UIButton)typeof(InGameUI).GetMethod("CreateTrackingButton", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(authored, null);
+                yield return null;
+
                 // Apply a physical 4:3 projection in the current window, with normalized
                 // iPad safe-area geometry fed through the same fitting code used on device.
                 const float aspect = 4f / 3f;
@@ -87,7 +105,8 @@ public static class Port41Round17TouchTests
                 var fit = BoardViewportController.ComputeLayout(board.SceneLayout.Bounds, viewport, safePixels, false);
                 camera.orthographicSize = fit.HalfHeight;
                 camera.transform.position = new Vector3(fit.HorizontalLimits.x, fit.CenterY, savedPosition.z);
-                Require(view.GetComponent<UISafeAreaAdapter>().ApplyViewport(simulated, 2048, 1536),
+                var safeArea = view.GetComponent<UISafeAreaAdapter>();
+                Require(safeArea.ApplyViewport(simulated, 2048, 1536),
                     "E20 actual HUD accepts simulated iPad SafeArea.");
 
                 // Move the authored decorative bank image over the bottom row to exercise
@@ -104,16 +123,23 @@ public static class Port41Round17TouchTests
                 decoration.color = color;
                 Canvas.ForceUpdateCanvases();
 
+                VerifyBattleSwitches(authored, board, camera);
+                Object.DestroyImmediate(tracking.gameObject);
+                (board.boardTag, board.cardBank) = (savedTags, savedCardBank);
+                GameAPP.config.showBulletDamage = false;
+                hud.ShowBattleHud();
+                yield return null;
+                Require(safeArea.ApplyViewport(simulated, 2048, 1536), "E20 restored HUD keeps the simulated iPad SafeArea.");
+                Canvas.ForceUpdateCanvases();
+
                 var mouse = board.GetComponent<Mouse>();
                 var shovel = hud.ShovelBank.GetComponentInChildren<ShovelMgr>();
                 var glove = hud.GloveBank.GetComponentInChildren<GloveMgr>();
                 Require(mouse != null && shovel != null && glove != null, "E20 actual HUD tools are mounted.");
-                Require(TouchSkillRouter.IsPointerOverUI(11, Centre(card), out var packetHit) && packetHit == card.gameObject
-                    && TouchSkillRouter.IsPointerOverUI(11, Centre(shovel), out var toolHit) && toolHit == shovel.gameObject,
-                    "E20 bank cards and tool controls still intercept.");
+                VerifyControlHit(card, hud, "seed packet");
+                VerifyControlHit(shovel, hud, "shovel");
                 Port41Round20RealTouchTests.VerifyCleanBattleHud(hud, null,
                     new Rect(0, 0, Screen.width, Screen.height), "E20");
-
                 int bottom = board.roadNum - 1;
                 for (int column = 0; column < board.SceneLayout.Columns; column++)
                 {
@@ -175,18 +201,58 @@ public static class Port41Round17TouchTests
             GameAPP.theBoardType = savedType;
             GameAPP.theBoardLevel = savedLevel;
             GameAPP.developerMode = savedDev;
+            if (savedConfig != null) savedConfig.showBulletDamage = savedDamageOption;
+            GameAPP.config = savedConfig;
             camera.pixelRect = savedPixelRect;
             camera.aspect = savedAspect;
             camera.orthographicSize = savedSize;
             camera.transform.position = savedPosition;
         }
-        Debug.Log($"[E20 TOUCH LIVE PASS] {directPlacements} direct bottom-row placements, real 4.1 cards and tools, and shovel/glove actions.");
+        Debug.Log($"[E20 TOUCH LIVE PASS] {directPlacements} direct bottom-row placements, reachable opt-in battle controls, and shovel/glove actions.");
+    }
+
+    private static GameObject ActiveButton(InGameUI hud, string name) => hud.GetComponentsInChildren<UIButton>()
+        .FirstOrDefault(button => button.name == name)?.gameObject;
+
+    private static void VerifyBattleSwitches(InGameUI authored, Board board, Camera camera)
+    {
+        int bottom = board.roadNum - 1;
+        float rowTop = (Project(camera, board, 0, bottom).y + Project(camera, board, 0, bottom - 1).y) * 0.5f;
+        foreach (var control in new[] { authored.ChangeGlove, ActiveButton(authored, "子弹伤害"), ActiveButton(authored, "追踪僵尸") })
+        {
+            Require(control != null && control.activeInHierarchy, "E20 each enabled battle switch is mounted.");
+            var graphic = control.GetComponent<Graphic>();
+            var rect = graphic.rectTransform;
+            Vector2 bottomEdge = RectTransformUtility.WorldToScreenPoint(null,
+                rect.TransformPoint(new Vector2(rect.rect.center.x, rect.rect.yMin + graphic.raycastPadding.y)));
+            Vector2 centre = Centre(graphic);
+            Require(bottomEdge.y > rowTop, $"E20 {control.name} hit area clears the bottom lawn row.");
+            Require(TouchSkillRouter.IsPointerOverUI(11, centre, out var hit) && hit == control,
+                $"E20 {control.name} is reachable at {centre}; hit {hit?.name}, depth {graphic.depth}, culled {graphic.canvasRenderer.cull}, rect {rect.rect}, safe area {Screen.safeArea}.");
+        }
+        for (int column = 0; column < board.SceneLayout.Columns; column++)
+            Require(!TouchSkillRouter.IsPointerOverUI(11, Project(camera, board, column, bottom), out var blocker),
+                $"E20 enabled switches leave cell {column},{bottom} reachable; hit {blocker?.name}.");
     }
 
     private static Vector2 Centre(Component component)
     {
         var rect = (RectTransform)component.transform;
         return RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center));
+    }
+
+    private static void VerifyControlHit(Component control, InGameUIMgr hud, string label)
+    {
+        Vector2 center = Centre(control);
+        if (TouchSkillRouter.IsPointerOverUI(11, center, out var hit) && hit == control.gameObject) return;
+        var hits = new System.Collections.Generic.List<RaycastResult>();
+        var events = EventSystem.current;
+        events.RaycastAll(new PointerEventData(events) { position = center, pointerId = 11 }, hits);
+        var graphic = control.GetComponent<Graphic>();
+        Require(false, $"E20 {label} at {center} receives its own touch. Expected {control.name}, hit {hit?.name}, "
+            + $"raw hits [{string.Join(", ", hits.Select(result => result.gameObject.name))}], "
+            + $"graphic depth {graphic?.depth}, target {graphic?.raycastTarget}, culled {graphic?.canvasRenderer.cull}, "
+            + $"HUD size {((RectTransform)hud.transform).rect.size}, screen {Screen.width}x{Screen.height}.");
     }
 
     private static Vector2 Project(Camera camera, Board board, int column, int row)

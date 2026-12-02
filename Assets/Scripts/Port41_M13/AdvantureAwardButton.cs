@@ -63,17 +63,18 @@ public class AdvantureAwardButton : TheButton
     {
         if (textMesh == null) textMesh = GetComponentInChildren<TextMeshProUGUI>(true);
         if (textMesh == null) return;
-        var data = AdvantureConfig.data;
-        bool active = data != null && data.GetResult(level, result);
-        string title = level.ToString();
-        string desc = string.Empty;
-        if (AdvantureConfig._levelStrategies != null && AdvantureConfig._levelStrategies.TryGetValue(level, out var strat) && strat != null)
+        var mission = AdvantureConfig.data?.missionDatas?.Find(m => m != null && m.level == level);
+        if (mission == null) return;
+        var strategies = AdvantureConfig._levelStrategies;
+        var strategy = strategies != null && strategies.TryGetValue(level, out var entry) ? entry : null;
+        string Describe(MissionResult choice)
         {
-            desc = strat.GetMissionAwardDescription(result);
-            if (string.IsNullOrEmpty(desc)) desc = strat.GetMissionDescription(result);
+            string desc = strategy?.GetMissionAwardDescription(choice);
+            if (string.IsNullOrEmpty(desc)) desc = strategy?.GetMissionDescription(choice) ?? choice.ToString();
+            string state = mission.result == choice ? "已启用"
+                : mission.unlockedResult?.Contains(choice) == true ? "可切换" : "未解锁";
+            return $"{desc}（{state}）";
         }
-        textMesh.text = string.IsNullOrEmpty(desc)
-            ? $"{title} [{result}] {(active ? "√" : "")}"
-            : $"{title}：{desc} {(active ? "（已启用）" : "（未启用）")}";
+        textMesh.text = $"{level}\n{Describe(MissionResult.First)}\n{Describe(MissionResult.Second)}";
     }
 }

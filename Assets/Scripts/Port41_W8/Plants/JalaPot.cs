@@ -15,13 +15,13 @@ public class JalaPot : CherryPot
     {
         if (board == null || jalaCD > 0f) return;
         jalaCD = .2f;
-        if (board.boardTag.isTravel) return;
         var descendants = PlantMixTreeManager.GetTree((MixData.PlantType)16);
         foreach (var plant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
         {
-            if (plant is not Shooter || descendants?.CanMixInto((MixData.PlantType)plant.thePlantType) != true) continue;
+            if (plant is not Shooter || plant.isFly || TypeMgr.FlyingPlants(plant.thePlantType)
+                || descendants?.CanMixInto((MixData.PlantType)plant.thePlantType) != true) continue;
             plant.Recover(20);
-            plant.StartCoroutine(TemporarySpeed(plant, .5f, 5f));
+            plant.ModifyTempDamage((PlantDamageAdder)74, 0.5f, 5f, false);
         }
     }
 

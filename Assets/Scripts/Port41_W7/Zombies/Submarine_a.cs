@@ -3,7 +3,7 @@ using UnityEngine;
 
 public class Submarine_a : Zombie
 {
-    [SerializeField] private List<Transform> changeSprites = new List<Transform>();
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
 
     protected override void Awake()
     {
@@ -14,14 +14,15 @@ public class Submarine_a : Zombie
     protected override void Start()
     {
         base.Start();
-        theOriginSpeed *= this.GetExtraState().uniqueSpeed;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1 || attributeCountDown <= 0f) return;
-        attributeCountDown = Mathf.Max(0f, attributeCountDown - Time.deltaTime);
+        base.Tick(dt);
+        if (GameAPP.theGameStatus != 0 || theStatus == 1 || theSpeed == 0f ||
+            IsAwaitingVisibleEntrance || attributeCountDown <= 0f)
+            return;
+        attributeCountDown = Mathf.Max(0f, attributeCountDown - dt);
         if (attributeCountDown == 0f) AttributeEvent();
     }
 
@@ -39,19 +40,8 @@ public class Submarine_a : Zombie
         theHealth -= theDamage;
         foreach (Transform part in changeSprites)
         {
-            if (part != null) RefreshDamageSprite(part);
+            if (part != null) Lawnf.ChangeSprite(theHealth, theMaxHealth, part.gameObject);
         }
-    }
-
-    private void RefreshDamageSprite(Transform part)
-    {
-        float ratio = theMaxHealth > 0 ? theHealth / theMaxHealth : 1f;
-        if (!part.TryGetComponent<SpriteRenderer>(out var sprite)) return;
-        sprite.enabled = ratio > 2f / 3f;
-        if (part.childCount > 0)
-            part.GetChild(0).gameObject.SetActive(ratio <= 2f / 3f && ratio >= 1f / 3f);
-        if (part.childCount > 1)
-            part.GetChild(1).gameObject.SetActive(ratio < 1f / 3f);
     }
 
     public override void Die(int reason = 0) => base.Die(reason == 1 ? 1 : 2);
@@ -62,19 +52,17 @@ public class Submarine_a : Zombie
 
     internal static void ShowExplosion(Zombie submarine)
     {
-        GameAPP.PlaySound(43, 0.5f);
-        if (submarine.board == null || GameAPP.particlePrefab[34] == null) return;
-        Vector3 foot = submarine.shadow != null ? submarine.shadow.transform.position : submarine.transform.position;
-        Instantiate(GameAPP.particlePrefab[34], new Vector2(foot.x, foot.y + 0.6f),
-            Quaternion.identity, submarine.board.transform);
+        GameAPP.PlaySound(43, 0.5f, 1f);
+        ParticleManager.Instance?.Spawn(ParticleType.MachineExplode, (Vector3)submarine.Position + Vector3.up * 0.6f, 11);
     }
 
-    internal static void CrushContact(Zombie submarine, Collider2D collision)
+    internal static void CrushContact(Zombie submarine, Collider2D collision, float knockBack = 1f)
     {
         Board board = submarine.board;
         if (GameAPP.theGameStatus != 0 || submarine.theStatus == 1 ||
             board == null || collision == null || submarine.IsAwaitingVisibleEntrance)
             return;
+        if (Driver_a.TryCrushBigDoomNut(submarine, collision)) return;
 
         if (!submarine.isMindControlled && collision.TryGetComponent<Plant>(out var plant))
         {
@@ -87,7 +75,7 @@ public class Submarine_a : Zombie
             bool obsidianNut = plant.thePlantType == (int)MixData.PlantType.ObsidianWallNut;
             if (!uncrashable && !obsidianNut && plant.TryProtectByCaltropPumpkin(submarine))
             {
-                PushBack(submarine);
+                PushBack(submarine, knockBack);
                 return;
             }
 
@@ -97,7 +85,7 @@ public class Submarine_a : Zombie
                     GameAPP.PlaySound(77, 0.5f);
                 plant.FlashOnce();
                 plant.TakeDamage(500, (int)DamageType.Crash);
-                PushBack(submarine);
+                PushBack(submarine, knockBack);
                 return;
             }
 
@@ -113,9 +101,9 @@ public class Submarine_a : Zombie
             zombie.TakeDamage((int)DamageType.Shieldless, 20);
     }
 
-    private static void PushBack(Zombie submarine)
+    private static void PushBack(Zombie submarine, float knockBack)
     {
-        float distance = Lawnf.TravelDebuff(TravelDebuff.死追不放) ? 0.5f : 1f;
+        float distance = Lawnf.TravelDebuff(TravelDebuff.死追不放) ? knockBack * 0.5f : knockBack;
         submarine.transform.Translate(distance, 0f, 0f);
         GameAPP.PlaySound(Random.Range(72, 74), 0.5f);
     }

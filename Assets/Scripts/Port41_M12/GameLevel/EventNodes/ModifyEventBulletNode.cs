@@ -41,36 +41,35 @@ namespace GameLevel.EventNodes
             var handle = Input<EventBulletHandle>("子弹", null);
             var b = handle != null ? handle.Value : Input<Bullet>("子弹", null);
             float val = Input("数值", 1f);
-            if (b != null && Finite(val))
-            {
-                switch (property)
-                {
-                    case EventBulletProperty.大小倍率:
-                        float s = Mathf.Clamp(val, 0.1f, 10f);
-                        b.transform.localScale = new Vector3(s, s, 1f);
-                        break;
-                    case EventBulletProperty.速度:
-                        b.Vx = val;
-                        if (b.TryGetComponent<Port41DirectionalBulletMover>(out var speedMover))
-                            speedMover.speed = val;
-                        else
-                            b.StraightSpeed = val;
-                        break;
-                    case EventBulletProperty.伤害:
-                        b.theBulletDamage = Mathf.Max(0, Mathf.RoundToInt(val));
-                        break;
-                    case EventBulletProperty.方向角度:
-                        b.transform.rotation = Quaternion.Euler(0f, 0f, val);
-                        if (b.TryGetComponent<Port41DirectionalBulletMover>(out var directionMover))
-                            directionMover.direction = b.transform.rotation * (b.isZombieBullet ? Vector2.left : Vector2.right);
-                        break;
-                }
-                Complete(true);
-            }
-            else
+            if (b == null || !Finite(val))
             {
                 Complete(false);
+                return;
             }
+            switch (property)
+            {
+                case EventBulletProperty.大小倍率 when val >= 0.1f && val <= 5f:
+                    b.SetEventScale(val);
+                    break;
+                case EventBulletProperty.速度 when val >= 0f && val <= 100f:
+                    if (b.TryGetComponent<Port41DirectionalBulletMover>(out var speedMover))
+                        speedMover.speed = val;
+                    else
+                        b.StraightSpeed = val;
+                    break;
+                case EventBulletProperty.伤害 when val >= 0f && val <= 1_000_000f:
+                    b.Damage = (int)val;
+                    break;
+                case EventBulletProperty.方向角度:
+                    b.transform.rotation = Quaternion.Euler(0f, 0f, val);
+                    if (b.TryGetComponent<Port41DirectionalBulletMover>(out var directionMover))
+                        directionMover.direction = b.transform.rotation * (b.isZombieBullet ? Vector2.left : Vector2.right);
+                    break;
+                default:
+                    Complete(false);
+                    return;
+            }
+            Complete(true);
         }
         public override PortDefinition[] GetInputPorts() => new[] { InputPort("触发"), InputPort("子弹", PortType.Bullet), InputPort("数值", PortType.Float) };
         public override PortDefinition[] GetOutputPorts() => new[] { OutputPort("完成"), OutputPort("失败") };

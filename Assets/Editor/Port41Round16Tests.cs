@@ -85,7 +85,7 @@ public static class Port41Round16Tests
     private static IEnumerator TestModeCycles()
     {
         Require(SystemInfo.graphicsDeviceType == GraphicsDeviceType.Metal, "E19 live frame and render texture tests require Metal.");
-        string sandbox = Path.Combine(Application.persistentDataPath, "E19-modes-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E19-modes-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         using var chessProfile = AutoChess.AutoChessSaveSystem.UseTestSaveDirectory(Path.Combine(sandbox, "AutoChessSaves"));
         var host = new GameObject("E19 live title canvas", typeof(Canvas), typeof(GraphicRaycaster), typeof(EventSystem));

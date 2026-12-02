@@ -101,6 +101,11 @@ public class PolevaulterZombie : Zombie
 		{
 			return;
 		}
+		LoseHeadEvent();
+	}
+
+	protected virtual void LoseHeadEvent()
+	{
 		theStatus = 1;
 		GameAPP.PlaySound(7);
 		for (int j = 0; j < base.transform.childCount; j++)

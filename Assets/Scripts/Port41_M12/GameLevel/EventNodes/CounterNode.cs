@@ -11,30 +11,31 @@ namespace GameLevel.EventNodes
     private string resetPort;
     private List<EventNodeBase> doneTargets = new List<EventNodeBase>();
 
-        public string trigger_PortName = "trigger";
-        public string shouldReset_PortName = "reset";
-        public string count_PortName = "count";
-        public string onCount_PortName = "done";
+        public string trigger_PortName = "触发";
+        public string shouldReset_PortName = "是否重置";
+        public string count_PortName = "计数";
+        public string onCount_PortName = "计数完成";
         public int startValue;
         private int currentCount;
         private bool initialized;
 
         public override void Execute()
         {
-            if (ReadInput(shouldReset_PortName, false)) Reset();
-            else
+            if (!initialized)
             {
-                if (!initialized) Reset();
-                if (currentCount < int.MaxValue) currentCount++;
+                currentCount = startValue;
+                initialized = true;
             }
+            if (ReadInput(shouldReset_PortName, false)) currentCount = 0;
+            else currentCount = unchecked(currentCount + 1);
             TriggerConnectedNodes(onCount_PortName);
         }
-        public void Reset() { initialized = true; currentCount = startValue; }
-        public override void OnRuntimeStopped() => initialized = false;
+        public void Reset() { initialized = false; currentCount = startValue; }
+        public override void OnRuntimeStopped() => Reset();
         public override PortDefinition[] GetInputPorts() =>
-            new[] { InputPort(trigger_PortName), InputPort(shouldReset_PortName, PortType.Bool) };
+            new[] { InputPort(trigger_PortName, legacyName: "trigger"), InputPort(shouldReset_PortName, PortType.Bool, legacyName: "reset") };
         public override PortDefinition[] GetOutputPorts() =>
-            new[] { OutputPort(onCount_PortName), OutputPort(count_PortName, PortType.Int) };
+            new[] { OutputPort(count_PortName, PortType.Int, legacyName: "count"), OutputPort(onCount_PortName, legacyName: "done") };
         public override T GetPortValue<T>(string portName, T fallback) =>
             portName == count_PortName ? ConvertValue(initialized ? currentCount : startValue, fallback) : fallback;
     

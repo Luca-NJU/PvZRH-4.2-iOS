@@ -47,6 +47,16 @@ public class BlackElephantZombie : ElephantZombie
         }
     }
 
+    protected override void PlayEatSound2()
+    {
+        base.PlayEatSound2();
+        if (attributeCount++ == 10)
+        {
+            anim?.SetTrigger("attack2");
+            attributeCount = 0;
+        }
+    }
+
     protected override void DieEvent()
     {
         if (this == null) return;

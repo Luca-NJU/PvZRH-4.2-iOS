@@ -8,10 +8,9 @@ public class ZombieLoonNut : MachineNutZombie
         base.Awake();
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
+        base.Tick(dt);
     }
 
     public override void InitType() { theMaxHealth = Mathf.Max(theMaxHealth, 3000); theHealth = theMaxHealth; }

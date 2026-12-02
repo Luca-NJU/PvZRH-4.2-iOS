@@ -301,9 +301,7 @@ public partial class InitBoard : MonoBehaviour
 		&& !IsFruitNinjaLevel
 		&& !board.boardTag.isTreasure && !board.boardTag.isLoonGame && !board.boardTag.isConvey
 		&& !board.boardTag.billiardBall && !board.boardTag.isBrick
-		&& !(board.disableSelectCard && GameAPP.theBoardType == (int)LevelType.Challenge
-			&& (GameAPP.theBoardLevel == (int)ChallengeLevel.ChestChallenge
-				|| GameAPP.theBoardLevel == (int)ChallengeLevel.ScratchOff));
+		&& !board.disableSelectCard && !board.boardTag.isDrawCards && !board.boardTag.Iz_ai && !board.boardTag.pvpRandom;
 
 	public void InitSelectUI()
 	{
@@ -317,9 +315,17 @@ public partial class InitBoard : MonoBehaviour
 		_battleCardsAdded = false;
 		// BindBoard populates the dedicated I-Zombie slots from the level deck.
 		if (board != null && board.isIZ) return;
-		PreSelectCard();
+		if (GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == (int)ChallengeLevel.IamZombieBoss)
+		{
+			GameLevel.IamZombieBoss.BuildHand(this);
+			_preSelectApplied = true;
+		}
+		else PreSelectCard();
+		if (board.boardTag.pvpRandom)
+			board.GetComponentInChildren<PVPRandomManager>()?.BuildHand(this);
 		if (board != null && (!CheckIfOptionalCard() || GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame))
 			AddCard();
+		if (board.boardTag.isDrawCards && board.TryGetComponent<DrawCardManager>(out var draws)) draws.BindHand(this);
 	}
 
 	public static GameObject MountLevelHud(Board target, Transform canvas)
@@ -486,6 +492,13 @@ public partial class InitBoard : MonoBehaviour
 					if (slot != null && slot.GetComponentInChildren<CardUI>(true) == null)
 					{
 						targetParent = slot.transform;
+						var hud = InGameUIMgr.Instance;
+						int index = hud != null ? System.Array.IndexOf(hud.seed, slot) : -1;
+						if (index >= 0 && index < hud.cardOnBank.Length)
+						{
+							hud.cardOnBank[index] = card.gameObject;
+							card.theNumberInCardSort = index;
+						}
 						break;
 					}
 				}
@@ -507,13 +520,23 @@ public partial class InitBoard : MonoBehaviour
 		return card;
 	}
 
-	public IZECard CreateCard(ZombieType theSeedType, bool shadow = true)
+	public IZECard CreateCard(ZombieType theSeedType, bool shadow = true) => CreateZombieCard(theSeedType);
+
+	internal IZECard CreateZombieCard(ZombieType theSeedType, int? cost = null)
 	{
 		IZECard card = null;
 		var prefab = Resources.Load<GameObject>("items/ZombieCard");
 		GameObject go = prefab != null ? UnityEngine.Object.Instantiate(prefab) : new GameObject($"ZombieCard_{(int)theSeedType}");
 		if (InGameUI_IZ.Instance != null)
 			go.transform.SetParent(InGameUI_IZ.Instance.transform, false);
+		else if (InGameUIMgr.Instance != null && InGameUIMgr.Instance.seed != null)
+		{
+			// Plant packets fill the bank from the left. Reserve zombie slots from the right.
+			var slot = InGameUIMgr.Instance.seed.LastOrDefault(holder => holder != null
+				&& holder.GetComponentInChildren<CardUI>(true) == null
+				&& holder.GetComponentInChildren<IZECard>(true) == null);
+			if (slot != null) InGameUIMgr.CenterAuthoredCard(go, slot.transform);
+		}
 		else if (Board.Instance != null)
 			go.transform.SetParent(Board.Instance.transform, false);
 		card = go.GetComponent<IZECard>();
@@ -521,7 +544,9 @@ public partial class InitBoard : MonoBehaviour
 		{
 			card = go.AddComponent<IZECard>();
 		}
-		card.theZombieType = (int)theSeedType;
+		card.SetZombieType(theSeedType);
+		if (board != null && board.boardTag.zombieBattle) ZombieBattleManager.BindCard(card);
+		if (cost.HasValue) card.theZombieCost = cost.Value;
 		if (InGameUI_IZ.Instance != null)
 		{
 			InGameUI_IZ.Instance.zombieCards ??= new System.Collections.Generic.List<IZECard>();

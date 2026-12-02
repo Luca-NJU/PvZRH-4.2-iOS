@@ -19,9 +19,9 @@ public class KirovAirship : Zombie, IAirCrashable
 
     public override void SetFreeze(float time) => SetCold(time + 10f);
 
-    protected override void FixedUpdate()
+    protected override void OnFixedUpdate()
     {
-        base.FixedUpdate();
+        base.OnFixedUpdate();
         if (existBomb && GameAPP.theGameStatus == 0 && !beforeDying && theStatus != (int)ZombieStatus.Dying)
             BombUpdate();
     }
@@ -75,7 +75,7 @@ public class KirovAirship : Zombie, IAirCrashable
         if (theHealth <= 0) Die();
     }
 
-    public virtual void PositionUpdate()
+    public override void PositionUpdate()
     {
         if (TryGetComponent<Rigidbody2D>(out var rb))
         {

@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
+using UnityEngine.UI;
 
 public class PlayerSaveMenu : BaseMenu
 {
@@ -64,6 +65,18 @@ public class PlayerSaveMenu : BaseMenu
         currentSelect = allPlayers.Find(row => row.id == selected) ??
             allPlayers.Find(row => row.id == profiles.SelectedId);
         UpdateButtonsSelectionState();
+
+        var gridRect = defaultButton != null ? defaultButton.transform.parent as RectTransform : null;
+        if (gridRect == null) return;
+        var scrollRect = gridRect.GetComponentInParent<ScrollRect>();
+        if (scrollRect == null || scrollRect.content == null) return;
+
+        LayoutRebuilder.ForceRebuildLayoutImmediate(gridRect);
+        var scrollContent = scrollRect.content;
+        float gridTop = scrollContent.InverseTransformPoint(gridRect.TransformPoint(0f, gridRect.rect.yMax, 0f)).y;
+        float topInset = Mathf.Max(0f, scrollContent.rect.yMax - gridTop);
+        scrollContent.sizeDelta = new Vector2(scrollContent.sizeDelta.x,
+            Mathf.Max(800f, topInset + LayoutUtility.GetPreferredHeight(gridRect) + 32f));
     }
 
     public void CreatePlayerData()

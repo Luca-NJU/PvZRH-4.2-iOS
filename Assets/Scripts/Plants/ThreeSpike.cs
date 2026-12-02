@@ -4,12 +4,13 @@ public class ThreeSpike : Caltrop
 {
 	private float shootTime;
 
-	private float shootMaxTime = 1.5f;
+	private const float ShootInterval = 1.5f;
+	private const float CompensationDelay = 0.2f;
 
 	protected override void Update()
 	{
 		base.Update();
-		if (GameAPP.theGameStatus == 0)
+		if (GameAPP.theGameStatus == 0 && this.IsPlantActive())
 		{
 			PlantShootUpdate();
 		}
@@ -20,18 +21,17 @@ public class ThreeSpike : Caltrop
 		shootTime -= Time.deltaTime;
 		if (shootTime < 0f)
 		{
-			shootTime = shootMaxTime;
-			shootTime += Random.Range(-0.1f, 0.1f);
+			shootTime = ShootInterval + Random.Range(-0.1f, 0.1f);
 			if (SearchZombie() != null)
 			{
-				anim.SetTrigger("shoot");
+				anim?.SetTrigger("shoot");
 			}
 		}
 	}
 
 	private void AnimShoot()
 	{
-		if (board == null || CreateBullet.Instance == null) return;
+		if (board == null || CreateBullet.Instance == null || !this.IsPlantActive()) return;
 
 		Vector3 origin = (transform.Find("Shoot") ?? transform).position;
 		float x = origin.x + 0.1f;
@@ -45,42 +45,45 @@ public class ThreeSpike : Caltrop
 			return;
 		}
 
-		if (thePlantRow < board.roadNum - 1) LaunchSideSpike(x, origin.y, thePlantRow + 1);
-		if (thePlantRow > 0) LaunchSideSpike(x, origin.y, thePlantRow - 1);
-		if (thePlantRow == 0 || thePlantRow == board.roadNum - 1) Invoke(nameof(ExtraBullet), 0.2f);
+		LaunchSideSpike(x, origin.y, thePlantRow + 1);
+		LaunchSideSpike(x, origin.y, thePlantRow - 1);
 	}
 
 	private void LaunchSideSpike(float x, float y, int row)
 	{
-		if (board.GetBoxType(thePlantColumn, row) != BoxType.Water)
-			LaunchSpike(x, y, row, BulletMoveWay.MoveRight_threePeater);
+		if (row < 0 || row >= board.roadNum || board.GetBoxType(thePlantColumn, row) == BoxType.Water)
+		{
+			Invoke(nameof(ExtraBullet), CompensationDelay);
+			return;
+		}
+		LaunchSpike(x, y, row, BulletMoveWay.MoveRight_threePeater);
 	}
 
 	private void LaunchSpike(float x, float y, int row, BulletMoveWay moveWay)
 	{
-		GameObject shot = CreateBullet.Instance?.SetBullet(x, y, row, 12, (int)moveWay);
-		if (shot != null && shot.TryGetComponent<Bullet>(out var bullet))
-			bullet.Damage = 5;
+		Port41BulletHelper.SpawnBullet(x, y, row, (int)CreateBullet.BulletType.ThreeSpike,
+			(int)moveWay, 5, thePlantType);
 	}
 
 	private void ExtraBullet()
 	{
+		if (!isActiveAndEnabled || !this.IsPlantActive() || board == null) return;
 		Vector3 origin = (transform.Find("Shoot") ?? transform).position;
 		LaunchSpike(origin.x, origin.y, thePlantRow, BulletMoveWay.MoveRight);
 	}
 
 	protected override GameObject SearchZombie()
 	{
-		foreach (GameObject item in GameAPP.board.GetComponent<Board>().zombieArray)
+		if (board == null) return null;
+		float originX = shadow != null ? shadow.transform.position.x : transform.position.x;
+		float entrance = IOSDisplayAdapter.UsesLetterbox
+			? Mathf.Max(9.2f, CreateZombie.GetDefaultEntranceX(board) + 0.05f) : 9.2f;
+		foreach (GameObject item in board.zombieArray)
 		{
-			if (item != null)
-			{
-				Zombie component = item.GetComponent<Zombie>();
-				if (Mathf.Abs(component.theZombieRow - thePlantRow) <= 1 && component.shadow.transform.position.x < 9.2f && component.shadow.transform.position.x > shadow.transform.position.x && SearchUniqueZombie(component))
-				{
-					return item;
-				}
-			}
+			if (item == null || !item.TryGetComponent<Zombie>(out var target)
+				|| Mathf.Abs(target.theZombieRow - thePlantRow) > 1 || !SearchUniqueZombie(target)) continue;
+			float targetX = target.shadow != null ? target.shadow.transform.position.x : target.transform.position.x;
+			if (targetX > originX && targetX < entrance) return item;
 		}
 		return null;
 	}

@@ -688,7 +688,7 @@ public class TravelRogueConfig : ScriptableObject
         if (healthPerRound <= 0f) healthPerRound = 0.1f;
         if (healthPerStage <= 0f) healthPerStage = 0.35f;
         if (speedPerStage <= 0f) speedPerStage = 0.05f;
-        if (basicHealthMultiplier <= 0f) basicHealthMultiplier = 1f;
+        if (basicHealthMultiplier <= 0f) basicHealthMultiplier = 3f;
         if (giftChance <= 0f) giftChance = 0.15f;
         if (giftQualityWeights == null || giftQualityWeights.Length == 0) giftQualityWeights = new[] { 65, 25, 10, 0, 0 };
         if (secondStageGiftQualityWeights == null || secondStageGiftQualityWeights.Length == 0) secondStageGiftQualityWeights = new[] { 40, 35, 20, 5, 0 };
@@ -702,9 +702,9 @@ public class TravelRogueConfig : ScriptableObject
                 new TravelRogueEquipmentData { id = TravelRogueEquipmentId.TacticalKnife, name = "战术小刀", basic = true, damage = 0.25f },
                 new TravelRogueEquipmentData { id = TravelRogueEquipmentId.TacticalHandCannon, name = "战术手炮", basic = true, speed = 0.25f },
                 new TravelRogueEquipmentData { id = TravelRogueEquipmentId.LifeFlower, name = "生命之花", basic = true, health = 0.25f },
-                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.TacticalShield, name = "战术护盾", basic = true, damageReduction = 0.20f },
-                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.MiniSun, name = "迷你阳光", basic = true, sunCostReduction = 0.20f },
-                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.ChargedBattery, name = "充能电池", basic = true, cooldownReduction = 0.20f },
+                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.TacticalShield, name = "战术护盾", basic = true, damageReduction = 0.10f },
+                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.MiniSun, name = "迷你阳光", basic = true, sunCostReduction = 0.10f },
+                new TravelRogueEquipmentData { id = TravelRogueEquipmentId.ChargedBattery, name = "充能电池", basic = true, cooldownReduction = 0.10f },
             };
         }
     }

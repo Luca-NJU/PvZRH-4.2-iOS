@@ -18,7 +18,7 @@ public class PotatoPuff : SmallPuff
     protected override void Start()
     {
         base.Start();
-        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
+        if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.5f;
     }
 
     protected GameObject FirePortBullet(int altOffsetY = 0)

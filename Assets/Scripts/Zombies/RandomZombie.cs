@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -61,7 +62,7 @@ public class RandomZombie : ConeZombie
 		if (travel == null) return false;
 		var pool = new List<object>();
 		foreach (var advanced in travel.GetAdvancedBuffPool()) pool.Add(advanced);
-		foreach (UltiBuff ultimate in System.Enum.GetValues(typeof(UltiBuff)))
+		foreach (UltiBuff ultimate in System.Enum.GetValues(typeof(UltiBuff)).Cast<UltiBuff>().Distinct())
 			if (!travel.HasUltiBuff((int)ultimate)) pool.Add(ultimate);
 		if (pool.Count == 0) return false;
 
@@ -75,10 +76,20 @@ public class RandomZombie : ConeZombie
 
 	protected virtual GameObject SetRandomZombie(Vector3 pos)
 	{
+		if (board.isEveStarted)
+			return GetEveZombie(pos);
+
 		int id = RollReplacementType();
 		if (id < 0 || board.createZombie == null) return null;
+		return board.createZombie.SpawnCombatZombie(theZombieRow, id, pos.x, isMindControlled, fromBlindBox: true);
+	}
+
+	protected virtual GameObject GetEveZombie(Vector3 pos)
+	{
+		int id = PickReadyType(new List<int>(EvePool), matchTerrain: false);
+		if (id < 0 || board.createZombie == null) return null;
 		var unit = board.createZombie.SpawnCombatZombie(theZombieRow, id, pos.x, isMindControlled, fromBlindBox: true);
-		if (board.isEveStarted && id == 68 && unit != null && unit.TryGetComponent<Zombie>(out var z))
+		if (id == 68 && unit != null && unit.TryGetComponent<Zombie>(out var z))
 		{
 			z.theMaxHealth /= 2;
 			z.theHealth = (int)z.theHealth / 2;

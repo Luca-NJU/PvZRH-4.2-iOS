@@ -55,7 +55,7 @@ namespace GameLevel.EventNodes
             if (cardObj != null && cardObj.TryGetComponent<SpecialCard>(out var selected)
                 && selected.theCardType == FunctionCardType.InfoCard && EventCardOperations.Delete(selected))
                 count = 1;
-            Complete(count > 0);
+            Complete();
         }
         public override PortDefinition[] GetInputPorts()
         {
@@ -63,7 +63,7 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort("完成"), OutputPort("删除数量", PortType.Int), OutputPort("失败") };
+            return new[] { OutputPort("完成"), OutputPort("删除数量", PortType.Int) };
         }
         public override T GetPortValue<T>(string port, T fallback)
         {

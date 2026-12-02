@@ -164,7 +164,7 @@ public static class Port41Round18VisualTests
             name = "E21 iPad visual framebuffer", antiAliasing = 1
         };
         var pixels = new Texture2D(Width, Height, TextureFormat.RGB24, false);
-        string sandbox = Path.Combine(Application.persistentDataPath, "E21-visual-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E21-visual-" + Guid.NewGuid().ToString("N"));
         using var saves = EvolutionSaveProfiles.UseTestDirectory(sandbox, _ => { });
         using var chess = AutoChess.AutoChessSaveSystem.UseTestSaveDirectory(Path.Combine(sandbox, "Chess"));
 

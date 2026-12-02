@@ -42,7 +42,7 @@ namespace GameLevel.EventNodes
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            return ConvertValue(Runtime != null ? Runtime.Stage : string.Empty, defaultValue);
+            return portName == "阶段名称" ? ConvertValue(Runtime?.Stage ?? string.Empty, defaultValue) : defaultValue;
         }
     }
 }

@@ -63,31 +63,31 @@ public class ItemBtn : MonoBehaviour
     }
     public GameObject Clicked()
     {
+        if (type == Type.Bean && (Money.Instance == null || Board.Instance == null || Board.Instance.theMoney < 500))
+            return null;
         string resPath = type switch
         {
             Type.Fertilize => "Items/Fertilize/Ferilize",
             Type.Bucket => "Items/Bucket",
             Type.Helmet => "Items/Helmet",
-            _ => "Items/GoldBean"
+            _ => "items/Bean"
         };
-        var prefab = Resources.Load<GameObject>(resPath);
+        GameObject prefab = Resources.Load<GameObject>(resPath);
         if (prefab == null) return null;
         var go = Instantiate(prefab, transform.position, Quaternion.identity, GameAPP.board != null ? GameAPP.board.transform : null);
-        go.name = type.ToString();
+        go.name = type == Type.Bean ? "bean" : type.ToString();
+        if (Mouse.Instance != null && Mouse.Instance.theItemOnMouse == null)
+            Mouse.Instance.theItemOnMouse = go;
         return go;
     }
     private void Update()
     {
         if (!UIModalInput.CanReceive(this) || EvolutionCardPanel.BlocksLegacyPointer) return;
-        if (Input.GetMouseButtonDown(0))
+        if (type == Type.Bean && KeyCodeManager.UseGoldBean != KeyCode.None && Input.GetKeyDown(KeyCodeManager.UseGoldBean)
+            && GameAPP.theGameStatus == 0 && Mouse.Instance != null && Mouse.Instance.theItemOnMouse == null
+            && Board.Instance != null && Board.Instance.theMoney >= 500)
         {
-            Camera cam = Camera.main;
-            if (cam != null && TryGetComponent<Collider2D>(out var col))
-            {
-                Vector3 wp = cam.ScreenToWorldPoint(Input.mousePosition);
-                if (col.OverlapPoint(new Vector2(wp.x, wp.y)))
-                    Clicked();
-            }
+            Clicked();
         }
     }
 }

@@ -67,12 +67,25 @@ public class CustomButton_enterGame : TheButton
         theEvent ??= new UnityEvent();
         theEvent.RemoveListener(OpenLevel);
         theEvent.AddListener(OpenLevel);
+        var editTarget = transform.Find("EditLevel");
         var surface = HitGraphic;
         if (surface != null)
         {
             foreach (var graphic in GetComponentsInChildren<Graphic>(true))
-                graphic.raycastTarget = graphic == surface;
+                if (editTarget == null || !graphic.transform.IsChildOf(editTarget))
+                    graphic.raycastTarget = graphic == surface;
             UISafeAreaAdapter.EnsureTouchTarget(surface);
+        }
+        if (!isOnlineLevel && serializedLevel != null && editTarget == null)
+        {
+            var edit = EvolutionCardPanel.MakeRect("EditLevel", transform);
+            // The authored Window (the launch target) is centered below the tile origin.
+            // Keep its center outside even the expanded touch area of this button.
+            edit.anchorMin = edit.anchorMax = edit.pivot = Vector2.one;
+            edit.anchoredPosition = new Vector2(4f, 10f);
+            edit.sizeDelta = new Vector2(62f, 32f);
+            var button = edit.GetComponent<Button>() ?? edit.gameObject.AddComponent<Button>();
+            EvolutionCardPanel.StyleButton(button, "编辑", OpenEditor);
         }
         if (levelName != null) levelName.text = name ?? string.Empty;
         if (this.icon != null)
@@ -88,26 +101,64 @@ public class CustomButton_enterGame : TheButton
             }
         }
     }
-    private UniTask LoadOnlineLevelAsync(bool user)
+    [Serializable]
+    private sealed class DownloadedLevel
     {
-        if (levelData != null) return UniTask.CompletedTask;
-        if (serializedLevel != null)
-        {
-            levelData = serializedLevel.BuildLevel();
-            return UniTask.CompletedTask;
-        }
-        InGameText.Instance?.ShowText("离线模式下无法下载云端关卡，请使用本地自定义关卡", 2.5f, -400f);
-        return UniTask.CompletedTask;
+        public string levelData;
     }
+
+    private bool downloading;
+
+    private async UniTask LoadOnlineLevelAsync()
+    {
+        var browser = GetComponentInParent<CustomLevelMenu>();
+        if (browser == null || string.IsNullOrWhiteSpace(onlineLevelInfo?.levelId)) return;
+        browser.SelectedOnlineLevel = this;
+        if (downloading) return;
+        downloading = true;
+        try
+        {
+            string json = await CustomLevelMenu.ReadPublicLevel("user-level/" + Uri.EscapeDataString(onlineLevelInfo.levelId),
+                this.GetCancellationTokenOnDestroy());
+            if (this == null || !isActiveAndEnabled || browser == null || browser.SelectedOnlineLevel != this
+                || !UIModalInput.CanReceive(this)) return;
+            var response = JsonUtility.FromJson<DownloadedLevel>(json);
+            if (!LevelLoader.TryRead(response?.levelData, onlineLevelInfo.levelName, LevelSource.Custom,
+                out var entry, out var error) || !(entry.Data is CustomLevelData loaded))
+                throw new FormatException(error ?? "无效的关卡数据");
+            levelData = loaded;
+            levelData.levelId = onlineLevelInfo.levelId;
+            LaunchLevel();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            if (this != null && isActiveAndEnabled && browser != null && browser.SelectedOnlineLevel == this)
+                InGameText.Instance?.ShowText("下载失败：" + error.Message, 3f, -400f);
+        }
+        finally { downloading = false; }
+    }
+
+    private void OpenEditor()
+    {
+        if (serializedLevel == null) return;
+        CustomMenu.OpenSavedDraft(GetComponentInParent<CustomLevelMenu>(), serializedLevel);
+    }
+
     private void OpenLevel()
     {
         if (useOriginalAction) return;
         CursorChange.SetDefaultCursor();
-        if (isOnlineLevel)
+        if (isOnlineLevel && levelData == null)
         {
-            LoadOnlineLevelAsync(false).Forget();
+            LoadOnlineLevelAsync().Forget();
             return;
         }
+        LaunchLevel();
+    }
+
+    private void LaunchLevel()
+    {
         if (serializedLevel != null && levelData == null)
             levelData = serializedLevel.BuildLevel();
         var target = levelData ?? (_levelData as CustomLevelData);

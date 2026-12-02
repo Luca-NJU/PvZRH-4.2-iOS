@@ -29,33 +29,33 @@ namespace GameLevel.EventNodes
 {
     public class RemovePlantTypeNode : EventNodeBase
     {
-        public string list_PortName;
-        public string plantType_PortName;
-        public string resultList_PortName;
-        public string success_PortName;
+        public string list_PortName = "植物类型列表";
+        public string plantType_PortName = "要删除的类型";
+        public string resultList_PortName = "结果列表";
+        public string success_PortName = "是否成功";
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(Name(list_PortName, "list"), PortType.PlantTypeList),
-            InputPort(Name(plantType_PortName, "plantType"), PortType.PlantType)
+            InputPort(Name(list_PortName, "植物类型列表"), PortType.PlantTypeList, legacyName: "list"),
+            InputPort(Name(plantType_PortName, "要删除的类型"), PortType.PlantType, legacyName: "plantType")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(Name(resultList_PortName, "resultList"), PortType.PlantTypeList),
-            OutputPort(Name(success_PortName, "success"), PortType.Bool)
+            OutputPort(Name(resultList_PortName, "结果列表"), PortType.PlantTypeList, legacyName: "resultList"),
+            OutputPort(Name(success_PortName, "是否成功"), PortType.Bool, legacyName: "success")
         };
 
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            bool successPort = portName == Name(success_PortName, "success")
+            bool successPort = portName == Name(success_PortName, "是否成功")
                 || portName == "成功" || portName == "是否成功";
-            if (!successPort && portName != Name(resultList_PortName, "resultList") && portName != "结果列表")
+            if (!successPort && portName != Name(resultList_PortName, "结果列表") && portName != "结果列表")
                 return defaultValue;
 
-            var source = ReadInput<List<PlantType>>(Name(list_PortName, "list"), null);
+            var source = ReadInput<List<PlantType>>(Name(list_PortName, "植物类型列表"), null);
             var result = source == null ? new List<PlantType>() : new List<PlantType>(source);
-            bool removed = source != null && result.Remove(ReadInput(Name(plantType_PortName, "plantType"), (PlantType)(-1)));
+            bool removed = source != null && result.Remove(ReadInput(Name(plantType_PortName, "要删除的类型"), (PlantType)(-1)));
             return successPort ? ConvertValue(removed, defaultValue) : ConvertValue(result, defaultValue);
         }
 

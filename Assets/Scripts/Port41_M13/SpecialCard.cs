@@ -86,9 +86,74 @@ public class SpecialCard : CardUI, IPointerDownHandler
         }
         actionFrame = Time.frameCount;
         if (!DeferCooldown) StartCooldown();
+        if (onClicked == null && onClickedThis == null)
+            ExecuteBuiltinAction();
         onClicked?.Invoke();
         onClickedThis?.Invoke(this);
         return true;
+    }
+
+    private void ExecuteBuiltinAction()
+    {
+        switch (theCardType)
+        {
+            case FunctionCardType.Extract_single:
+            case FunctionCardType.Extract_ten:
+            {
+                var uiMgr = InGameUIMgr.Instance;
+                if (DrawCardManager.Instance == null || uiMgr == null || Board.Instance == null) return;
+                int count = theCardType == FunctionCardType.Extract_ten ? 10 : 1;
+                var pulled = DrawCardManager.Instance.Pull(count);
+                // Remove from the back because the bank compacts its slots on removal.
+                for (int i = uiMgr.cardOnBank.Length - 1; i >= 0; i--)
+                {
+                    var go = uiMgr.cardOnBank[i];
+                    if (go != null && go.GetComponent<SpecialCard>() == null) uiMgr.RemoveCardFromBank(go);
+                }
+                Board.Instance.UseSun(theSeedCost);
+                foreach (var type in pulled)
+                {
+                    var packet = uiMgr.CreateAndAddCard((int)type, shadow: true, quick: true, reuseExisting: false);
+                    if (packet == null) continue;
+                    packet.theSeedCost = 0;
+                    packet.CD = packet.fullCD = 0f;
+                    packet.useLimited = true;
+                    packet.plantAction = _ => uiMgr.RemoveCardFromBank(packet.gameObject);
+                }
+                ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, (Vector2)transform.position, 11);
+                GameAPP.PlaySound(125, 0.5f, 1f);
+                break;
+            }
+            case FunctionCardType.BuyStep:
+            {
+                if (ChessManager.Instance == null) return;
+                if (theSeedCost > 0) Board.Instance?.UseSun(theSeedCost);
+                ChessManager.Instance.restMoveTimes++;
+                ChessManager.Instance.UpdateText();
+                GameAPP.PlaySound(125, 0.5f, 1f);
+                break;
+            }
+            case FunctionCardType.PlayerExtractBuff:
+            {
+                var manager = PlayerShootingManager.Instance;
+                if (manager == null || manager.player == null || manager.ShowBuff() == null) return;
+                if (theSeedCost > 0) Board.Instance?.UseSun(theSeedCost);
+                theSeedCost += Mathf.RoundToInt(200f * d);
+                GameAPP.PlaySound(125, 0.5f, 1f);
+                break;
+            }
+            case FunctionCardType.PlayerUpgrade:
+            {
+                var manager = PlayerShootingManager.Instance;
+                if (manager == null || manager.player == null) return;
+                if (theSeedCost > 0) Board.Instance?.UseSun(theSeedCost);
+                manager.player.Upgrade();
+                theSeedCost += 1000;
+                if (theSeedCost > 30000) theSeedCost = 9999999;
+                GameAPP.PlaySound(125, 0.5f, 1f);
+                break;
+            }
+        }
     }
 
     internal void StartCooldown()

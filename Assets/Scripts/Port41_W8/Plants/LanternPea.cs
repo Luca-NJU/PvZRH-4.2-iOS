@@ -30,6 +30,7 @@ public class LanternPea : Shooter
     {
         base.Start();
         EvolutionFogSystem.RegisterLightPlant(this, 1);
+        this.SetAttributeCountdown(0.5f);
         if (thePlantAttackInterval <= 0f) thePlantAttackInterval = 1.4f;
     }
 
@@ -54,7 +55,7 @@ public class LanternPea : Shooter
     public virtual void ActionOnZombie()
     {
         var tz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
-        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50));
+        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 50));
     }
     private IEnumerator AttackZombie(Target target)
     {
@@ -84,7 +85,15 @@ public class LanternPea : Shooter
     }
     public override void AttributeEvent()
     {
-        StartShoot();
+        this.SetAttributeCountdown(0.5f);
+        float bonus = this.GetExtraState().attributeFloat;
+        int count = this.GetAttributeCount() + Mathf.FloorToInt((bonus + 1f) * this.GetLightLevel());
+        int lvl = Lawnf.TravelUltimateLevel(48);
+        int baseCap = lvl == 2 ? 10000 : (lvl == 1 ? 2000 : 1000);
+        int cap = baseCap + Mathf.FloorToInt(baseCap * bonus);
+        if (count > cap) count = cap;
+        this.SetAttributeCount(count);
+        UpdateText();
     }
     private IEnumerator ChargePlant(Plant plant)
     {
@@ -103,6 +112,16 @@ public class LanternPea : Shooter
                 lr.SetPosition(1, plant.transform.position);
             }
             plant.Recover(15);
+            if (plant is UltimatePlantern up)
+            {
+                int energy = Mathf.Min(this.GetAttributeCount(), 500);
+                if (energy > 0)
+                {
+                    this.SetAttributeCount(this.GetAttributeCount() - energy);
+                    up.SetAttributeCount(up.GetAttributeCount() + energy);
+                    up.OnSuperCharge();
+                }
+            }
             t += 0.2f;
             for (float elapsed = 0f; elapsed < 0.2f;)
             {
@@ -130,7 +149,6 @@ public class LanternPea : Shooter
     }
     public virtual void EndShoot()
     {
-        attributeCountdown = 1.2f;
         if (laserPrefab != null && laserPrefab.gameObject.activeSelf) laserPrefab.gameObject.SetActive(false);
     }
     public virtual Zombie GetNearestAvailableZombie(Target currentTarget)
@@ -149,7 +167,7 @@ public class LanternPea : Shooter
     public virtual void HasAnyTarget()
     {
         var tz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
-        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50));
+        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 50));
     }
     protected override void OnAfterInitText()
     {

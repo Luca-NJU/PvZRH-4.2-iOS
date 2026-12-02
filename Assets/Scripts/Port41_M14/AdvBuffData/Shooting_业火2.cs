@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_业火2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13035;
+        public override AdvBuff BuffType => AdvBuff.Shooting_业火2;
         public override string Description => "不朽-业火：业火获得100%伤害加成";
 
         public Shooting_业火2()

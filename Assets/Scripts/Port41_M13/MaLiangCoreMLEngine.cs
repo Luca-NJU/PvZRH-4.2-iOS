@@ -52,7 +52,6 @@ namespace PvZ_Fusion_Evolution.MaLiang
         public float PositiveSimilarity;
         public float NegativeSimilarity;
         public float EvidenceMargin;
-        internal bool HasCorroboratedOutline;
     }
 
     public static class MaLiangCoreMLNative
@@ -97,7 +96,8 @@ namespace PvZ_Fusion_Evolution.MaLiang
             public string ReferenceImage;
         }
 
-        private const int VariantsPerRef = 8;
+        private const int InkThreshold = 235;
+        private const float CloseScoreGap = 0.03f;
         private static readonly int[] HueThresholds = { 12, 27, 40, 115, 190, 222, 243 };
 
         private int _version;
@@ -133,7 +133,10 @@ namespace PvZ_Fusion_Evolution.MaLiang
         public int PlantCount => _validPlantTypes != null ? _validPlantTypes.Count : 0;
         public int NegativeCount => _negCount;
 
-        public bool ContainsPlantType(int plantType) => _validPlantTypes != null && _validPlantTypes.Contains(plantType);
+        internal static bool IsPlayablePlant(int plantType) => plantType is not (217 or 3000);
+
+        public bool ContainsPlantType(int plantType) =>
+            IsPlayablePlant(plantType) && _validPlantTypes != null && _validPlantTypes.Contains(plantType);
 
         public void EnsureLoaded(string modelDirPath, string indexFilePath)
         {
@@ -209,7 +212,7 @@ namespace PvZ_Fusion_Evolution.MaLiang
 
                 if (targetPlantType.HasValue)
                 {
-                    if (!_validPlantTypes.Contains(targetPlantType.Value))
+                    if (!ContainsPlantType(targetPlantType.Value))
                     {
                         throw new ArgumentException("Target plant is not in the preview catalog.");
                     }
@@ -226,25 +229,14 @@ namespace PvZ_Fusion_Evolution.MaLiang
                     return result;
                 }
 
-                byte[] normal224 = NormalizedImage224(rgbTopDown, width, height, out float inkAspect);
+                byte[] normal224 = NormalizeBalancedImage224(rgbTopDown, width, height);
                 float fgMeanNormal = ComputeNormalFgMean(normal224);
-                float[] gapClosedShape = null;
-                bool compensatedOutline = false;
-                if (inkAspect < 0.52f)
+                bool oval = false;
+                if (!targetPlantType.HasValue && ComputePrimitiveEvidence(normal224, out oval) && !oval)
                 {
-                    // Widen elongated drawings when bridging the gap reveals a body.
-                    // Open shapes such as stick limbs retain their original proportions.
-                    gapClosedShape = ComputeGapClosedShapeDescriptor(normal224);
-                    const int extendedBridgeRadius = 8;
-                    float[] bridgedShape = ComputeGapClosedShapeDescriptor(normal224, extendedBridgeRadius);
-                    float enclosedArea = Mean(bridgedShape);
-                    if (enclosedArea >= 1.25f * Mean(gapClosedShape) && enclosedArea >= 1.8f * fgMeanNormal)
-                    {
-                        normal224 = WidenNormalizedImage(normal224, 1.35f);
-                        fgMeanNormal = ComputeNormalFgMean(normal224);
-                        gapClosedShape = ComputeGapClosedShapeDescriptor(normal224, extendedBridgeRadius);
-                        compensatedOutline = true;
-                    }
+                    result.Message = "请在轮廓内补充植物特征，再点击解析。";
+                    result.RejectionReason = "simple_geometry";
+                    return result;
                 }
 
                 float[] query = new float[_featDim];
@@ -256,11 +248,20 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 }
 
                 float[] scores = new float[_totalFeatures];
+                float[] referenceCosines = new float[_refCount];
+                Array.Fill(referenceCosines, float.NegativeInfinity);
                 float positiveSim = float.NegativeInfinity;
                 for (int i = 0; i < _totalFeatures; i++)
                 {
+                    int r = _records[i];
+                    if (!IsPlayablePlant(_refs[r].PlantType))
+                    {
+                        scores[i] = float.NegativeInfinity;
+                        continue;
+                    }
                     float s = Dot(_features, i * _featDim, query, 0, _featDim);
                     scores[i] = s;
+                    referenceCosines[r] = Math.Max(referenceCosines[r], s);
                     if (s > positiveSim) positiveSim = s;
                 }
 
@@ -276,41 +277,35 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 float evidenceMargin = positiveSim - negativeSim;
                 result.PositiveSimilarity = (float)Math.Round(positiveSim, 5, MidpointRounding.ToEven);
                 result.NegativeSimilarity = (float)Math.Round(negativeSim, 5, MidpointRounding.ToEven);
-                // The closed body already corroborates these outlines. Require a
-                // positive model margin without discarding thin, scaled versions.
-                result.HasCorroboratedOutline = compensatedOutline && evidenceMargin >= 0.008f;
                 result.EvidenceMargin = (float)Math.Round(evidenceMargin, 5, MidpointRounding.ToEven);
 
-                float[] queryShape = null;
-
-                bool structuralSupport = false;
-                if (evidenceMargin >= -0.015f && evidenceMargin < 0.003f)
+                float[] queryShape = ComputeShapeDescriptor(normal224);
+                float shapeMean = Mean(queryShape);
+                float filledFraction = fgMeanNormal / Math.Max(0.01f, shapeMean);
+                float[] tightShapeScores = ComputeShapeAgreement(queryShape, _shapes, _refCount);
+                float[] shapeScores = tightShapeScores;
+                float[] evidenceShape = queryShape;
+                float[] evidenceShapeScores = tightShapeScores;
+                if (shapeMean < 1.35f * fgMeanNormal)
                 {
-                    queryShape = ComputeShapeDescriptor(normal224);
-                    float shapeMean = Mean(queryShape);
-                    float inkFillRatio = fgMeanNormal / Math.Max(0.01f, shapeMean);
-                    float[] plantShapes = ComputeShapeAgreement(queryShape, _shapes, _refCount);
-                    float[] nonPlantShapes = ComputeShapeAgreement(queryShape, _negShapes, _negCount);
-
-                    float plantJoint = float.NegativeInfinity;
-                    for (int i = 0; i < _totalFeatures; i++)
+                    float[] gapClosedShape = ComputeGapClosedShapeDescriptor(normal224, 8);
+                    if (Mean(gapClosedShape) >= 1.75f * shapeMean)
                     {
-                        float j = 0.65f * scores[i] + 0.35f * plantShapes[_records[i]];
-                        if (j > plantJoint) plantJoint = j;
+                        float[] closedShapeScores = ComputeShapeAgreement(gapClosedShape, _shapes, _refCount);
+                        evidenceShape = gapClosedShape;
+                        evidenceShapeScores = closedShapeScores;
+                        shapeScores = new float[_refCount];
+                        for (int r = 0; r < _refCount; r++)
+                            shapeScores[r] = 0.25f * tightShapeScores[r] + 0.75f * closedShapeScores[r];
                     }
-
-                    float nonPlantJoint = float.NegativeInfinity;
-                    for (int i = 0; i < _negCount; i++)
-                    {
-                        float j = 0.65f * negClipScores[i] + 0.35f * nonPlantShapes[i];
-                        if (j > nonPlantJoint) nonPlantJoint = j;
-                    }
-
-                    float structureMargin = plantJoint - nonPlantJoint;
-                    structuralSupport = structureMargin >= 0.018f && inkFillRatio < 0.4f;
                 }
 
-                if (!targetPlantType.HasValue && (positiveSim < 0.42f || (evidenceMargin < -0.15f && !structuralSupport)))
+                // A closed oval can be the whole sketch for a simple nut or fruit.
+                bool simplePlantOutline = oval && filledFraction < 0.4f;
+                if (!targetPlantType.HasValue && (positiveSim < 0.60f
+                    || (!simplePlantOutline && evidenceMargin < 0.01f
+                        && !HasPlantStructure(scores, negClipScores, evidenceShape, evidenceShapeScores,
+                            evidenceMargin, strength.ColorPresence))))
                 {
                     result.Message = "未识别到足够明确的植物结构，请补充特征后重试。";
                     result.RejectionReason = "non_plant_or_insufficient_evidence";
@@ -329,39 +324,29 @@ namespace PvZ_Fusion_Evolution.MaLiang
                     }
                 }
 
-                if (queryShape == null)
-                {
-                    queryShape = ComputeShapeDescriptor(normal224);
-                }
-                float[] tightShapeScores = ComputeShapeAgreement(queryShape, _shapes, _refCount);
-                gapClosedShape ??= ComputeGapClosedShapeDescriptor(normal224);
-                float[] closedShapeScores = ComputeShapeAgreement(gapClosedShape, _shapes, _refCount);
-                float[] shapeScores = new float[_refCount];
-                for (int r = 0; r < _refCount; r++)
-                {
-                    shapeScores[r] = Math.Max(tightShapeScores[r], closedShapeScores[r]);
-                }
-                float[] querySpatial = ComputeSpatialDescriptor(normal224);
-                float[] spatialScores = ComputeSpatialAgreement(querySpatial, _spatial, _refCount);
-
-                float filledFraction = fgMeanNormal / Math.Max(0.01f, Mean(gapClosedShape));
                 bool reliableView = positiveSim >= 0.9f;
                 float shapeWeight = reliableView ? 0.5f : 0.35f;
-                float spatialWeight = filledFraction > 0.55f ? (reliableView ? 0.3f : 0.15f) : 0.0f;
+                // A sparse trail can occupy most of an open mask. Require enough
+                // actual ink before comparing the placement of colored surfaces.
+                float spatialWeight = filledFraction > 0.55f && fgMeanNormal >= 0.15f
+                    ? (reliableView ? 0.3f : 0.15f) : 0.0f;
                 float clipWeight = 1.0f - shapeWeight - spatialWeight;
+                float[] spatialScores = spatialWeight > 0f
+                    ? ComputeSpatialAgreement(ComputeSpatialDescriptor(normal224), _spatial, _refCount) : null;
 
                 for (int i = 0; i < _totalFeatures; i++)
                 {
                     int rec = _records[i];
                     scores[i] = clipWeight * scores[i]
                               + shapeWeight * shapeScores[rec]
-                              + spatialWeight * spatialScores[rec];
+                              + (spatialScores == null ? 0f : spatialWeight * spatialScores[rec]);
                 }
 
                 float[] queryColors = ComputeColorDescriptor(normal224);
-                bool sparseSketch = filledFraction < 0.35f;
-                ApplyColorPenalty(scores, queryColors, 0, 8, sparseSketch ? 0.14f : 0.30f);
-                ApplyColorPenalty(scores, queryColors, 8, 16, sparseSketch ? 0.04f : 0.08f);
+                bool allowTieBreak = !targetPlantType.HasValue && !reliableView;
+                float shadeMatchCosine = allowTieBreak ? positiveSim - 0.04f : float.PositiveInfinity;
+                ApplyColorPenalty(scores, queryColors, 0, 0.30f, referenceCosines, shadeMatchCosine);
+                ApplyColorPenalty(scores, queryColors, 8, 0.08f, referenceCosines, shadeMatchCosine);
 
                 // Propagate alias maximum across all variant slots of identical visual fingerprints
                 foreach (var kv in _aliasGroups)
@@ -388,25 +373,30 @@ namespace PvZ_Fusion_Evolution.MaLiang
                     }
                 }
 
+                float[] rankingScores = allowTieBreak && IsSimplePalette(queryColors, 0) && IsSimplePalette(queryColors, 8)
+                    ? WithBasePlantTieBreak(scores, referenceCosines) : scores;
+
                 // Stable descending sort over _totalFeatures
                 int[] order = new int[_totalFeatures];
                 for (int i = 0; i < _totalFeatures; i++) order[i] = i;
                 Array.Sort(order, (a, b) =>
                 {
-                    int cmp = scores[b].CompareTo(scores[a]);
+                    int cmp = rankingScores[b].CompareTo(rankingScores[a]);
                     return cmp != 0 ? cmp : a.CompareTo(b);
                 });
 
                 var bestByPlant = new Dictionary<int, MaLiangCandidate>();
                 var orderedBest = new List<MaLiangCandidate>(8);
-                MaLiangCandidate targetCand = null;
+                MaLiangCandidate chosenCandidate = null;
+                int chosenRefIdx = -1;
 
                 for (int k = 0; k < order.Length; k++)
                 {
                     int idx = order[k];
-                    ReferenceEntry rec = _refs[_records[idx]];
+                    int refIndex = _records[idx];
+                    ReferenceEntry rec = _refs[refIndex];
                     int plant = rec.PlantType;
-                    if (bestByPlant.ContainsKey(plant)) continue;
+                    if (!IsPlayablePlant(plant) || bestByPlant.ContainsKey(plant)) continue;
 
                     var cand = new MaLiangCandidate
                     {
@@ -419,36 +409,29 @@ namespace PvZ_Fusion_Evolution.MaLiang
                     };
                     bestByPlant[plant] = cand;
                     orderedBest.Add(cand);
-                    if (targetPlantType.HasValue && plant == targetPlantType.Value)
+                    if (targetPlantType.HasValue ? plant == targetPlantType.Value : orderedBest.Count == 1)
                     {
-                        targetCand = cand;
+                        chosenCandidate = cand;
+                        chosenRefIdx = refIndex;
                     }
 
-                    if (orderedBest.Count >= 5 && (!targetPlantType.HasValue || targetCand != null))
+                    if (orderedBest.Count >= 5 && chosenCandidate != null)
                     {
                         break;
                     }
                 }
+
+                if (chosenCandidate == null) return result;
 
                 int candLimit = Math.Min(5, orderedBest.Count);
                 for (int i = 0; i < candLimit; i++) result.Candidates.Add(orderedBest[i]);
 
-                MaLiangCandidate first = targetPlantType.HasValue ? targetCand : orderedBest[0];
+                MaLiangCandidate first = chosenCandidate;
                 float margin = result.Candidates.Count > 1 ? first.Similarity - result.Candidates[1].Similarity : 0f;
                 bool uncertain = first.Similarity < 0.78f || margin < 0.04f;
 
-                int chosenRefIdx = -1;
-                for (int r = 0; r < _refCount; r++)
-                {
-                    if (_refs[r].ReferenceImage == first.ReferenceImage)
-                    {
-                        chosenRefIdx = r;
-                        break;
-                    }
-                }
-
                 var aliasPlantTypes = new SortedSet<int>();
-                if (chosenRefIdx >= 0 && _aliasGroups.TryGetValue(_refs[chosenRefIdx].AliasGroupId, out var sameRefIndices))
+                if (_aliasGroups.TryGetValue(_refs[chosenRefIdx].AliasGroupId, out var sameRefIndices))
                 {
                     for (int g = 0; g < sameRefIndices.Count; g++)
                     {
@@ -493,8 +476,29 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 throw new ArgumentException("Invalid image pixel buffer.");
         }
 
-        private void ApplyColorPenalty(float[] scores, float[] queryColors, int start, int end, float weight)
+        private bool HasPlantStructure(float[] positive, float[] negative, float[] shape, float[] plantShapes,
+            float evidenceMargin, float colorPresence)
         {
+            if (evidenceMargin < -0.065f) return false;
+            bool chromatic = colorPresence >= 0.2f;
+            // A colored drawing can have a strong plant silhouette even when its
+            // line style is closer to one of the negative CLIP views.
+            float clipWeight = chromatic && evidenceMargin < -0.025f ? 0.25f : 0.65f;
+            float shapeWeight = 1f - clipWeight;
+            float[] nonPlantShapes = ComputeShapeAgreement(shape, _negShapes, _negCount);
+            float plantJoint = float.NegativeInfinity;
+            for (int i = 0; i < _totalFeatures; i++)
+                plantJoint = Math.Max(plantJoint, clipWeight * positive[i] + shapeWeight * plantShapes[_records[i]]);
+            float nonPlantJoint = float.NegativeInfinity;
+            for (int i = 0; i < _negCount; i++)
+                nonPlantJoint = Math.Max(nonPlantJoint, clipWeight * negative[i] + shapeWeight * nonPlantShapes[i]);
+            return plantJoint - nonPlantJoint >= (chromatic ? 0.018f : 0.04f);
+        }
+
+        private void ApplyColorPenalty(float[] scores, float[] queryColors, int start, float weight,
+            float[] referenceCosines, float shadeMatchCosine)
+        {
+            int end = start + 8;
             double normSq = 0.0;
             for (int c = start; c < end; c++)
             {
@@ -503,6 +507,7 @@ namespace PvZ_Fusion_Evolution.MaLiang
             }
             if (Math.Sqrt(normSq) <= 0.1) return;
 
+            float warmQuery = WarmHueMagnitude(queryColors, start);
             for (int i = 0; i < _totalFeatures; i++)
             {
                 int vBase = i * 16;
@@ -511,8 +516,56 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 {
                     agreement += _variantColors[vBase + c] * queryColors[c];
                 }
-                scores[i] -= weight * (1.0f - agreement);
+
+                // Orange and yellow share a palette boundary. Give neighboring
+                // warm shades credit when both are dominant and the model agrees.
+                if (warmQuery >= 0.85f && referenceCosines[_records[i]] >= shadeMatchCosine)
+                {
+                    float warmReference = WarmHueMagnitude(_variantColors, vBase + start);
+                    if (warmReference >= 0.85f)
+                    {
+                        float exactWarm = _variantColors[vBase + start + 1] * queryColors[start + 1]
+                            + _variantColors[vBase + start + 2] * queryColors[start + 2];
+                        agreement += 0.95f * (warmQuery * warmReference - exactWarm);
+                    }
+                }
+                scores[i] -= weight * (1.0f - Math.Min(1f, agreement));
             }
+        }
+
+        private static float WarmHueMagnitude(float[] colors, int start) =>
+            (float)Math.Sqrt(colors[start + 1] * colors[start + 1] + colors[start + 2] * colors[start + 2]);
+
+        private static bool IsSimplePalette(float[] colors, int start)
+        {
+            float dominant = 0f;
+            for (int i = start; i < start + 8; i++) dominant = Math.Max(dominant, colors[i]);
+            return dominant <= 0.1f || dominant >= 0.8f;
+        }
+
+        private float[] WithBasePlantTieBreak(float[] scores, float[] referenceCosines)
+        {
+            float bestScore = float.NegativeInfinity;
+            for (int i = 0; i < scores.Length; i++) bestScore = Math.Max(bestScore, scores[i]);
+
+            // Compare cosine evidence among the references that still compete
+            // after shape and color reranking.
+            float bestCosine = float.NegativeInfinity;
+            for (int i = 0; i < scores.Length; i++)
+                if (bestScore - scores[i] <= CloseScoreGap)
+                    bestCosine = Math.Max(bestCosine, referenceCosines[_records[i]]);
+
+            var ranking = (float[])scores.Clone();
+            for (int i = 0; i < scores.Length; i++)
+            {
+                int r = _records[i];
+                int plant = _refs[r].PlantType;
+                // Tall-nut keeps its classic appearance under Fusion's 1027 ID.
+                if ((plant >= 0 && plant < 49 || plant == 1027) && bestScore - scores[i] <= CloseScoreGap
+                    && bestCosine - referenceCosines[r] <= CloseScoreGap)
+                    ranking[i] += 0.022f;
+            }
+            return ranking;
         }
 
         private void LoadIndexInternal(string indexFilePath)
@@ -563,7 +616,9 @@ namespace PvZ_Fusion_Evolution.MaLiang
                         DisplayName = displayName,
                         ReferenceImage = refImg,
                     };
+                    // Keep the serialized roster count for index diagnostics.
                     _validPlantTypes.Add(pt);
+                    if (!IsPlayablePlant(pt)) continue;
                     if (!_aliasGroups.TryGetValue(aliasId, out var list))
                     {
                         list = new List<int>(2);
@@ -685,7 +740,6 @@ namespace PvZ_Fusion_Evolution.MaLiang
         public static MaLiangAppearance ComputeAppearanceFromRGB(byte[] rgbTopDown, int srcW, int srcH)
         {
             byte[] rgb256 = ResizeBilinearRGB(rgbTopDown, srcW, srcH, 256, 256);
-            int inkThreshold = ComputeInkThreshold(rgb256, 256, 256);
             bool[] mask = new bool[256 * 256];
             int[] histX = new int[256];
             int[] histY = new int[256];
@@ -697,7 +751,7 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 {
                     int idx = (y * 256 + x) * 3;
                     int minC = Math.Min(rgb256[idx], Math.Min(rgb256[idx + 1], rgb256[idx + 2]));
-                    if (minC < inkThreshold)
+                    if (minC < InkThreshold)
                     {
                         mask[y * 256 + x] = true;
                         histX[x]++;
@@ -864,36 +918,21 @@ namespace PvZ_Fusion_Evolution.MaLiang
             return balanced;
         }
 
-        private static int ComputeInkThreshold(byte[] rgb, int w, int h)
-        {
-            int[] samples = new int[4];
-            int[,] corners = { { 0, 0 }, { w - 1, 0 }, { 0, h - 1 }, { w - 1, h - 1 } };
-            for (int i = 0; i < 4; i++)
-            {
-                int p = (corners[i, 1] * w + corners[i, 0]) * 3;
-                samples[i] = Math.Min(rgb[p], Math.Min(rgb[p + 1], rgb[p + 2]));
-            }
-            Array.Sort(samples);
-            int bg = samples[2];
-            if (bg >= 248) return 244;
-            if (bg >= 225) return Math.Max(220, bg - 4);
-            return 235;
-        }
-
         public static byte[] NormalizedImage224(byte[] rgbTopDown, int srcW, int srcH)
-            => NormalizedImage224(BalancePaper(rgbTopDown, srcW, srcH), srcW, srcH, out _);
+            => NormalizeBalancedImage224(BalancePaper(rgbTopDown, srcW, srcH), srcW, srcH);
 
-        private static byte[] NormalizedImage224(byte[] rgbTopDown, int srcW, int srcH, out float inkAspect)
+        private static byte[] NormalizeBalancedImage224(byte[] rgbTopDown, int srcW, int srcH)
         {
-            int inkThreshold = ComputeInkThreshold(rgbTopDown, srcW, srcH);
             int minX = srcW, minY = srcH, maxX = -1, maxY = -1;
+            int inkCount = 0;
             for (int y = 0; y < srcH; y++)
             {
                 for (int x = 0; x < srcW; x++)
                 {
                     int p = (y * srcW + x) * 3;
-                    if (Math.Min(rgbTopDown[p], Math.Min(rgbTopDown[p + 1], rgbTopDown[p + 2])) < inkThreshold)
+                    if (Math.Min(rgbTopDown[p], Math.Min(rgbTopDown[p + 1], rgbTopDown[p + 2])) < InkThreshold)
                     {
+                        inkCount++;
                         if (x < minX) minX = x;
                         if (x > maxX) maxX = x;
                         if (y < minY) minY = y;
@@ -911,7 +950,6 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 ch = (maxY - minY) + 1;
             }
 
-            inkAspect = cw / (float)ch;
             int tw = cw, th = ch;
             int maxDim = Math.Max(cw, ch);
             if (maxDim >= 12 && maxDim != 190)
@@ -929,19 +967,11 @@ namespace PvZ_Fusion_Evolution.MaLiang
             }
 
             byte[] cropped = new byte[cw * ch * 3];
-            int cropInkCount = 0;
             for (int y = 0; y < ch; y++)
-            {
                 Buffer.BlockCopy(rgbTopDown, ((cropY + y) * srcW + cropX) * 3, cropped, y * cw * 3, cw * 3);
-                for (int x = 0; x < cw; x++)
-                {
-                    int p = (y * cw + x) * 3;
-                    if (Math.Min(cropped[p], Math.Min(cropped[p + 1], cropped[p + 2])) < inkThreshold) cropInkCount++;
-                }
-            }
 
-            double inkDensity = cropInkCount / Math.Max(1.0, (double)cw * ch);
-            if (maxDim < 160 || inkDensity < 0.14)
+            float rawPixelInkRatio = inkCount / (float)(cw * ch);
+            if (rawPixelInkRatio < 0.032f && maxDim < 140)
             {
                 cropped = ApplyMinFilter3x3(cropped, cw, ch);
             }
@@ -957,26 +987,6 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 Buffer.BlockCopy(resized, y * tw * 3, square, ((oy + y) * 224 + ox) * 3, tw * 3);
             }
             return square;
-        }
-
-        private static byte[] WidenNormalizedImage(byte[] normal224, float scale)
-        {
-            const int Side = 224;
-            const float Center = (Side - 1) * 0.5f;
-            var widened = new byte[normal224.Length];
-            for (int x = 0; x < Side; x++)
-            {
-                int sourceX = (int)Math.Round(Center + (x - Center) / scale);
-                for (int y = 0; y < Side; y++)
-                {
-                    int from = (y * Side + sourceX) * 3;
-                    int to = (y * Side + x) * 3;
-                    widened[to] = normal224[from];
-                    widened[to + 1] = normal224[from + 1];
-                    widened[to + 2] = normal224[from + 2];
-                }
-            }
-            return widened;
         }
 
         private static byte[] ApplyMinFilter3x3(byte[] rgb, int w, int h)
@@ -1008,8 +1018,11 @@ namespace PvZ_Fusion_Evolution.MaLiang
             return dst;
         }
 
-        public static bool ComputePrimitiveEvidence(byte[] normal224)
+        public static bool ComputePrimitiveEvidence(byte[] normal224) => ComputePrimitiveEvidence(normal224, out _);
+
+        private static bool ComputePrimitiveEvidence(byte[] normal224, out bool oval)
         {
+            oval = false;
             bool[] fg = new bool[224 * 224];
             int minX = 224, minY = 224, maxX = -1, maxY = -1, count = 0;
             for (int y = 0; y < 224; y++)
@@ -1069,17 +1082,17 @@ namespace PvZ_Fusion_Evolution.MaLiang
 
             bool nearRect = rectFraction > 0.985 && cropMean > 0.035;
             bool nearEllipse = ellipseFraction > 0.985 && cropMean > 0.025;
-            return (interior < 0.008 && nearRect) || (ellipseInterior < 0.008 && nearEllipse);
+            oval = ellipseInterior < 0.008 && nearEllipse;
+            return (interior < 0.008 && nearRect) || oval;
         }
 
         private static float ComputeNormalFgMean(byte[] normal224)
         {
-            int inkThreshold = ComputeInkThreshold(normal224, 224, 224);
             int count = 0;
             for (int i = 0; i < 224 * 224; i++)
             {
                 int p = i * 3;
-                if (Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < inkThreshold) count++;
+                if (Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < InkThreshold) count++;
             }
             return count / (float)(224 * 224);
         }
@@ -1092,12 +1105,11 @@ namespace PvZ_Fusion_Evolution.MaLiang
             int erosion = radius - 1;
             int dilationRadiusSquared = radius * radius;
             int erosionRadiusSquared = erosion * erosion;
-            int inkThreshold = ComputeInkThreshold(normal224, 224, 224);
             bool[] fg = new bool[224 * 224];
             for (int i = 0; i < 224 * 224; i++)
             {
                 int p = i * 3;
-                fg[i] = Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < inkThreshold;
+                fg[i] = Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < InkThreshold;
             }
 
             bool[] dilated = new bool[224 * 224];
@@ -1206,7 +1218,7 @@ namespace PvZ_Fusion_Evolution.MaLiang
             for (int i = 0; i < 224 * 224; i++)
             {
                 int p = i * 3;
-                fg[i] = Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < 235;
+                fg[i] = Math.Min(normal224[p], Math.Min(normal224[p + 1], normal224[p + 2])) < InkThreshold;
             }
 
             bool[] mask = new bool[224 * 224];
@@ -1280,7 +1292,7 @@ namespace PvZ_Fusion_Evolution.MaLiang
 
         public static float[] ComputeSpatialDescriptor(byte[] normal224)
         {
-            float[] box = ResizeBoxFloatRGB(normal224, 224, 224, 24, 24);
+            byte[] box = DownsampleBoxRGB(normal224, 224, 24);
             float[] desc = new float[3 * 24 * 24];
             const float inv255 = 1.0f / 255.0f;
             for (int y = 0; y < 24; y++)
@@ -1289,9 +1301,9 @@ namespace PvZ_Fusion_Evolution.MaLiang
                 {
                     int src = (y * 24 + x) * 3;
                     int dst = y * 24 + x;
-                    desc[0 * 576 + dst] = 1.0f - box[src] * inv255;
-                    desc[1 * 576 + dst] = 1.0f - box[src + 1] * inv255;
-                    desc[2 * 576 + dst] = 1.0f - box[src + 2] * inv255;
+                    desc[0 * 576 + dst] = (255 - box[src]) * inv255;
+                    desc[1 * 576 + dst] = (255 - box[src + 1]) * inv255;
+                    desc[2 * 576 + dst] = (255 - box[src + 2]) * inv255;
                 }
             }
             return desc;
@@ -1651,55 +1663,45 @@ namespace PvZ_Fusion_Evolution.MaLiang
             return 0.0;
         }
 
-        private static float[] ResizeBoxFloatRGB(byte[] src, int sw, int sh, int dw, int dh)
+        private static byte[] DownsampleBoxRGB(byte[] src, int sourceSide, int side)
         {
-            double scaleX = sw / (double)dw;
-            double scaleY = sh / (double)dh;
-            float[] dst = new float[dw * dh * 3];
-
-            for (int dy = 0; dy < dh; dy++)
+            // Pillow BOX assigns pixel centers to each bin and quantizes the
+            // horizontal pass to bytes before averaging in the other direction.
+            var boundaries = new int[side + 1];
+            for (int i = 0; i <= side; i++)
+                boundaries[i] = (i * sourceSide + side / 2) / side;
+            var horizontal = new byte[sourceSide * side * 3];
+            for (int x = 0; x < side; x++)
             {
-                double sy0 = dy * scaleY;
-                double sy1 = (dy + 1) * scaleY;
-                int iy0 = Math.Max(0, (int)Math.Floor(sy0));
-                int iy1 = Math.Min(sh, (int)Math.Ceiling(sy1));
-
-                for (int dx = 0; dx < dw; dx++)
+                int start = boundaries[x], end = boundaries[x + 1];
+                int weight = BoxWeight(end - start);
+                for (int y = 0; y < sourceSide; y++)
+                for (int channel = 0; channel < 3; channel++)
                 {
-                    double sx0 = dx * scaleX;
-                    double sx1 = (dx + 1) * scaleX;
-                    int ix0 = Math.Max(0, (int)Math.Floor(sx0));
-                    int ix1 = Math.Min(sw, (int)Math.Ceiling(sx1));
-
-                    double area = 0.0, r = 0.0, g = 0.0, b = 0.0;
-                    for (int sy = iy0; sy < iy1; sy++)
-                    {
-                        double wy = Math.Min(sy + 1.0, sy1) - Math.Max((double)sy, sy0);
-                        if (wy <= 0.0) continue;
-                        for (int sx = ix0; sx < ix1; sx++)
-                        {
-                            double wx = Math.Min(sx + 1.0, sx1) - Math.Max((double)sx, sx0);
-                            if (wx <= 0.0) continue;
-                            double w = wx * wy;
-                            int p = (sy * sw + sx) * 3;
-                            r += src[p] * w;
-                            g += src[p + 1] * w;
-                            b += src[p + 2] * w;
-                            area += w;
-                        }
-                    }
-
-                    int d = (dy * dw + dx) * 3;
-                    if (area > 0.0)
-                    {
-                        dst[d] = (float)(r / area);
-                        dst[d + 1] = (float)(g / area);
-                        dst[d + 2] = (float)(b / area);
-                    }
+                    int sum = 0;
+                    for (int sx = start; sx < end; sx++)
+                        sum += src[(y * sourceSide + sx) * 3 + channel];
+                    horizontal[(y * side + x) * 3 + channel] = BoxByte(sum, weight);
+                }
+            }
+            var dst = new byte[side * side * 3];
+            for (int y = 0; y < side; y++)
+            {
+                int start = boundaries[y], end = boundaries[y + 1];
+                int weight = BoxWeight(end - start);
+                for (int channel = 0; channel < side * 3; channel++)
+                {
+                    int sum = 0;
+                    for (int sy = start; sy < end; sy++)
+                        sum += horizontal[sy * side * 3 + channel];
+                    dst[y * side * 3 + channel] = BoxByte(sum, weight);
                 }
             }
             return dst;
         }
+
+        private static int BoxWeight(int width) => ((1 << 22) + width / 2) / width;
+        private static byte BoxByte(int sum, int weight) => (byte)((sum * weight + (1 << 21)) >> 22);
 
         private static float Dot(float[] a, int aOff, float[] b, int bOff, int len)
         {

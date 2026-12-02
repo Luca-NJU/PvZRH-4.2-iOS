@@ -3,20 +3,26 @@ using UnityEngine;
 
 public class Bullet_cabbageMelon : Bullet_sunCabbage
 {
+    protected override bool PierceLobbedImpact => true;
+    protected override int InitialPenetrationLimit => 2;
+
     public override void HitLand()
     {
         if (IsDestructionRequested) return;
 
-        ResolveSplash(null);
+        ResolveSplash(null, theBulletRow);
+        Die();
     }
 
-    public void AttackOtherZombie(Zombie targetZombie, int damageType = 4)
+    public void AttackOtherZombie(Zombie targetZombie, int damageType = 1)
     {
         var targets = new HashSet<Zombie>();
-        foreach (Collider2D contact in Physics2D.OverlapCircleAll(transform.position, 1.5f, zombieLayer))
+        Vector2 center = (Vector2)transform.position + Vector2.down * 0.5f;
+        foreach (Collider2D contact in Physics2D.OverlapCircleAll(center, 1.5f, zombieLayer))
         {
-            if (BulletHitFilter.TryResolveZombie(contact, out var target) && target != targetZombie
-                && target.theStatus != 1 && !target.isMindControlled)
+            if (contact != null && contact.TryGetComponent<Zombie>(out var target) && target != targetZombie
+                && Mathf.Abs(target.theZombieRow - theBulletRow) <= 1
+                && Lawnf.InPcLandStatus(target.theStatus) && !target.isMindControlled)
             {
                 targets.Add(target);
             }
@@ -26,7 +32,7 @@ public class Bullet_cabbageMelon : Bullet_sunCabbage
         foreach (Zombie target in targets)
         {
             if (target != null)
-                target.TakeDamage(damageType, splashDamage);
+                target.TakeSourcedDamage((DamageType)damageType, splashDamage, fromType);
         }
     }
 
@@ -40,16 +46,15 @@ public class Bullet_cabbageMelon : Bullet_sunCabbage
             return;
         }
 
-        target.TakeDamage((int)DamageType.Shieldless, theBulletDamage);
-        PlaySound(target);
-        ResolveSplash(target);
+        target.TakeSourcedDamage(DamageType.Shieldless, Damage, fromType);
+        ResolveSplash(target, target.theZombieRow);
+        BounceAfterHit(horizontalScale: 0.5f);
     }
 
-    private void ResolveSplash(Zombie target)
+    private void ResolveSplash(Zombie target, int row)
     {
-        CreateParticle.SetParticle(55, transform.position, Mathf.Clamp(theBulletRow, 0, 5));
-        AttackOtherZombie(target);
+        CreateParticle.SetParticle(55, transform.position, row);
+        AttackOtherZombie(target, 1);
         GameAPP.PlaySound(Random.Range(104, 106), 0.5f, 1f);
-        Die();
     }
 }

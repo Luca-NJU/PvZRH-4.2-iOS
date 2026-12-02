@@ -21,12 +21,12 @@ public class FootballDrown : TallNutFootballZ
 		}
 	}
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
+		base.Tick(dt);
 		if (throwTime > 0f && !isThrow && !isMindControlled && theStatus != 1)
 		{
-			throwTime -= Time.deltaTime;
+			throwTime -= dt;
 			if (throwTime <= 0f)
 			{
 				StartThrow();

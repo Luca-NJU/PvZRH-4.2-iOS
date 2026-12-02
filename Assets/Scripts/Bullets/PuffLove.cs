@@ -6,55 +6,48 @@ public class PuffLove : Bullet
 	protected override void HitZombie(GameObject zombie)
 	{
 		if (IsDestructionRequested || zombie == null || !zombie.TryGetComponent<Zombie>(out var component)) return;
-		component.TakeDamage(0, theBulletDamage);
 		PlaySound(component);
-		SetFume();
+		AttackZombie(component.theZombieRow);
 		Die();
 	}
 
-	private void SetFume()
+	public override void HitLand()
 	{
-		var effect = CreateParticle.SetParticle(ParticleType.FumeColorful2, transform.position, theBulletRow, setLayer: false);
-		if (effect != null && effect.TryGetComponent<ParticleSystemRenderer>(out var renderer))
-		{
-			renderer.sortingLayerName = $"particle{theBulletRow}";
-		}
-		AttackZombie();
+		if (IsDestructionRequested) return;
+		GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
+		AttackZombie(theBulletRow);
+		Die();
 	}
 
-	private void AttackZombie()
+	private void AttackZombie(int row)
 	{
-		var owner = GetComponentInParent<Board>();
+		ParticleManager.Instance?.Spawn(ParticleType.FumeColorful2, transform.position, theBulletRow);
+		var owner = GetComponentInParent<Board>() ?? Board.Instance;
 		var hit = new HashSet<Zombie>();
-		foreach (Collider2D contact in Physics2D.OverlapBoxAll(transform.position, new Vector2(3f, 3f), 0f))
+		foreach (Collider2D contact in Physics2D.OverlapCircleAll(transform.position, 1.5f, zombieLayer))
 		{
-			if (!BulletHitFilter.TryResolveZombie(contact, out var target) || target.theStatus == 1
-				|| (owner != null && target.board != owner) || Mathf.Abs(target.theZombieRow - theBulletRow) > 1
-				|| target.isMindControlled || (target is PolevaulterZombie pole && pole.polevaulterStatus == 1)
+			if (contact == null || !contact.TryGetComponent<Zombie>(out var target) || !target.Alive
+				|| (owner != null && target.board != owner) || Mathf.Abs(target.theZombieRow - row) > 1
+				|| target.isMindControlled || !IsInLandAoeRange(target.theStatus)
 				|| !hit.Add(target))
 				continue;
-			TrySetMindControl(target);
+			target.TakeSourcedDamage(DamageType.NormalAll, Damage, fromType);
+			if (target.Alive) TrySetMindControl(target);
 		}
 	}
+
+	private static bool IsInLandAoeRange(int status) => (ZombieStatus)status is not
+		(ZombieStatus.Dying or ZombieStatus.Snokle_inWater or ZombieStatus.Flying or ZombieStatus.Miner_digging
+		or ZombieStatus.Imp_fly or ZombieStatus.Polo_bigJump or ZombieStatus.Boss or ZombieStatus.Bungi_wating
+		or ZombieStatus.Bungi_down or ZombieStatus.Bungi_up or ZombieStatus.Bungi_awake);
 
 	private void TrySetMindControl(Zombie zombie)
 	{
-		float num = zombie.theFirstArmorMaxHealth + zombie.theMaxHealth;
-		float num2 = ((float)zombie.theFirstArmorHealth + zombie.theHealth) / num;
-		num2 = ((!((double)num2 > 0.5)) ? (num2 / 0.5f) : 1f);
-		num2 = Mathf.Sqrt(num2);
-		float num3 = 0.75f;
-		if (num2 < num3)
-		{
-			num2 = num3;
-		}
-		if (Random.value >= num2)
-		{
-			zombie.SetMindControl();
-		}
-		else
-		{
-			zombie.TakeDamage(1, 40);
-		}
+		float ratio = Mathf.Clamp01((zombie.theHealth + (float)zombie.theFirstArmorHealth) /
+			Mathf.Max(1f, zombie.theMaxHealth + (float)zombie.theFirstArmorMaxHealth));
+		float resistance = Lawnf.TravelUltimate(UltiBuff.普度众生)
+			? Mathf.Pow(ratio, 0.3f) : Mathf.Sqrt(ratio / 0.6f);
+		float chance = Mathf.Min(0.25f, 1f - resistance);
+		if (Random.value < chance) zombie.SetMindControl();
 	}
 }

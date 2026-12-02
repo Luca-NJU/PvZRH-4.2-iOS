@@ -12,9 +12,9 @@ namespace GameLevel.EventNodes
     private string durationPort;
     private List<EventNodeBase> doneTargets = new List<EventNodeBase>();
 
-        public string trigger_PortName = "trigger";
-        public string duration_PortName = "duration";
-        public string output_PortName = "done";
+        public string trigger_PortName = "触发";
+        public string duration_PortName = "等待时间";
+        public string output_PortName = "触发";
         public float duration;
         public override void Execute()
         {
@@ -28,8 +28,8 @@ namespace GameLevel.EventNodes
             TriggerConnectedNodes(output_PortName);
         }
         public override PortDefinition[] GetInputPorts() =>
-            new[] { InputPort(trigger_PortName), InputPort(duration_PortName, PortType.Float) };
-        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(output_PortName) };
+            new[] { InputPort(trigger_PortName, legacyName: "trigger"), InputPort(duration_PortName, PortType.Float, legacyName: "duration") };
+        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(output_PortName, legacyName: "done") };
     
         public override void InitializeConnections(EventNodeGraph graph)
         {

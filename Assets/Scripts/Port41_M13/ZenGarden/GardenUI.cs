@@ -85,6 +85,12 @@ namespace ZenGarden
         {
             base.Awake();
             Instance = this;
+            if (Application.isPlaying && Camera.main != null && session == null)
+            {
+                session = GardenTouchSession.Attach(this, GardenTouchScene.Zen);
+                EnterPage(currentPage);
+                if (coinText != null && session?.ZenProgress != null) coinText.text = session.ZenProgress.coinCount.ToString();
+            }
         }
         public override void BackToMainMenu() => PopMenu();
 public void ChangeScene()
@@ -349,9 +355,10 @@ private void MouseToolUpdate()
 
         public void OnTurnPageButtonClicked()
         {
+            int maxPage = Mathf.Max(1, session?.ZenProgress?.totalPages ?? Data?.totalPages ?? 1);
             if (UIResourcesLoader.Push(UIType.ReNameMenu, out ReNameMenu rm) != null)
             {
-                rm.SetTitle($"输入页码 (1-{GardenData.MaxPageCount})");
+                rm.SetTitle($"输入页码 (1-{maxPage})");
                 rm.SetInputText((currentPage + 1).ToString());
                 if (rm.activeButton != null)
                 {
@@ -359,14 +366,14 @@ private void MouseToolUpdate()
                     rm.activeButton.clickEvent.RemoveAllListeners();
                     rm.activeButton.clickEvent.AddListener(() =>
                     {
-                        if (rm.input != null && int.TryParse(rm.input.text, out int p) && p >= 1 && p <= GardenData.MaxPageCount)
+                        if (rm.input != null && int.TryParse(rm.input.text, out int p) && p >= 1 && p <= maxPage)
                         {
                             EnterPage(p - 1);
                             rm.PopMenu();
                         }
                         else
                         {
-                            InGameText.Instance?.ShowText($"请输入 1 到 {GardenData.MaxPageCount} 之间的页码", 3f, -400f);
+                            InGameText.Instance?.ShowText($"请输入 1 到 {maxPage} 之间的页码", 3f, -400f);
                         }
                     });
                 }
@@ -423,7 +430,7 @@ private void RightClick()
         }
         private void Start()
         {
-            session = GardenTouchSession.Attach(this, GardenTouchScene.Zen);
+            session ??= GardenTouchSession.Attach(this, GardenTouchScene.Zen);
             EnterPage(currentPage);
             if (coinText != null && session?.ZenProgress != null) coinText.text = session.ZenProgress.coinCount.ToString();
         }

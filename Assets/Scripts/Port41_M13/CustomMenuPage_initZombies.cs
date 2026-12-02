@@ -90,8 +90,6 @@ public class CustomMenuPage_initZombies : CustomMenu_page
         var card = go.GetComponent<TheCard>();
         if (card != null)
         {
-            card.isZombieCard = true;
-            card.theZombieType = data.zombieType;
             card.SetIcon(data.zombieType);
             card.SetBg();
             if (card.costText != null) card.costText.text = data.row >= 0 ? $"R{data.row + 1}" : "随机";
@@ -113,8 +111,6 @@ public class CustomMenuPage_initZombies : CustomMenu_page
         var card = go.GetComponent<TheCard>();
         if (card != null)
         {
-            card.isZombieCard = true;
-            card.theZombieType = zombieType;
             card.SetIcon(zombieType);
             card.SetBg();
             card.clickEvent ??= new UnityEvent<TheCard>();

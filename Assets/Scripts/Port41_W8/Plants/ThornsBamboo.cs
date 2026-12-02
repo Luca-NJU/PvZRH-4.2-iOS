@@ -52,7 +52,7 @@ public class ThornsBamboo : Bamboo
             || zombie.theZombieRow != thePlantRow) return false;
 
         thePlantAttackCountDown = 0.5f;
-        zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40));
+        zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 40));
 
         Vector3 origin = transform.position + Vector3.up * 0.5f;
         for (int angle = 0; angle < 360; angle += 45)

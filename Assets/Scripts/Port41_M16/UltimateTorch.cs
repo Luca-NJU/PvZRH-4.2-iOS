@@ -7,10 +7,10 @@ public class UltimateTorch : SquashTorch
     private static readonly Dictionary<int, (int Bonus, int Scale, int Output, int Credit)> Conversions =
         new Dictionary<int, (int, int, int, int)>
         {
-            { 0, (30, 0, 27, 1) },
+            { 0, (40, 0, 27, 1) },
             { 1, (0, 3, 105, 1) },
             { 3, (0, 0, 36, 3) },
-            { 7, (30, 0, 27, 1) },
+            { 7, (40, 0, 27, 1) },
             { 8, (0, 3, 109, 1) },
             { 11, (0, 3, 108, 1) },
             { 15, (0, 0, 0, 1) },
@@ -39,22 +39,22 @@ public class UltimateTorch : SquashTorch
         attributeCountdown = 3f;
     }
 
-    protected override void Update()
+    protected override void OnUpdate(float dt)
     {
-        base.Update();
-        if (dying || GameAPP.theGameStatus != 0) return;
+        base.OnUpdate(dt);
+        if (dying) return;
         cherryBoosts.RemoveAll(boost => boost.Expires <= Time.time);
     }
 
     public override void AttributeEvent()
     {
-        attributeCountdown = 3f;
+        this.SetAttributeCountdown(3f);
         AttackNearby();
     }
 
     protected override void OnTriggerEnter2D(Collider2D collision)
     {
-        if (!AdvancedTorchWood.TryGetBullet(collision, this, out Bullet bullet)) return;
+        if (!TryGetIncomingBullet(collision, out Bullet bullet)) return;
         int type = AdvancedTorchWood.TorchBulletType(bullet);
         if (!Conversions.TryGetValue(type, out var conversion)) return;
 
@@ -63,11 +63,11 @@ public class UltimateTorch : SquashTorch
         if (boostedCherry) credit = 6;
 
         if (!AdvancedTorchWood.ConvertBullet(bullet, this, conversion.Output,
-                conversion.Bonus + conversion.Scale * bullet.theBulletDamage))
+                conversion.Bonus + conversion.Scale * bullet.Damage))
             return;
 
         if (boostedCherry)
-            cherryBoosts.Add((0.001f * Lawnf.GetPlantCount(MixData.PlantType.SuperCherryGatling, board), Time.time + 5f));
+            cherryBoosts.Add((0.001f * Lawnf.GetPlantCount(MixData.PlantType.UltimateGatling, board), Time.time + 5f));
 
         fireTimes += credit;
         int threshold = this.GetAttributeCount();
@@ -85,7 +85,7 @@ public class UltimateTorch : SquashTorch
 
     protected override bool SummonPlant(int dmg = 300)
     {
-        if (board == null || CreatePlant.Instance == null) return false;
+        if (board == null || board.createPlant == null) return false;
 
         int columnCount = board.SceneLayout?.Columns ?? board.boxType.GetLength(0);
         for (int column = thePlantColumn + 1; column < columnCount; column++)
@@ -93,13 +93,12 @@ public class UltimateTorch : SquashTorch
             switch (board.GetBoxType(column, thePlantRow))
             {
                 case BoxType.Water:
-                    CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.LilyPad);
-                    break;
+                    continue;
                 case BoxType.Roof:
-                    CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.Pot);
+                    board.createPlant.SetPlant(column, thePlantRow, (int)MixData.PlantType.Pot);
                     break;
             }
-            GameObject spawned = CreatePlant.Instance.SetPlant(column, thePlantRow, (int)MixData.PlantType.JalaSquash,
+            GameObject spawned = board.createPlant.SetPlant(column, thePlantRow, (int)MixData.PlantType.JalaSquash,
                 allowSpecialSeed: true);
             if (spawned == null) continue;
 
@@ -140,9 +139,8 @@ public class UltimateTorch : SquashTorch
         Vector2 center = shadow.transform.position + Vector3.up * 0.7f;
         foreach (Collider2D hit in Physics2D.OverlapCircleAll(center, 2f, zombieLayer))
         {
-            if (!hit.TryGetComponent(out Zombie zombie) || zombie.board != board ||
+            if (!BulletHitFilter.TryResolveZombie(hit, out var zombie) || zombie.board != board ||
                 Mathf.Abs(zombie.theZombieRow - thePlantRow) > 1 || !Lawnf.InLandStatus(zombie) ||
-                !Squash.IsThrowLandStatus(zombie) || zombie.theStatus == (int)ZombieStatus.Snokle_inWater ||
                 !pulseTargets.Add(zombie)) continue;
 
             zombie.TakeSourcedDamage(DamageType.NormalAll, attackDamage / 6, (MixData.PlantType)thePlantType);
@@ -153,6 +151,7 @@ public class UltimateTorch : SquashTorch
                 GameAPP.PlaySound(61, 0.5f, 1f);
             }
         }
+        pulseTargets.Clear();
     }
 
     public override void DieEvent(DieReason reason = DieReason.Default)

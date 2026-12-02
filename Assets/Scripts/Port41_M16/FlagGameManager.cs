@@ -121,6 +121,7 @@ public class FlagGameManager : MonoBehaviour
     private static void SetTeam(FlagState state, Team team)
     {
         state.Level = 0;
+        state.LevelUpTimer = 0f;
         ContestedFlag flag = state.Flag;
         flag.team = (int)team;
         bool player = team == Team.Player;
@@ -148,7 +149,7 @@ public class FlagGameManager : MonoBehaviour
             if (state.SummonTimer < 0f && creator != null)
             {
                 state.SummonTimer = 30f;
-                int type = state.Level < ReinforcementTypes.Length ? ReinforcementTypes[state.Level] : 0;
+                int type = ReinforcementTypes[state.Level];
                 var position = flag.transform.position;
                 if (player)
                     creator.SetZombieWithMindControl(flag.theColumn, flag.theRow, type, position.x);
@@ -158,7 +159,11 @@ public class FlagGameManager : MonoBehaviour
             }
 
             state.LevelUpTimer += elapsed;
-            if (state.LevelUpTimer > 60f && state.Level < ReinforcementTypes.Length) state.Level++;
+            while (state.LevelUpTimer >= 60f && state.Level < ReinforcementTypes.Length - 1)
+            {
+                state.LevelUpTimer -= 60f;
+                state.Level++;
+            }
         }
 
         timer -= elapsed;

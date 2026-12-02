@@ -157,7 +157,7 @@ public class BoardStatistics : ISerializationCallbackReceiver
             foreach (var kv in plantDetails) total += kv.Value.plantedCount;
             if (total > plantsPlanted) plantsPlanted = total;
         }
-        LevelResultMenu.boardStatistics = this;
+        LevelResultMenu.boardStatistics = GameAPP.config != null && GameAPP.config.disableBoardStatistics ? null : this;
     }
     public void Repair(Board board)
     {

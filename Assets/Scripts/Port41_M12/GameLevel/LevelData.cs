@@ -107,7 +107,16 @@ namespace GameLevel
         public virtual void ReinforcePlant(Plant plant)
         {
             var board = Board.Instance;
-            if (plant == null || board == null || board.config == null || !board.config.applyRandomData) return;
+            if (plant == null || board == null) return;
+            if (GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame)
+                foreach (var saved in InitialPlants)
+                    if (saved != null && saved.diemeanlose && (int)saved.thePlantType == plant.thePlantType
+                        && saved.thePlantColumn == plant.thePlantColumn && saved.thePlantRow == plant.thePlantRow)
+                    {
+                        plant.dieMeansLose = true;
+                        break;
+                    }
+            if (board.config == null || !board.config.applyRandomData) return;
             var cfg = board.config;
             float dmgMod = Lawnf.GetRandomLogSymmetric(cfg.plantModifyMin, cfg.plantModifyMax);
             plant.ModifyDamage(5, dmgMod);
@@ -125,27 +134,13 @@ namespace GameLevel
 
         public virtual void ReinforceZombie(Zombie zombie)
         {
-            if (zombie == null || zombie.board == null || zombie.board.config == null) return;
-            var cfg = zombie.board.config;
-            if (!zombie.isMindControlled && (LevelType == LevelType.StarAdvanture || LevelType == LevelType.Explore
-                || LevelType == LevelType.CustomLevel || LevelType == LevelType.Challenge))
-            {
-                if (cfg.zombieHealthMultiplier > 0f && !Mathf.Approximately(cfg.zombieHealthMultiplier, 1f))
-                    Lawnf.SetZombieHealth(zombie, cfg.zombieHealthMultiplier);
-                if (cfg.zombieDamageMultiplier > 0f && !Mathf.Approximately(cfg.zombieDamageMultiplier, 1f))
-                    zombie.theAttackDamage = Mathf.Max(1, Mathf.RoundToInt(zombie.theAttackDamage * cfg.zombieDamageMultiplier));
-                if (cfg.zombieSpeedMultiplier > 0f)
-                {
-                    zombie.theOriginSpeed *= cfg.zombieSpeedMultiplier;
-                    zombie.theSpeed *= cfg.zombieSpeedMultiplier;
-                }
-            }
-            if (!cfg.applyRandomData) return;
+            var cfg = zombie?.board?.config;
+            if (cfg == null || !cfg.applyRandomData) return;
             float hpMod = Lawnf.GetRandomWithMean(cfg.zombieModifyMin, cfg.zombieModifyMax, cfg.zombieModifyAvg);
             Lawnf.SetZombieHealth(zombie, hpMod);
-            zombie.theAttackDamage = Mathf.Max(1, Mathf.RoundToInt(zombie.theAttackDamage * hpMod));
+            zombie.theAttackDamage = Lawnf.ToInt((long)(zombie.theAttackDamage * hpMod));
             float spd = Lawnf.GetRandomWithMean(cfg.zombieSpeedMin, cfg.zombieSpeedMax, cfg.zombieSpeedAvg);
-            zombie.theSpeed *= spd;
+            zombie.theOriginSpeed *= spd;
             float scale = Lawnf.GetRandomWithMean(cfg.zombieScaleMin, cfg.zombieScaleMax, cfg.zombieScaleAvg);
             Vector3 cur = zombie.transform.localScale;
             zombie.transform.localScale = new Vector3(cur.x * scale, cur.y * scale, cur.z * scale);

@@ -84,8 +84,7 @@ namespace GameLevel.EventNodes
             {
                 if (n != null && n.effect == effect)
                 {
-                    n.SetRow(row);
-                    ExecuteEvent(n);
+                    ExecuteAt(n, row, 0, false, () => n.SetRow(row));
                 }
             }
         }
@@ -94,12 +93,20 @@ namespace GameLevel.EventNodes
             if (node == null || currentGraph == null || currentGraph.Runtime == null) return;
             currentGraph.Runtime.ExecuteEvent(node);
         }
+
+        private void ExecuteAt(EventNodeBase node, int row, int column, bool hasPosition, Action prepare)
+        {
+            currentGraph?.Runtime?.ExecuteEvent(node, row, column, hasPosition, prepare);
+        }
         public void Initialize()
         {
             if (initialized) return;
             initialized = true;
             _instance = this;
             RegisterCreativeEvents();
+            if (currentGraph != null)
+                foreach (var node in currentGraph.nodes)
+                    node?.OnBoardStart(Board.Instance);
             foreach (var n in boardStartNodes.ToArray())
                 ExecuteEvent(n);
         }
@@ -119,8 +126,7 @@ namespace GameLevel.EventNodes
             }
             foreach (var n in mouseClickNodes.ToArray())
             {
-                n.SetClickData(click);
-                ExecuteEvent(n);
+                ExecuteAt(n, click.row, click.column, click.row >= 0 && click.column >= 0, () => n.SetClickData(click));
             }
         }
         private void OnPlantClick(object data)
@@ -132,8 +138,7 @@ namespace GameLevel.EventNodes
             }
             foreach (var n in plantClickNodes.ToArray())
             {
-                n.SetPlant(p);
-                ExecuteEvent(n);
+                ExecuteAt(n, p.thePlantRow, p.thePlantColumn, true, () => n.SetPlant(p));
             }
         }
         private void OnPlantCreate(object data)
@@ -145,8 +150,7 @@ namespace GameLevel.EventNodes
             }
             foreach (var n in plantCreateNodes.ToArray())
             {
-                n.SetPlant(p);
-                ExecuteEvent(n);
+                ExecuteAt(n, p.thePlantRow, p.thePlantColumn, true, () => n.SetPlant(p));
             }
         }
         private void OnPlantDeath(object data)
@@ -158,25 +162,21 @@ namespace GameLevel.EventNodes
             }
             foreach (var n in plantDieNodes.ToArray())
             {
-                n.SetPlant(p);
-                ExecuteEvent(n);
+                ExecuteAt(n, p.thePlantRow, p.thePlantColumn, true, () => n.SetPlant(p));
             }
         }
         public void OnPlantDeathComplete(Plant plant, DieReason reason)
         {
+            if (ReferenceEquals(plant, null)) return;
             foreach (var n in plantDeathCompleteNodes.ToArray())
-            {
-                n.SetPlantDeath(plant, reason);
-                ExecuteEvent(n);
-            }
+                ExecuteAt(n, plant.thePlantRow, plant.thePlantColumn, true, () => n.SetPlantDeath(plant, reason));
         }
         private void OnPlantMixed(object data)
         {
             if (!(data is Plant p)) return;
             foreach (var n in mixedNodes.ToArray())
             {
-                n.SetPlant(p);
-                ExecuteEvent(n);
+                ExecuteAt(n, p.thePlantRow, p.thePlantColumn, true, () => n.SetPlant(p));
             }
         }
         private void OnSpawnFinished()
@@ -196,8 +196,9 @@ namespace GameLevel.EventNodes
         }
         private void OnSuggestedMouseClick(object value)
         {
-            if (!initialized || Camera.main == null) return;
-            Vector2 world = Camera.main.ScreenToWorldPoint(Input.mousePosition);
+            if (!initialized || zombieClickNodes.Count == 0 || !(value is MouseClickData)
+                || Mouse.Instance == null || Camera.main == null) return;
+            Vector2 world = Mouse.Instance.WorldPointerPosition;
             int hits = Physics2D.OverlapPointNonAlloc(world, zombieClickHits, zombieClickMask != 0 ? zombieClickMask : ~0);
             for (int i = 0; i < hits; i++)
             {
@@ -206,8 +207,7 @@ namespace GameLevel.EventNodes
                 {
                     foreach (var n in zombieClickNodes.ToArray())
                     {
-                        n.SetZombie(z);
-                        ExecuteEvent(n);
+                        ExecuteAt(n, z.theZombieRow, z.Column, true, () => n.SetZombie(z));
                     }
                     break;
                 }
@@ -233,8 +233,7 @@ namespace GameLevel.EventNodes
             trackedWaveEnemies.Remove(z);
             foreach (var n in zombieDieNodes.ToArray())
             {
-                n.SetZombie(z);
-                ExecuteEvent(n);
+                ExecuteAt(n, z.theZombieRow, z.Column, true, () => n.SetZombie(z));
             }
         }
         private void OnZombieSpawn(object data)
@@ -247,8 +246,7 @@ namespace GameLevel.EventNodes
             TrackWaveEnemy(z, Board.Instance != null ? Board.Instance.theWave : 0);
             foreach (var n in zombieSpawnNodes.ToArray())
             {
-                n.SetZombie(z);
-                ExecuteEvent(n);
+                ExecuteAt(n, z.theZombieRow, z.Column, true, () => n.SetZombie(z));
             }
         }
         private void PollWaveCleared()
@@ -393,8 +391,6 @@ namespace GameLevel.EventNodes
         }
         private void Update()
         {
-            if (Board.Instance != null && Board.Instance.freezeWaveCountdown)
-                Board.Instance.newZombieWaveCountDown += Time.deltaTime;
             if (!initialized || currentGraph == null) return;
             PollWaveCleared();
             foreach (var n in healthNodes.ToArray())
@@ -403,7 +399,7 @@ namespace GameLevel.EventNodes
             }
             foreach (var n in keyPressNodes.ToArray())
             {
-                if (n != null && n.targetKey != KeyCode.None && Input.GetKeyDown(n.targetKey))
+                if (n != null && n.targetKey != KeyCode.None && GameAPP.GetKeyDown(n.targetKey))
                     ExecuteEvent(n);
             }
         }

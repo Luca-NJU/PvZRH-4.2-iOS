@@ -1,86 +1,36 @@
-using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Networking;
-using UnityEngine.Pool;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
-using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
-using Unity.Collections;
-using Unity.Jobs;
-using Unity.VisualScripting;
-using UnityEngine.U2D;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using BLiveConfig = OpenBLive.Runtime.BLiveConfig;
-using WorkView = HoverGardenInterface.WorkView;
-using Indicator = HoverGardenInterface.Indicator;
-using Core;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.Abyss;
-using GameLevel.Tower;
-using GameLevel.OnLine;
-using GameLevel.EventNodes;
-using GameLevel.RogueShooting;
-using GameLevel.RogueShooting.CurseBuffs;
-using AdvBuffData;
-using ZenGarden;
-using AutoChess;
-using RhythmGame;
-using RhythmGameEditor;
-using VarietyFX;
-using PVPScaryPot;
-using HuaLun;
-using UI;
 
 public class UltimateLittleFly : LittleFly
 {
     private LayerMask layerMask;
+    private readonly HashSet<Zombie> rayTargets = new HashSet<Zombie>();
     public bool small;
 
-    public UltimateLittleFly()
-    {
-    }
     protected override void AnimShoot()
     {
         Vector3 origin = shoot != null ? shoot.transform.position : transform.position;
-        if (target != null && CheckZombie(target))
-        {
-            AttackZombie(target);
-            GameAPP.PlaySound(30);
-            return;
-        }
-        var hits = Physics2D.RaycastAll(origin, transform.right, 5f, layerMask);
+        int lane = CheckZombie(target) ? target.theZombieRow : -1;
+        rayTargets.Clear();
+        Physics2D.SyncTransforms();
+        var hits = Physics2D.RaycastAll(origin, new Vector2(.9f, -.4f), Mathf.Infinity, layerMask);
         foreach (var h in hits)
         {
-            if (h.collider != null && h.collider.TryGetComponent<Zombie>(out var z) && CheckZombie(z))
-                AttackZombie(z);
+            if (!BulletHitFilter.TryResolveZombie(h.collider, out var zombie) || !CheckZombie(zombie)
+                || (lane >= 0 && zombie.theZombieRow != lane) || !rayTargets.Add(zombie))
+                continue;
+            if (!small || TypeMgr.IsAirborneZombie(zombie)) AttackZombie(zombie);
         }
+        if (rayTargets.Count > 0) GameAPP.PlaySound(30);
+        rayTargets.Clear();
     }
     private void AttackZombie(Zombie zombie)
     {
         if (!CheckZombie(zombie)) return;
         int damage = parentPlant != null ? parentPlant.attackDamage : 200;
-        if (Lawnf.TravelUltimate(25)) damage *= 3;
         zombie.TakeSourcedDamage(DamageType.NormalAll, damage, fromType);
-        zombie.ModifyArmor(ArmorBonus.UlimatePumpkin, -200f);
+        if (zombie.Alive && Lawnf.TravelUltimate(UltiBuff.镭射激光))
+            zombie.ModifyArmor(ArmorBonus.UlimatePumpkin, -200f);
     }
     protected override void Awake()
     {
@@ -89,13 +39,15 @@ public class UltimateLittleFly : LittleFly
     }
     protected bool CheckZombie(Zombie zombie)
     {
-        return zombie != null && zombie.theStatus != 1 && !zombie.isMindControlled;
+        return zombie != null && zombie.Alive && !zombie.isMindControlled && !zombie.IsAwaitingVisibleEntrance &&
+            (parentPlant == null || zombie.board == parentPlant.board) &&
+            (TypeMgr.IsAirborneZombie(zombie) || Lawnf.InPcLandStatus(zombie.theStatus));
     }
     private Zombie GetFlyingZombie()
     {
         Zombie best = null;
         float bestDist = float.MaxValue;
-        foreach (var z in Lawnf.GetAllZombies(Board.Instance))
+        foreach (var z in Lawnf.GetAllZombies(parentPlant != null ? parentPlant.board : Board.Instance))
         {
             if (!CheckZombie(z) || !TypeMgr.IsAirborneZombie(z)) continue;
             float d = (z.transform.position - transform.position).sqrMagnitude;
@@ -109,7 +61,7 @@ public class UltimateLittleFly : LittleFly
         if (flying != null) return flying;
         Zombie best = null;
         float bestDist = float.MaxValue;
-        foreach (var z in Lawnf.GetAllZombies(Board.Instance))
+        foreach (var z in Lawnf.GetAllZombies(parentPlant != null ? parentPlant.board : Board.Instance))
         {
             if (!CheckZombie(z)) continue;
             float d = (z.transform.position - transform.position).sqrMagnitude;

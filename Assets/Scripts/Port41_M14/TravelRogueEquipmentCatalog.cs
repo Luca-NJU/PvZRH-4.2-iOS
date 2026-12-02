@@ -73,9 +73,9 @@ public static class TravelRogueEquipmentCatalog
             damage = (aDmg + bDmg) * mult,
             health = (aHp + bHp) * mult,
             speed = (aSpd + bSpd) * mult,
-            damageReduction = 1f - Mathf.Pow(1f - Mathf.Clamp01(aDr), mult) * Mathf.Pow(1f - Mathf.Clamp01(bDr), mult),
-            sunCostReduction = 1f - Mathf.Pow(1f - Mathf.Clamp01(aSun), mult) * Mathf.Pow(1f - Mathf.Clamp01(bSun), mult),
-            cooldownReduction = 1f - Mathf.Pow(1f - Mathf.Clamp01(aCd), mult) * Mathf.Pow(1f - Mathf.Clamp01(bCd), mult),
+            damageReduction = (aDr + bDr) * mult,
+            sunCostReduction = (aSun + bSun) * mult,
+            cooldownReduction = (aCd + bCd) * mult,
             effect = recipe.effect
         };
         return built;
@@ -148,11 +148,11 @@ public static class TravelRogueEquipmentCatalog
             Pair(TravelRogueEquipmentId.MiniSun, TravelRogueEquipmentId.MiniSun, TravelRogueEquipmentId.MiniSunII, "迷你阳光Ⅱ", "每回合首张携带或同系列卡牌0阳光种植"),
             Pair(TravelRogueEquipmentId.ChargedBattery, TravelRogueEquipmentId.ChargedBattery, TravelRogueEquipmentId.ChargedBatteryII, "充能电池Ⅱ", "每回合首次使用卡牌无冷却"),
             Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.RapidDamage, "迅射叠伤", "战斗中每10秒+8%攻击力"),
-            Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.LifeFlower, TravelRogueEquipmentId.BloodScythe, "嗜血镰刀", "对僵尸造成伤害时按比例回复自身生命"),
+            Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.LifeFlower, TravelRogueEquipmentId.BloodScythe, "嗜血镰刀", "每秒将僵尸所受伤害的1%平分给所有植物，每株最多恢复最大生命的10%。", "每秒将僵尸所受伤害的2%平分给所有植物，每株最多恢复最大生命的20%。"),
             Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.TacticalShield, TravelRogueEquipmentId.WarGodShield, "战神护盾", "受击后进入狂暴，短时间提升150%攻击力"),
             Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.MiniSun, TravelRogueEquipmentId.LightSword, "光明之剑", "持有时全队暴击率额外提升"),
             Pair(TravelRogueEquipmentId.TacticalKnife, TravelRogueEquipmentId.ChargedBattery, TravelRogueEquipmentId.ElectromagneticBlade, "电磁之刃", "卡牌品质越高额外攻击与冷却收益越高"),
-            Pair(TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.LifeFlower, TravelRogueEquipmentId.SupportHandCannon, "支援手炮", "造成伤害后定期治疗全场友方植物"),
+            Pair(TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.LifeFlower, TravelRogueEquipmentId.SupportHandCannon, "支援手炮", "每秒将僵尸所受伤害的1%平分为护盾，每株每次最多获得最大生命的10%，护盾上限为1000乘以当前轮次。", "每秒将僵尸所受伤害的2%平分为护盾，每株每次最多获得最大生命的20%，护盾上限为1000乘以当前轮次。"),
             Pair(TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.TacticalShield, TravelRogueEquipmentId.MultifunctionShield, "多功能盾牌", "前排高减伤、后排高攻速（按列动态分配）"),
             Pair(TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.MiniSun, TravelRogueEquipmentId.LightPistol, "光明手枪", "恢复生命时触发高额攻速爆发"),
             Pair(TravelRogueEquipmentId.TacticalHandCannon, TravelRogueEquipmentId.ChargedBattery, TravelRogueEquipmentId.NuclearBattery, "核能电池", "卡牌冷却额外减半"),

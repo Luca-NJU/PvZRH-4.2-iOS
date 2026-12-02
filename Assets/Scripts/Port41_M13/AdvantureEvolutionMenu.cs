@@ -161,8 +161,11 @@ public class AdvantureEvolutionMenu : BaseMenu
     private void Roll(bool advanced)
     {
         var owner = AdvantureConfig.data;
-        var rolled = GetOriginalData();
-        if (owner?.plantDevelopData == null || rolled == null) return;
+        var original = GetOriginalData();
+        if (owner?.plantDevelopData == null || original == null) return;
+        var current = owner.plantDevelopData.plants?.Find(p => p != null && p.thePlantType == thePlantType);
+        var rolled = new CustomizedPlant();
+        rolled.Copy(current ?? original);
         ref int balance = ref (advanced ? ref owner.enpowerStarCount_hard : ref owner.enpowerStarCount);
         int cost = GameAPP.developerMode ? 0 : Mathf.Max(1, advanced ? advancedRollCost : normalRollCost);
         if (balance < cost)
@@ -170,13 +173,21 @@ public class AdvantureEvolutionMenu : BaseMenu
             InGameText.Instance?.ShowText("强化点数不足", 2f, -400f);
             return;
         }
-        float min = advanced ? 1.15f : .95f;
-        float max = advanced ? 1.6f : 1.35f;
-        if (rolled.attackDamage > 0)
-            rolled.attackDamage = Mathf.Max(1, Mathf.RoundToInt(rolled.attackDamage * UnityEngine.Random.Range(min, max)));
-        rolled.theHealth = Mathf.Max(1, Mathf.RoundToInt(rolled.theHealth * UnityEngine.Random.Range(min, max)));
-        if (rolled.attackInterval > 0f)
-            rolled.attackInterval *= UnityEngine.Random.Range(advanced ? .75f : .85f, advanced ? .95f : 1.15f);
+        if (advanced)
+        {
+            rolled.strikeRate = Mathf.Clamp(rolled.strikeRate + UnityEngine.Random.Range(0f, .1f), 0f, 1f);
+            rolled.strikeDamage = Mathf.Clamp(rolled.strikeDamage + UnityEngine.Random.Range(0f, .3f), 0f, 3f);
+            rolled.damageMultiplier = Mathf.Clamp(rolled.damageMultiplier + UnityEngine.Random.Range(0f, .15f), 0f, 1.5f);
+        }
+        else
+        {
+            rolled.theHealth = Mathf.Clamp(rolled.theHealth + (int)(rolled.theHealth * UnityEngine.Random.Range(0f, .1f)),
+                original.theHealth, 10 * original.theHealth);
+            rolled.attackDamage = Mathf.Clamp(rolled.attackDamage + (int)(rolled.attackDamage * UnityEngine.Random.Range(0f, .1f)),
+                original.attackDamage, 10 * original.attackDamage);
+            rolled.attackInterval = Mathf.Clamp(rolled.attackInterval * (1f - UnityEngine.Random.Range(0f, .1f)),
+                original.attackInterval * .25f, original.attackInterval);
+        }
         // The current menu has two strengthening actions and no separate Save button.
         var previousRoll = rolledCustomizedPlant;
         balance -= cost;
@@ -245,10 +256,10 @@ public class AdvantureEvolutionMenu : BaseMenu
         foreach (var label in plantName)
             if (label != null) label.text = name;
         if (dataText != null && dataText != dataText_new && baseData != null)
-            dataText.text = $"基本参数\n生命值：{baseData.theHealth}\n攻击力：{baseData.attackDamage}\n攻击间隔：{baseData.attackInterval:0.##}秒";
+            UpdateText(customizedPlant, dataText);
         SetPlant2(thePlantType);
     }
-                    private void SetPlant2(PlantType thePlantType)
+    private void SetPlant2(PlantType thePlantType)
     {
         MountPreview(ref plantObject_new, axis_new, axis2_new, thePlantType);
         string name = Lawnf.GetName((int)thePlantType);
@@ -273,7 +284,7 @@ public class AdvantureEvolutionMenu : BaseMenu
         };
         UpdateText(rolledCustomizedPlant, dataText_new ?? dataText);
     }
-                    private void UpdateText(CustomizedPlant data, TextMeshProUGUI textMesh)
+    private void UpdateText(CustomizedPlant data, TextMeshProUGUI textMesh)
     {
         if (textMesh == null || data == null) return;
         var origin = ReadBaseStats(data.thePlantType) ?? data;
@@ -283,7 +294,13 @@ public class AdvantureEvolutionMenu : BaseMenu
         string dStr = dmgDiff != 0 ? $" ({GetDiffText(dmgDiff)})" : string.Empty;
         string hStr = hpDiff != 0 ? $" ({GetDiffText(hpDiff)})" : string.Empty;
         string iStr = !Mathf.Approximately(ivDiff, 0f) ? $" ({GetPercentDiffText(ivDiff / Mathf.Max(0.1f, origin.attackInterval))})" : string.Empty;
-        textMesh.text = $"伤害 {data.attackDamage}{dStr}\n生命 {data.theHealth}{hStr}\n攻击间隔 {data.attackInterval:0.##}{iStr}";
+        string empowerment = data.empowerments?.Count > 0 ? string.Join("、", data.empowerments) : "无";
+        textMesh.text = $"伤害 {data.attackDamage}{dStr}\n生命 {data.theHealth}{hStr}\n攻击间隔 {data.attackInterval:0.##}{iStr}"
+            + $"\n暴击率 {data.strikeRate:P1} ({GetPercentDiffText(data.strikeRate - origin.strikeRate)})"
+            + $"\n暴击伤害 {data.strikeDamage:P1} ({GetPercentDiffText(data.strikeDamage - origin.strikeDamage)})"
+            + $"\n伤害加成 {data.damageMultiplier:P1} ({GetPercentDiffText(data.damageMultiplier - origin.damageMultiplier)})"
+            + $"\n价格 {data.cost} ({GetDiffText(data.cost - origin.cost)})  冷却 {data.cd:0.##}秒 ({GetDiffText(data.cd - origin.cd)})"
+            + $"\n赋能 {empowerment}";
     }
     public void UseRolledData()
     {

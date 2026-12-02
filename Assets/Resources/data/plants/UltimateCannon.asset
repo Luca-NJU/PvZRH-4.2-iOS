@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 90
-    cost: 575
+    cost: 775
   notes: 究极冷寂加农炮
   layer: Default
   categories:

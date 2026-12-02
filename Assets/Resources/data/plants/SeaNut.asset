@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 600
     maxHealth: 2000
     cd: 30
-    cost: 50
+    cost: 0
   notes: 海蘑菇坚果
   layer: Default
   categories:

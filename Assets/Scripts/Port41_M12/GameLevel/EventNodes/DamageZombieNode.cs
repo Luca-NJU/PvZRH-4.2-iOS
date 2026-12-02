@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class DamageZombieNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string zombie_PortName;
-        public string damage_PortName;
+        public string trigger_PortName = "触发";
+        public string zombie_PortName = "僵尸";
+        public string damage_PortName = "伤害值";
         private EventNodeBase zombieSourceNode;
         private string zombieSourcePort;
         private EventNodeBase damageSourceNode;
@@ -42,25 +42,29 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            var z = zombieSourceNode != null ? zombieSourceNode.ReadPortValue<Zombie>(zombieSourcePort, null) : ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, null);
+            var z = zombieSourceNode != null ? zombieSourceNode.ReadPortValue<Zombie>(zombieSourcePort, null) : ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, null);
             if (z == null)
             {
                 EventNodeDebug.LogWarning($"[DamageZombieNode] 僵尸对象为空，无法造成伤害，节点ID: {nodeId}");
             }
             else
             {
-                int dmg = damageSourceNode != null ? damageSourceNode.ReadPortValue(damageSourcePort, 0) : ReadInput(string.IsNullOrEmpty(damage_PortName) ? "damage" : damage_PortName, 0);
-                if (dmg > 0) z.TakeDamage((int)DamageType.Normal, dmg);
+                int dmg = damageSourceNode != null ? damageSourceNode.ReadPortValue(damageSourcePort, 0) : ReadInput(string.IsNullOrEmpty(damage_PortName) ? "伤害值" : damage_PortName, 0);
+                z.TakeDamage((int)DamageType.Normal, dmg);
             }
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(damage_PortName) ? "damage" : damage_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie"),
+                InputPort(string.IsNullOrEmpty(damage_PortName) ? "伤害值" : damage_PortName, PortType.Int, legacyName: "damage")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return Array.Empty<PortDefinition>();
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

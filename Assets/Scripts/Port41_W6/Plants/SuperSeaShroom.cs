@@ -44,12 +44,12 @@ public class SuperSeaShroom : Shooter
         {
             Lawnf.SetWaterSplat(z.transform.position, z.theZombieRow);
             GameAPP.PlaySound(24, 0.5f, 1f);
-            z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 900));
+            z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 900));
         }
     }
     public override void AttributeEvent()
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 9, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 9, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
     }
     public virtual void GrabUpdate()
     {
@@ -70,7 +70,7 @@ public class SuperSeaShroom : Shooter
     public virtual Bullet Shoot1()
     {
         if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40);
         var go = Port41BulletHelper.SpawnBullet(transform.position.x + 0.4f, transform.position.y + 0.3f, thePlantRow, 9, 0, dmg);
         return go != null ? go.GetComponent<Bullet>() : null;
     }

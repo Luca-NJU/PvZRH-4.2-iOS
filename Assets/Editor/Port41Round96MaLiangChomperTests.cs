@@ -168,7 +168,7 @@ public static class Port41Round96MaLiangChomperTests
                     && TypeMgr.WaterZombie(type) == water && (!friendly || !TypeMgr.UselessHypnoZombie(type)),
                     $"Box {box.theZombieType} rolled invalid {type} (water={water}, hypno={friendly}).");
                 if (box is DiamondRandomZombie)
-                    Require(id >= 200 && !TypeMgr.IsLeaderZombie(id) && !TypeMgr.UltiZombie_level(type)
+                    Require(TypeMgr.UltimateZombie(type) && !TypeMgr.IsLeaderZombie(id) && !TypeMgr.UltiZombie_level(type)
                         && Array.IndexOf(new[] { 241, 242, 245, 246, 252, 254, 257 }, id) < 0, $"Default diamond gates admitted {id}.");
                 else Require(!TypeMgr.UltimateZombie(type), $"Regular box rolled Ultimate {type}.");
                 seen.Add(id);
@@ -187,7 +187,7 @@ public static class Port41Round96MaLiangChomperTests
         var eligible = typeof(DiamondRandomZombie).GetMethod("CanRoll", Hidden);
         var flags = GameAPP.config;
         var gated = new HashSet<int> { 241, 242, 245, 246, 252, 254, 257 };
-        var ids = GameAPP.zombiePrefab.GetRegisteredIds().Where(id => id >= 200).ToList();
+        var ids = GameAPP.zombiePrefab.GetRegisteredIds();
         foreach (bool enableLevel in new[] { false, true })
         foreach (bool enableStrong in new[] { false, true })
         {
@@ -197,12 +197,12 @@ public static class Port41Round96MaLiangChomperTests
             {
                 var type = (ZombieType)id;
                 if (TypeMgr.IsLeaderZombie(id)) continue;
-                bool expected = !TypeMgr.BannedInRandomZombies(type) && (enableStrong || !gated.Contains(id))
+                bool expected = TypeMgr.UltimateZombie(type) && !TypeMgr.BannedInRandomZombies(type) && (enableStrong || !gated.Contains(id))
                     && (enableLevel || !TypeMgr.UltiZombie_level(type));
                 Require((bool)eligible.Invoke(box, new object[] { id }) == expected, $"Diamond option gates for {id}.");
             }
         }
-        int leader = ids.First(id => TypeMgr.IsLeaderZombie(id));
+        int leader = ids.First(id => TypeMgr.UltimateZombie((ZombieType)id) && TypeMgr.IsLeaderZombie(id));
         bool LeaderEligible() => (bool)eligible.Invoke(box, new object[] { leader });
         Require(!LeaderEligible(), "Default boxes exclude leaders.");
         flags.leaderInRandom = true;

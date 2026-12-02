@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 300
     cd: 7.5
-    cost: 225
+    cost: 175
   notes: 金卷心菜投手
   layer: Default
   categories: []

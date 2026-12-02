@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class SquashPumpkin : Pumpkin
@@ -9,6 +8,10 @@ public class SquashPumpkin : Pumpkin
     public GameObject squashPrefab_melon;
     public GameObject squashPrefab_nuclear;
     public GameObject squashPrefab_corn;
+
+    private readonly LittleSquashSummoner summoner = new LittleSquashSummoner();
+    private bool onSquashPot;
+    private float appliedSpeedBonus;
 
     protected override void Awake()
     {
@@ -22,11 +25,38 @@ public class SquashPumpkin : Pumpkin
             var shadowGo = new GameObject("Shadow");
             shadowGo.transform.SetParent(transform, false);
         }
+        this.SetAttributeCountdown(4.5f);
     }
 
     protected override void Start()
     {
         base.Start();
+    }
+
+    protected override void OnUpdate(float dt)
+    {
+        bool hasSquashPot = GetTilePotType() == (int)MixData.PlantType.SquashPot;
+        if (onSquashPot != hasSquashPot)
+        {
+            this.SetAttributeCountdown(attributeCountdown * (hasSquashPot ? (2f / 3f) : 1.5f));
+            onSquashPot = hasSquashPot;
+        }
+        float speedBonus = summoner.GetAttributeSpeedBonus(this);
+        if (!Mathf.Approximately(speedBonus, appliedSpeedBonus))
+        {
+            attackSpeedAdder += speedBonus - appliedSpeedBonus;
+            appliedSpeedBonus = speedBonus;
+        }
+        base.OnUpdate(dt);
+    }
+
+    private int GetTilePotType()
+    {
+        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+        {
+            if (p != null && p.isPot) return p.thePlantType;
+        }
+        return -1;
     }
 
     protected Zombie FindNearestZombieInRange(float rangeX = 14f, bool anyRow = false)
@@ -36,28 +66,17 @@ public class SquashPumpkin : Pumpkin
 
     public override void AttributeEvent()
     {
-        this.SetAttributeCountdown(2.5f);
-        var z = FindNearestZombieInRange(4f, false);
-        if (z == null) return;
-        GameObject prefab = squashPrefab;
-        var inside = Lawnf.Get1x1Plants(thePlantColumn, thePlantRow);
-        if (inside != null)
-        {
-            foreach (var ip in inside)
-            {
-                if (ip == null || ip == this) continue;
-                if (ip.thePlantType == 16 && squashPrefab_jala != null) prefab = squashPrefab_jala;
-                else if (ip.thePlantType == 40 && squashPrefab_melon != null) prefab = squashPrefab_melon;
-                else if (ip.thePlantType == 15 && squashPrefab_nuclear != null) prefab = squashPrefab_nuclear;
-                else if (ip.thePlantType == 34 && squashPrefab_corn != null) prefab = squashPrefab_corn;
-                else if (squashPrefab_lour != null && Random.Range(0, 4) == 0) prefab = squashPrefab_lour;
-            }
-        }
-        if (prefab != null && board != null)
-            Object.Instantiate(prefab, transform.position, Quaternion.identity, board.transform);
-        else
-            z.TakeDamage(0, 1800);
-        CreateParticle.SetParticle(1, transform.position, Mathf.Clamp(thePlantRow, 0, 5));
-        GameAPP.PlaySound(22, 0.5f, 1f);
+        this.SetAttributeCountdown(onSquashPot ? 6f : 9f);
+        summoner.Summon(this, GetSerializedSquashPrefab);
     }
+
+    private GameObject GetSerializedSquashPrefab(int type) => type switch
+    {
+        902 => squashPrefab_jala,
+        248 => squashPrefab_lour,
+        1343 => squashPrefab_melon,
+        965 => squashPrefab_nuclear,
+        1363 => squashPrefab_corn,
+        _ => squashPrefab,
+    };
 }

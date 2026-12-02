@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 8000
     cd: 90
-    cost: 575
+    cost: 400
   notes: 究极冬笋
   layer: Default
   categories:

@@ -181,6 +181,13 @@ public class Magnetshroom : Plant
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
         if (this == null) return;
-        if (targetItem != null) Destroy(targetItem);
+        if (targetItem != null)
+        {
+            if (thePlantType != 1102 && targetItem.TryGetComponent<Bucket>(out var bucket))
+                bucket.DropFromMagnet();
+            else
+                Destroy(targetItem);
+            targetItem = null;
+        }
     }
 }

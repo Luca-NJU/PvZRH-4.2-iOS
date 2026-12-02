@@ -110,7 +110,7 @@ public class InGame_openBag : UIButton
         openPanel.SetActive(true);
     }
 
-    private void CloseCards(bool save)
+    internal void CloseCards(bool save)
     {
         if (openPanel == null) return;
         openPanel.SetActive(false);
@@ -125,16 +125,8 @@ public class InGame_openBag : UIButton
             GameAPP.theGameStatus = previousStatus;
             Time.timeScale = previousTimeScale;
             ownerHud.LowerUI();
-            var hud = InGameUIMgr.Instance;
-            if (save && hud != null && hud.cardOnBank != null)
-            {
-                GameAPP.lastCards.Clear();
-                foreach (var item in hud.cardOnBank)
-                {
-                    if (item != null && item.TryGetComponent<CardUI>(out var card) && card.theSeedType != 256)
-                        GameAPP.lastCards.Add(new GameAPP.LastCards { theSeedType = card.theSeedType, isExtra = card.isExtra });
-                }
-            }
+            var hud = ownerHud.GetComponent<InGameUIMgr>();
+            if (save && hud != null && hud.cardOnBank != null) hud.RememberSelectedDeck();
         }
         ownerBoard = null;
         ownerHud = null;

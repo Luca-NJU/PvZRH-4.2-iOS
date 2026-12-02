@@ -53,7 +53,9 @@ public class TravelRogueItemCell : MonoBehaviour, IBeginDragHandler, IEventSyste
     private TravelRoguePreparation owner;
     private bool dragged;
     private Image background;
-    private Image[] frameEdges;
+    private ScrollRect scrolling;
+    private float pressedAt;
+    private int? pressedPointer;
     private bool hovered;
     private bool dragging;
 
@@ -72,17 +74,33 @@ public class TravelRogueItemCell : MonoBehaviour, IBeginDragHandler, IEventSyste
     }
     public virtual void OnBeginDrag(PointerEventData pointer)
     {
-        dragged = Id != TravelRogueEquipmentId.None;
-        if (dragged) owner?.BeginItemDrag(this, pointer);
+        if (pointer == null || pointer.pointerId != pressedPointer) return;
+        dragged = true;
+        pointer.eligibleForClick = false;
+        if (pointer.pointerId >= 0 && Time.unscaledTime - pressedAt < 0.35f)
+        {
+            scrolling = GetComponentInParent<ScrollRect>();
+            if (scrolling != null && scrolling.isActiveAndEnabled && scrolling.vertical)
+            {
+                scrolling.OnInitializePotentialDrag(pointer);
+                scrolling.OnBeginDrag(pointer);
+            }
+            return;
+        }
+        if (Id != TravelRogueEquipmentId.None) owner?.BeginItemDrag(this, pointer);
     }
     private void OnDisable()
     {
+        scrolling = null;
+        pressedPointer = null;
         hovered = dragging = dragged = false;
         RefreshFrame();
     }
     public virtual void OnDrag(PointerEventData pointer)
     {
-        if (dragged) owner?.MoveDrag(pointer);
+        if (pointer == null || pointer.pointerId != pressedPointer) return;
+        if (scrolling != null) scrolling.OnDrag(pointer);
+        else if (dragged) owner?.MoveDrag(pointer);
     }
     public virtual void OnDrop(PointerEventData pointer)
     {
@@ -90,18 +108,28 @@ public class TravelRogueItemCell : MonoBehaviour, IBeginDragHandler, IEventSyste
     }
     public virtual void OnEndDrag(PointerEventData pointer)
     {
-        owner?.FinishDrag(pointer);
+        if (pointer == null || pointer.pointerId != pressedPointer) return;
+        if (scrolling != null) scrolling.OnEndDrag(pointer);
+        else owner?.FinishDrag(pointer);
+        scrolling = null;
+        pressedPointer = null;
     }
     public virtual void OnPointerClick(PointerEventData pointer)
     {
+        if (pointer == null || pointer.pointerId != pressedPointer) return;
+        pressedPointer = null;
         if (!dragged && pointer.button == PointerEventData.InputButton.Left)
             owner?.ClickItem(this);
     }
     public virtual void OnPointerDown(PointerEventData pointer)
     {
+        if (pointer == null || pointer.button != PointerEventData.InputButton.Left
+            || (pressedPointer.HasValue && (scrolling != null || dragging))) return;
+        pressedPointer = pointer.pointerId;
+        pressedAt = Time.unscaledTime;
         dragged = false;
     }
-                    public virtual void OnPointerEnter(PointerEventData pointer)
+    public virtual void OnPointerEnter(PointerEventData pointer)
     {
         if (pointer != null && (Input.touchCount > 0 || pointer.pointerId >= 0)) return;
         hovered = true;

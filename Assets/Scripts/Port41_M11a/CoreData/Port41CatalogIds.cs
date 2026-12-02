@@ -4,8 +4,7 @@ using System.Collections.Generic;
 namespace Port41.M11a
 {
     /// <summary>
-    /// Authoritative 4.1 PlantType (764) &amp; ZombieType (240) numeric catalogs plus 2.0.4 spelling aliases.
-    /// Auto-generated from 4.1 enum tables without altering legacy MixData.PlantType values.
+    /// v4.2 PlantType and ZombieType numeric catalogs, with the original port spelling aliases.
     /// </summary>
     public static class Port41CatalogIds
     {
@@ -137,6 +136,7 @@ namespace Port41.M11a
             { "UltimateHolyStar", 311 },
             { "UltimateJalaGatling", 312 },
             { "BlackHoleTorch", 313 },
+            { "FearlessCattail", 314 },
             { "Tower_peasunflower", 350 },
             { "Tower_BigSunShroom", 351 },
             { "Tower_cherryShooter", 352 },
@@ -760,6 +760,23 @@ namespace Port41.M11a
             { "GarlicSquash", 1501 },
             { "SilverSquash", 1502 },
             { "GoldSquash", 1503 },
+            { "HypnoCaltrop", 1504 },
+            { "SquashPot", 1505 },
+            { "DoomCaltrop", 1506 },
+            { "CaltropUmbrella", 1507 },
+            { "SilverCaltrop", 1508 },
+            { "GoldCaltrop", 1509 },
+            { "SunThreePeater", 1510 },
+            { "ThreeMagnetshroom", 1511 },
+            { "ThreePuff", 1512 },
+            { "SilverThreePeater", 1513 },
+            { "GoldThreePeater", 1514 },
+            { "ThreeHypnoShroom", 1515 },
+            { "StarThreePeater", 1516 },
+            { "AirThreePeater", 1517 },
+            { "ThreeChomper", 1518 },
+            { "ThreeSeaShroom", 1519 },
+            { "LanternSquash", 1520 },
             { "Ulti_cherryGatling", 3000 },
             { "Curse_Peashooter", 3500 },
             { "Curse_Sunflower", 3501 },
@@ -779,6 +796,8 @@ namespace Port41.M11a
             { "HyponoEmperor", 900 },
             { "PeaSmallPuff", 1018 },
             { "DoubleShooer", 1030 },
+            { "BigDoomNut", 5009 },
+            { "LongDoomCaltrop", 5010 },
         };
 
         public static readonly Dictionary<int, string> PlantIdToName = new Dictionary<int, string>
@@ -909,6 +928,7 @@ namespace Port41.M11a
             { 311, "UltimateHolyStar" },
             { 312, "UltimateJalaGatling" },
             { 313, "BlackHoleTorch" },
+            { 314, "FearlessCattail" },
             { 350, "Tower_peasunflower" },
             { 351, "Tower_BigSunShroom" },
             { 352, "Tower_cherryShooter" },
@@ -1532,6 +1552,23 @@ namespace Port41.M11a
             { 1501, "GarlicSquash" },
             { 1502, "SilverSquash" },
             { 1503, "GoldSquash" },
+            { 1504, "HypnoCaltrop" },
+            { 1505, "SquashPot" },
+            { 1506, "DoomCaltrop" },
+            { 1507, "CaltropUmbrella" },
+            { 1508, "SilverCaltrop" },
+            { 1509, "GoldCaltrop" },
+            { 1510, "SunThreePeater" },
+            { 1511, "ThreeMagnetshroom" },
+            { 1512, "ThreePuff" },
+            { 1513, "SilverThreePeater" },
+            { 1514, "GoldThreePeater" },
+            { 1515, "ThreeHypnoShroom" },
+            { 1516, "StarThreePeater" },
+            { 1517, "AirThreePeater" },
+            { 1518, "ThreeChomper" },
+            { 1519, "ThreeSeaShroom" },
+            { 1520, "LanternSquash" },
             { 3000, "Ulti_cherryGatling" },
             { 3500, "Curse_Peashooter" },
             { 3501, "Curse_Sunflower" },
@@ -1547,6 +1584,8 @@ namespace Port41.M11a
             { 5006, "SuperHypnoDoom_sp" },
             { 5007, "GoldHypnoDoom_sp" },
             { 5008, "MagnetSquashNut" },
+            { 5009, "BigDoomNut" },
+            { 5010, "LongDoomCaltrop" },
         };
 
         public static readonly Dictionary<string, int> ZombieNameToId = new Dictionary<string, int>(StringComparer.Ordinal)
@@ -1688,6 +1727,7 @@ namespace Port41.M11a
             { "SqualourZombie", 133 },
             { "TallNutFootballDolphin", 134 },
             { "UltimateChomperZombie", 135 },
+            { "BucketPolevaulterZombie", 136 },
             { "SuperSubmarine", 200 },
             { "JacksonDriver", 201 },
             { "FootballDrown", 202 },
@@ -1791,6 +1831,9 @@ namespace Port41.M11a
             { "ElephantZombie_b", 337 },
             { "ElephantZombie_c", 338 },
             { "UltimateFootballDrownBoss", 339 },
+            { "JacksonDriver_bossSummoned", 340 },
+            { "DolphinGargantuar", 400 },
+            { "GargantuarDolphin", 401 },
         };
 
         public static readonly Dictionary<int, string> ZombieIdToName = new Dictionary<int, string>
@@ -1932,6 +1975,7 @@ namespace Port41.M11a
             { 133, "SqualourZombie" },
             { 134, "TallNutFootballDolphin" },
             { 135, "UltimateChomperZombie" },
+            { 136, "BucketPolevaulterZombie" },
             { 200, "SuperSubmarine" },
             { 201, "JacksonDriver" },
             { 202, "FootballDrown" },
@@ -2035,6 +2079,9 @@ namespace Port41.M11a
             { 337, "ElephantZombie_b" },
             { 338, "ElephantZombie_c" },
             { 339, "UltimateFootballDrownBoss" },
+            { 340, "JacksonDriver_bossSummoned" },
+            { 400, "DolphinGargantuar" },
+            { 401, "GargantuarDolphin" },
         };
 
         // CoreEnums.baiscPlants (4.1 AdvantureCardLayout i % 9 < 7 minus Present(256) and PresentZombie(250))

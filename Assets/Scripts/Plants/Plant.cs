@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using PlantType = MixData.PlantType;
 
 public partial class Plant : MonoBehaviour
 {
@@ -24,6 +25,7 @@ public partial class Plant : MonoBehaviour
 	}
 
 	internal float? SpeedBeforeSnow { get; set; }
+	internal bool HasInitializedStats { get; set; }
 
 	protected float theConstSpeed;
 
@@ -81,6 +83,8 @@ public partial class Plant : MonoBehaviour
 	protected bool isCrashed;
 
 	internal HoverGardenPlant hoverGardenPlant;
+	public Plant targetPlant;
+	public float[] Timers { get; } = new float[8];
 	internal UltimateJalaPuff jalaPuffProtector;
 	internal float damageProtectionUntil;
 	private float WorkSpeed => hoverGardenPlant != null ? hoverGardenPlant.WorkRate : 1f;
@@ -88,17 +92,21 @@ public partial class Plant : MonoBehaviour
 	private bool attributeEventPending;
 	private int attributeCountdownRevision;
 	private float previousAttributeCountdown;
+	private int lastPlantTick = -1;
+	private float tickDeltaTime;
+	private bool receivingRedirectedDamage;
 
 	public bool uncrashable;
 
 	public bool starUp;
 
 	public int shieldHealth;
+	protected int KillCount { get; private set; }
 
 	public int attackDamage => this.TryGetBaseAttackDamage(out var overrideDamage)
 		? this.CalculateAttackDamage(overrideDamage)
 		: (thePlantType >= 0 && thePlantType < PlantData.plantData.Length
-			? this.CalculateAttackDamage(PlantData.plantData[thePlantType].attackDamage)
+			? this.CalculateAttackDamage(PlantDataManager.GetPlantData(thePlantType).attackDamage)
 			: 20);
 
 	protected List<Zombie> zombieList = new List<Zombie>();
@@ -126,12 +134,16 @@ public partial class Plant : MonoBehaviour
 
 	protected virtual void Start()
 	{
-		if (board != null) InitText();
+		if (board == null) return;
+		RefreshUltimateAttackBuff();
+		InitText();
 	}
 
 	public virtual bool OnEat(Zombie eater) => false;
+	public virtual void KillZombie(Zombie zombie) => KillCount++;
 	public virtual void AttributeEvent() { }
 	protected virtual void OnUpdate() { }
+	protected virtual void OnUpdate(float dt) => OnUpdate();
 	protected virtual void OnFixedUpdate() { }
 	public virtual void OnCreate(int theColumn, int theRow) { }
 	public virtual void OnMove(int originalColumn, int originalRow, int newColumn, int newRow) { }
@@ -143,6 +155,18 @@ public partial class Plant : MonoBehaviour
 
 	protected virtual void Update()
 	{
+		TickPlant(Time.deltaTime, this.IsPlantActive());
+	}
+
+	public virtual void Tick(float dt) => TickPlant(dt, true);
+
+	internal void TickInactive(float dt) => TickPlant(dt, false);
+
+	private void TickPlant(float dt, bool active)
+	{
+		if (Application.isPlaying && lastPlantTick == Time.frameCount) return;
+		lastPlantTick = Time.frameCount;
+		tickDeltaTime = dt;
 		PlantUpdate();
 		if (GameAPP.theGameStatus != 0 || thePlantHealth <= 0) return;
 
@@ -153,7 +177,8 @@ public partial class Plant : MonoBehaviour
 			fastShoot.OnUpdate();
 		if (effects.TryGetValue(EffectType.Curse, out var curse))
 			curse.OnUpdate();
-		if (!retirementStarted && board != null && this.IsPlantActive() && WorkSpeed > 0f) OnUpdate();
+		if (active && !retirementStarted && board != null && this.IsPlantActive() && WorkSpeed > 0f)
+			OnUpdate(dt);
 	}
 
 	protected virtual void FixedUpdate()
@@ -162,7 +187,10 @@ public partial class Plant : MonoBehaviour
 		FlashUpdate();
 		if (!retirementStarted && board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive()
 			&& anim != null && anim.speed > 0f && WorkSpeed > 0f)
+		{
+			if (Timers[(int)PlantTimer.BloodTimer] > 0f) TakeDamage(1);
 			OnFixedUpdate();
+		}
 	}
 
 	private void FlashUpdate()
@@ -245,15 +273,52 @@ public partial class Plant : MonoBehaviour
 			ResolveZeroHealth();
 			if (retirementStarted) return;
 		}
+		if (board != null && GameAPP.theGameStatus == 0) RefreshUltimateAttackBuff();
 		float playbackSpeed = this is Shooter && GameAPP.theGameStatus == 0
 			? thePlantSpeed * EvolutionModeDirector.OdysseyAttackMultiplier : thePlantSpeed;
 		UnitVisualEffectBridge.GetOrAdd(gameObject).SetPlaybackSpeed(playbackSpeed);
-		if (isFromWheat && board.theCurrentNumOfZombieUncontroled > 0)
+		if (isFromWheat && board != null && board.theCurrentNumOfZombieUncontroled > 0)
 		{
 			WheatUpdate();
 		}
 		if (!retirementStarted && board != null && GameAPP.theGameStatus == 0 && this.IsPlantActive())
-			UpdateAttributeCountdown(Time.deltaTime * WorkSpeed * this.GetAttributeSpeed());
+		{
+			UpdateAttributeCountdown(tickDeltaTime * WorkSpeed * this.GetAttributeSpeed());
+			for (int i = 0; i < Timers.Length; i++)
+			{
+				if (Timers[i] > 0f)
+				{
+					Timers[i] -= tickDeltaTime;
+					if (Timers[i] < 0f) Timers[i] = 0f;
+				}
+			}
+		}
+	}
+
+	public void RefreshUltimateAttackBuff()
+	{
+		switch ((PlantType)thePlantType)
+		{
+			case PlantType.UltimateGatling:
+			case PlantType.UltimateGatlingBlover:
+				SetUltimateAttackBonus(PlantDamageAdder.樱击长空, UltiBuff.樱击长空);
+				break;
+			case PlantType.UltimatePumpkin:
+				if (this.GetExtraState().damageAdders.TryGetValue((int)PlantDamageAdder.三位一体, out float oldBonus)
+					&& oldBonus != 0f)
+					ModifyDamage(PlantDamageAdder.三位一体, 0f);
+				goto case PlantType.UltimateFly;
+			case PlantType.UltimateFly:
+				SetUltimateAttackBonus(PlantDamageAdder.镭射激光, UltiBuff.镭射激光);
+				break;
+		}
+	}
+
+	private void SetUltimateAttackBonus(PlantDamageAdder index, UltiBuff buff)
+	{
+		float value = Lawnf.TravelUltimate(buff) ? 2f : 0f;
+		this.GetExtraState().damageAdders.TryGetValue((int)index, out float previous);
+		if (value != previous) ModifyDamage(index, value);
 	}
 
 	public void SetAttributeCountdown(float remaining, float maximum = -1f)
@@ -288,6 +353,8 @@ public partial class Plant : MonoBehaviour
 
 	internal void ResolveZeroHealth()
 	{
+		if (retirementStarted || thePlantHealth > 0) return;
+
 		UltimateJalapeno rescuer = jalaPuffProtector;
 		if (rescuer != null && rescuer.GetAttributeCount() == 0)
 		{
@@ -304,45 +371,223 @@ public partial class Plant : MonoBehaviour
 				break;
 			}
 		}
-		if (rescuer != null) rescuer.RecoverAll(this);
-		else
+		if (rescuer != null)
 		{
-			EventManager.TriggerEvent(GameEvent.PlantZeroHealth, this);
-			Die();
+			rescuer.RecoverAll(this);
+			return;
 		}
+
+		EventManager.TriggerEvent(GameEvent.PlantZeroHealth, this);
+		var eve = EveManager.Instance;
+		if (board != null && board.isEveStarted && eve != null && eve.newEve
+			&& eve.newEveData?.recoverTimes is List<int> remaining
+			&& thePlantRow >= 0 && thePlantRow < remaining.Count && remaining[thePlantRow] > 0)
+		{
+			remaining[thePlantRow]--;
+			thePlantHealth = thePlantMaxHealth;
+			SendMessage("ReplaceSprite", SendMessageOptions.DontRequireReceiver);
+			UpdateText();
+			Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+			ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, position + Vector3.up * 0.5f, 11);
+			return;
+		}
+
+		Die();
 	}
 
-	public virtual void TakeDamage(int damage)
+	protected bool CanIgnoreOrRedirectIncomingDamage(int damage)
 	{
-		if (damage > 0 && (damageProtectionUntil > Time.time || SuperMachineNut.RedirectDamage(this, damage))) return;
+		if (damage <= 0) return false;
+		if (Timers[(int)PlantTimer.IronCurtain] > 0f) return true;
+		return damageProtectionUntil > Time.time || TryRedirectDamage(damage, thePlantColumn);
+	}
+
+	protected int ComputeBaseIncomingDamage(int damage)
+	{
+		if (damage <= 0) return 0;
+		var tm = TravelMgr.Instance;
+		if (Lawnf.TravelInvest(2000) && tm != null && tm.LuckyStrike > 0f && Random.Range(0f, 1f) < tm.LuckyStrike * 0.3f)
+			return 1;
+		if (Lawnf.TravelAdvanced((AdvBuff)4006) && Random.Range(0f, 1f) < 0.5f)
+			return 1;
+		float num = damage;
+		if (Lawnf.TravelAdvanced((AdvBuff)1015) && isShort)
+			num = Mathf.Max(1f, num * 0.5f);
+		if (Timers[(int)PlantTimer.Defence_miniGarg] > 0f)
+			num *= 0.1f;
+		num *= this.GetExtraState().defence;
+		if (thePlantMaxHealth * 0.3f > thePlantHealth && AdvantureData.GetResult(29, 1))
+			num *= 0.5f;
+		if (shieldHealth > 0)
+			num *= 0.8f;
+		if (Timers[(int)PlantTimer.MoreDamage] > 0f)
+			num *= 3f;
+		if (Lawnf.TravelDebuff(1012))
+			num *= 1.5f;
+		if (this.GetEffects().TryGetValue(EffectType.Fragile_plant, out var fragile) && fragile != null)
+			num *= 1f + fragile.Value;
+		if (tm != null && tm.damageReduction > 0f)
+			num -= num * tm.damageReduction;
+		return Mathf.Max(1, (int)Mathf.Max(1f, num));
+	}
+
+	protected void ApplyPostMitigationDamage(int damage)
+	{
 		if (damage > 0)
 		{
-			var tm = TravelMgr.Instance;
-			if (tm != null)
-			{
-				if (Lawnf.TravelInvest(2000) && tm.LuckyStrike > 0f && Random.value < tm.LuckyStrike * 0.3f)
-					damage = 1;
-				else if (tm.damageReduction > 0f)
-					damage = Mathf.Max(1, Mathf.RoundToInt(damage * Mathf.Max(0.01f, 1f - tm.damageReduction)));
-			}
 			if (shieldHealth > 0)
 			{
 				int absorbed = Mathf.Min(shieldHealth, damage);
 				shieldHealth -= absorbed;
 				damage -= absorbed;
 			}
+			if (damage > 0 && AutoChess.SynergyManager.Instance != null
+				&& AutoChess.ShopManager.Instance?.FindPlant((PlantType)thePlantType) is AutoChess.PlantData chessPlant)
+			{
+				(_, _, float arm) = AutoChess.SynergyManager.Instance.ApplySynergyBonuses(chessPlant, 0f, 0f, 0f);
+				if (arm > 0f) damage = Mathf.Max(1, damage - Mathf.RoundToInt(arm));
+			}
 		}
 		if (TravelRogueManager.IsLevel && damage > 0)
 		{
 			var trPlant = GetComponent<TravelRoguePlant>();
 			if (trPlant != null) damage = trPlant.FilterDamage(damage);
-			if (damage > 0 && TravelRoguePlant.HasEnergyShield(this))
-				TravelRogueEquipmentRuntime.TryRedirectShieldDamage(this, ref damage);
 			if (damage <= 0) return;
 		}
+		int lostHealth = Mathf.Min(Mathf.Max(0, thePlantHealth), damage);
 		thePlantHealth -= damage;
 		if (damage > 0)
 			EventManager.TriggerEvent(GameEvent.OnPlantInjured, this);
+		if (lostHealth <= 0 || board == null || board != Board.Instance) return;
+		var adventure = AdvantureData.Instance;
+		if (adventure?.CheckTalent(TalentType.正当防卫III) == true)
+		{
+			Zombie leftmost = null;
+			foreach (var target in Lawnf.GetZombiesByRow(thePlantRow))
+				if (leftmost == null || target.transform.position.x < leftmost.transform.position.x)
+					leftmost = target;
+			int retaliation = Mathf.Min((int)(thePlantMaxHealth * .02f), lostHealth);
+			if (retaliation > 0 && leftmost != null)
+			{
+				var target = leftmost;
+				void Retaliate()
+				{
+					if (target != null && target.board == Board.Instance && target.theStatus != 1)
+						target.TakeDamage((int)DamageType.Shieldless, retaliation);
+				}
+				if (GameAPP.delayAction != null) GameAPP.delayAction.SetAction(Retaliate, 0f);
+				else Retaliate();
+			}
+		}
+		if (adventure?.CheckTalent(TalentType.铜墙铁壁III) == true)
+		{
+			int healing = Mathf.Min(10 + (int)(thePlantMaxHealth * .01f), lostHealth / 2);
+			if (healing <= 0) return;
+			void RestoreHealth()
+			{
+				if (this != null && board == Board.Instance && thePlantHealth > 0) Recover(healing);
+			}
+			if (GameAPP.delayAction != null) GameAPP.delayAction.SetAction(RestoreHealth, 0f);
+			else RestoreHealth();
+		}
+	}
+
+	public virtual void TakeDamage(int damage)
+	{
+		if (damage > 0 && CanIgnoreOrRedirectIncomingDamage(damage)) return;
+		if (damage > 0) damage = ComputeBaseIncomingDamage(damage);
+		ApplyPostMitigationDamage(damage);
+	}
+
+	protected bool TryRedirectDamage(int damage, int column)
+	{
+		if (damage <= 0 || receivingRedirectedDamage || Timers[(int)PlantTimer.InsteadLess] > 0f
+			|| board == null || TravelRoguePlant.HasEnergyShield(this)
+			|| board.gridSystem?.GetGrid(column, thePlantRow)?.jigsaws.Contains(JigsawType.Instead) == true)
+			return false;
+
+		if (Lawnf.TravelUltimate(UltiBuff.两肋插刀))
+		{
+			for (int x = column - 1; x <= column + 1; x++)
+				foreach (var protector in Lawnf.Get1x1Plants(x, thePlantRow))
+					if (CanRedirectTo(protector) && (PlantType)protector.thePlantType is
+						PlantType.UltimateTallNut or PlantType.UltimatePotatoNut)
+						return RedirectTo(protector, damage, ParticleType.Shield_obsidian);
+		}
+
+		foreach (var protector in Lawnf.Get3x3Plants(column, thePlantRow))
+		{
+			if (!CanRedirectTo(protector)) continue;
+			if (TravelRoguePlant.HasEnergyShield(protector))
+			{
+				protector.RealTakeDamage(damage);
+				return RedirectFeedback(protector, ParticleType.Shield_machineNut);
+			}
+			var grid = board.gridSystem?.GetGrid(protector.thePlantColumn, protector.thePlantRow);
+			if (!protector.isLily && !TypeMgr.IsPickaxeStar(protector.thePlantType)
+				&& grid?.jigsaws.Contains(JigsawType.Instead) == true)
+				return RedirectTo(protector, damage, ParticleType.Shield_obsidian);
+
+			switch ((PlantType)protector.thePlantType)
+			{
+				case PlantType.MachineNut:
+					return RedirectTo(protector, damage, ParticleType.Shield_dark);
+				case PlantType.SuperMachineNut:
+					if (this is SuperMachineNut) continue;
+					return RedirectTo(protector, damage, ParticleType.Shield_machineNut);
+				case PlantType.Apple when protector.GetAttributeCount() > 0:
+					return RedirectTo(protector, damage, ParticleType.Shield);
+				case PlantType.CherryUmbrella when protector.GetAttributeCount() > 1:
+					protector.AddAttributeCount(-2);
+					protector.UpdateText();
+					return RedirectFeedback(protector, ParticleType.Shield);
+				case PlantType.NutBlover when protector.thePlantColumn == column && protector.thePlantRow == thePlantRow:
+					return RedirectTo(protector, damage);
+			}
+		}
+
+		foreach (var protector in board.boardEntity.plantHead)
+		{
+			if (!CanRedirectTo(protector)) continue;
+			if (protector.thePlantType == (int)PlantType.ObsidianJalapeno)
+				return RedirectTo(protector, damage, ParticleType.Shield_obsidian);
+			if (protector.thePlantType == (int)PlantType.UltimateMachineNut)
+				return RedirectTo(protector, damage, ParticleType.Shield_machineNut);
+		}
+
+		foreach (var protector in Lawnf.Get1x1Plants(column, thePlantRow))
+			if (CanRedirectTo(protector) && protector.thePlantType == (int)PlantType.PuffPumpkin
+				&& Lawnf.GetCrackStatus(protector.thePlantHealth, protector.thePlantMaxHealth) == CrackStatus.Good)
+				return RedirectTo(protector, damage);
+		return false;
+	}
+
+	private bool CanRedirectTo(Plant protector) => protector != null && protector != this
+		&& protector.board == board && protector.isActiveAndEnabled && protector.thePlantHealth > 0;
+
+	private bool RedirectTo(Plant protector, int damage, ParticleType effect = ParticleType.External)
+	{
+		protector.receivingRedirectedDamage = true;
+		try
+		{
+			protector.TakeDamage(damage, (int)DamageType.CherryExplode);
+		}
+		finally
+		{
+			protector.receivingRedirectedDamage = false;
+		}
+		return RedirectFeedback(protector, effect);
+	}
+
+	private bool RedirectFeedback(Plant protector, ParticleType effect)
+	{
+		if (protector != null && !protector.alwaysLightUp) protector.flashCountDown = 0.2f;
+		if (effect != ParticleType.External)
+		{
+			Vector2 position = shadow != null ? shadow.transform.position : transform.position;
+			ParticleManager.Instance?.SetParticle(effect, position + Vector2.up * 0.5f, board.VisualRow(thePlantRow));
+		}
+		return true;
 	}
 
 	private void WheatUpdate()
@@ -404,12 +649,16 @@ public partial class Plant : MonoBehaviour
 			DieEvent(reason);
 		DieEventMustExecute(reason);
 		EventManager.TriggerEvent(GameEvent.OnPlantDeath, this);
+		GameLevel.EventNodes.EventNodeManager.ExistingInstance?.OnPlantDeathComplete(this, reason);
 	}
 
 	protected bool TryRemoveFromList()
 	{
 		if (board == null || board.plantArray == null) return false;
 		board.boardEntity?.plantHead?.Remove(this);
+		board.boardEntity?.plantArray.Remove(this);
+		if (retirementStarted) board.boardEntity?.ForgetDetachedPlant(this);
+		else board.boardEntity?.TrackDetachedPlant(this);
 		for (int i = 0; i < board.plantArray.Length; i++)
 		{
 			if (board.plantArray[i] == base.gameObject)
@@ -449,11 +698,10 @@ public partial class Plant : MonoBehaviour
 
 	protected virtual void PlantShootUpdate()
 	{
-		thePlantAttackCountDown -= Time.deltaTime;
+		UpdateAttackCountDown(Time.deltaTime);
 		if (thePlantAttackCountDown < 0f)
 		{
-			thePlantAttackCountDown = thePlantAttackInterval;
-			thePlantAttackCountDown += Random.Range(-0.1f, 0.1f);
+			thePlantAttackCountDown = thePlantAttackInterval * Random.Range(0.95f, 1.05f);
 			if (SearchZombie() != null || (board.isScaredyDream && thePlantType == 9))
 			{
 				if (this is Shooter shooter && UnitVisualEffectBridge.GetOrAdd(gameObject).TryPlaySpineAttack())
@@ -463,6 +711,11 @@ public partial class Plant : MonoBehaviour
 				EventManager.TriggerEvent(GameEvent.OnPlantShoot, this);
 			}
 		}
+	}
+
+	protected void UpdateAttackCountDown(float dt)
+	{
+		thePlantAttackCountDown -= dt * WorkSpeed * (1f + attackSpeedAdder);
 	}
 
 	public virtual void ProducerUpdate()
@@ -477,6 +730,7 @@ public partial class Plant : MonoBehaviour
 
 	public virtual void Recover(int health)
 	{
+		if (health > 0 && Timers[(int)PlantTimer.RecoverLess] > 0f) return;
 		if (TravelRogueManager.IsLevel && TravelRogueEquipmentRuntime.Instance != null && health > 0)
 			health = Mathf.Max(0, Mathf.RoundToInt(health * TravelRogueEquipmentRuntime.Instance.HealingMultiplier(this)));
 		thePlantHealth += health;
@@ -496,7 +750,8 @@ public partial class Plant : MonoBehaviour
 
 	public virtual void Crashed()
 	{
-		if (TravelRoguePlant.HasCrushProtection(this) || this.TryProtectByCaltropPumpkin(currentCrashAttacker))
+		if (Timers[(int)PlantTimer.IronCurtain] > 0f || TravelRoguePlant.HasCrushProtection(this)
+			|| this.TryProtectByCaltropPumpkin(currentCrashAttacker))
 		{
 			return;
 		}
@@ -604,13 +859,15 @@ public partial class Plant : MonoBehaviour
 
 	private void GiveSunInIZ()
 	{
-		if (thePlantType != 4)
+		if (CreateCoin.Instance == null) return;
+		int count = (PlantType)thePlantType switch
 		{
+			PlantType.SunFlower => 8,
+			PlantType.TwinFlower => 12,
+			_ => board.config?.izDropCount ?? 0
+		};
+		for (int i = 0; i < count; i++)
 			CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0);
-			CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0);
-			CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0);
-			CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0);
-		}
 	}
 
 	protected virtual bool SearchUniqueZombie(Zombie zombie)

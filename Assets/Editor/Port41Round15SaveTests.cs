@@ -189,5 +189,5 @@ public static class Port41Round15SaveTests
             "E18 two invalid generations yield usable empty defaults.");
     }
 
-    private static string NewSandbox() => Path.Combine(Application.persistentDataPath, "E18Garden-" + Guid.NewGuid().ToString("N"));
+    private static string NewSandbox() => Port41VerificationPaths.Scratch("E18Garden-" + Guid.NewGuid().ToString("N"));
 }

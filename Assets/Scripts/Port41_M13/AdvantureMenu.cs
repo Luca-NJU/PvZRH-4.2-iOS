@@ -61,7 +61,7 @@ public class AdvantureMenu : BaseMenu
     public GameObject nextSceneButton;
     [Header("存储数据")]
     public AdvantureData data;
-    private readonly Dictionary<SceneType, ValueTuple<SceneType, string, AdvantureLevel>> sceneNeedLevel = new Dictionary<SceneType, ValueTuple<SceneType, string, AdvantureLevel>>();
+    private static readonly AdvantureLevel[] ChapterFinals = { (AdvantureLevel)6, (AdvantureLevel)18, (AdvantureLevel)30, (AdvantureLevel)42, (AdvantureLevel)54 };
 
     private static readonly SceneType[] Chapters =
     {
@@ -92,15 +92,15 @@ public class AdvantureMenu : BaseMenu
 
     public void LastScene() => Show(Mathf.Max(0, Array.IndexOf(Chapters, currentScene) - 1));
 
-                    public void NextScene()
+    public void NextScene()
     {
         int curIdx = Mathf.Max(0, Array.IndexOf(Chapters, currentScene));
         int nextIdx = Mathf.Min(Chapters.Length - 1, curIdx + 1);
         if (nextIdx == curIdx) return;
-        var nextScene = Chapters[nextIdx];
-        if (sceneNeedLevel.TryGetValue(nextScene, out var req) && data != null && data.GetSceneStars(req.Item1) < nextSceneNeedCount)
+        if (data == null || data.GetSceneStars(Chapters[curIdx]) < nextSceneNeedCount
+            || data.levelCompleted?.Contains(ChapterFinals[curIdx]) != true)
         {
-            InGameText.Instance?.ShowText($"需要 {req.Item2} 章节达到 {nextSceneNeedCount} 星", 2f, -400f);
+            InGameText.Instance?.ShowText($"需要通关{Names[curIdx]}主线并获得 {nextSceneNeedCount} 颗支线星", 2f, -400f);
             GameAPP.PlaySound(29);
             return;
         }
@@ -139,19 +139,19 @@ public class AdvantureMenu : BaseMenu
     public void UpdateStarCount()
     {
         if (data == null) data = AdvantureConfig.data;
-        if (starCount != null && data != null) starCount.text = data.GetStars().ToString();
+        if (starCount != null && data != null) starCount.text = data.GetSceneStars(currentScene) + "/" + nextSceneNeedCount;
     }
 
     public void UpdateChapterDifficulty()
     {
         if (data == null) data = AdvantureConfig.data;
         if (difficulty != null && data != null) difficulty.text = data.hardMode ? "困难" : "普通";
-        if (chapterDifficulty != null && data != null) chapterDifficulty.text = GetChapterDifficulty().ToString();
+        if (chapterDifficulty != null && data != null) chapterDifficulty.text = GetChapterDifficulty() + (data.hardMode ? " +2" : "");
     }
 
     private int GetChapterDifficulty()
     {
-        return data != null ? data.GetSceneStars(currentScene) : 0;
+        return Mathf.Max(0, Array.IndexOf(Chapters, currentScene)) + 1;
     }
 
         private void InitScene()

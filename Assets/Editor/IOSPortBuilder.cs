@@ -30,7 +30,7 @@ public static class IOSPortBuilder
                 ? BuildOptions.CleanBuildCache | BuildOptions.DetailedBuildReport
                 : BuildOptions.None;
             BuildReport report = BuildPipeline.BuildPlayer(
-                new[] { "Assets/Scenes/level0.unity" },
+                new[] { "Assets/Scenes/level0.unity", "Assets/Scenes/level1.unity" },
                 outPath,
                 BuildTarget.iOS,
                 buildOptions
@@ -209,7 +209,7 @@ public static class IOSPortBuilder
         }
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.iOS, bundleId);
         PlayerSettings.productName = "PvZ融合版";
-        PlayerSettings.bundleVersion = "2.0.4";
+        PlayerSettings.bundleVersion = "4.2.0";
         PlayerSettings.iOS.buildNumber = "1";
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.iOS, ScriptingImplementation.IL2CPP);
         PlayerSettings.SetArchitecture(BuildTargetGroup.iOS, 1);

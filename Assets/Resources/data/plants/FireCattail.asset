@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 40
     maxHealth: 300
     cd: 50
-    cost: 225
+    cost: 275
   notes: 火焰猫尾草
   layer: Default
   categories:

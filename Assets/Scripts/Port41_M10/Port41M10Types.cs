@@ -177,8 +177,21 @@ public enum ParticleType
     Fume_squash = 169,
     IceImpact = 170,
     BombCloud_white_poison = 171,
-    Miasma = 224,
-    Miasma2 = 225
+    WhiteBombCloud = 172,
+    BombCloud_vision_hole = 173,
+    Doom_yellow = 174,
+    Doom_ultiHypno = 175,
+    Doom_portal = 176,
+    Doom_fire = 177,
+    Doom_nuclear = 178,
+    Doom_nuclear2 = 179,
+    Doom_fire_big = 180,
+    Doom_portal_big = 181,
+    IceDoom_big = 182,
+    Miasma = 183,
+    Miasma2 = 184,
+    Doom_shader = 185,
+    External = -1,
 }
 
 public enum GridItemType
@@ -394,7 +407,8 @@ public enum MusicType
     NightSnow = 24,
     NightSnow_drum = 25,
     HorseBoss = 26,
-    SeaBoss = 27
+    SeaBoss = 27,
+    BossJacksonDriver = 28
 }
 
 public enum Team

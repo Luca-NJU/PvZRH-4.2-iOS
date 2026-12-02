@@ -40,14 +40,14 @@ namespace GameLevel.EventNodes
         {
             affected = Board.Instance;
             if (affected != null)
-                affected.freezeWaveCountdown = Input("暂停", true);
+                affected.eventWaveCountdownPaused = Input("暂停", true);
             Complete(affected != null);
         }
         public override PortDefinition[] GetInputPorts() => new[] { InputPort("触发"), InputPort("暂停", PortType.Bool) };
         public override PortDefinition[] GetOutputPorts() => new[] { OutputPort("完成"), OutputPort("失败") };
         public override void OnRuntimeStopped()
         {
-            if (affected != null) affected.freezeWaveCountdown = false;
+            if (affected != null) affected.eventWaveCountdownPaused = false;
             affected = null;
         }
     }

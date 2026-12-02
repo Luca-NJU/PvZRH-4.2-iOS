@@ -10,11 +10,11 @@ public class JackboxJumpZombie : SuperPogoZombie
         base.Awake();
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        _portActionTimer -= Time.deltaTime;
+        _portActionTimer -= dt;
         if (_portActionTimer <= 0f && transform.position.x < 5.5f && transform.position.x > -7f)
         {
             _portActionTimer = 99f;

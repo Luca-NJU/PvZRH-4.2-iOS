@@ -31,8 +31,8 @@ namespace GameLevel.EventNodes
     {
         [SerializeReference]
         public object buff;
-        public string trigger_PortName;
-        public string onSuccess_PortName;
+        public string trigger_PortName = "触发";
+        public string onSuccess_PortName = "成功";
 
         public GetTravelBuffNode()
         {
@@ -46,15 +46,15 @@ namespace GameLevel.EventNodes
                 else if (buff is InvestBuff ib) TravelMgr.Instance.GetInvestBuff(ib);
                 else if (buff is int id) TravelMgr.Instance.GetNormalBuff(id);
             }
-            TriggerConnectedNodes(string.IsNullOrEmpty(onSuccess_PortName) ? "onSuccess" : onSuccess_PortName);
+            TriggerConnectedNodes(string.IsNullOrEmpty(onSuccess_PortName) ? "成功" : onSuccess_PortName);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[] { InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger") };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(onSuccess_PortName) ? "onSuccess" : onSuccess_PortName, PortType.Trigger, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(onSuccess_PortName) ? "成功" : onSuccess_PortName, legacyName: "onSuccess") };
         }
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {

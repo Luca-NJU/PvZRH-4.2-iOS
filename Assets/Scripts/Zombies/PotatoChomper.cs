@@ -32,10 +32,16 @@ public class PotatoChomper : Chomper
 
 	public override void DieEvent(DieReason reason = DieReason.Default)
 	{
+		Explode();
 		Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
-		AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, 1800, thePlantType);
 		ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, origin, 11);
 		GameAPP.PlaySound(47);
 		ScreenShake.TriggerShake(0.15f);
+	}
+
+	private void Explode()
+	{
+		Vector3 origin = shadow != null ? shadow.transform.position : transform.position;
+		AoeDamage.SmallBombPotato(origin, 1f, zombieLayer, thePlantRow, 1800, thePlantType);
 	}
 }

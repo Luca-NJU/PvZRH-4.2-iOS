@@ -125,10 +125,17 @@ namespace AutoChess
         }
         private Dictionary<int, float> GetCostProbabilities(int playerLevel)
         {
-            if (playerLevel <= 3) return new Dictionary<int, float> { { 1, 0.75f }, { 2, 0.20f }, { 3, 0.05f } };
-            if (playerLevel <= 5) return new Dictionary<int, float> { { 1, 0.45f }, { 2, 0.30f }, { 3, 0.15f }, { 4, 0.08f }, { 5, 0.02f } };
-            if (playerLevel <= 7) return new Dictionary<int, float> { { 1, 0.25f }, { 2, 0.30f }, { 3, 0.25f }, { 4, 0.15f }, { 5, 0.05f } };
-            return new Dictionary<int, float> { { 1, 0.15f }, { 2, 0.20f }, { 3, 0.30f }, { 4, 0.25f }, { 5, 0.10f } };
+            return playerLevel switch
+            {
+                <= 3 => new Dictionary<int, float> { { 1, 1.00f } },
+                4 => new Dictionary<int, float> { { 1, 0.65f }, { 2, 0.25f }, { 3, 0.10f } },
+                5 => new Dictionary<int, float> { { 1, 0.45f }, { 2, 0.33f }, { 3, 0.20f }, { 4, 0.02f } },
+                6 => new Dictionary<int, float> { { 1, 0.30f }, { 2, 0.40f }, { 3, 0.25f }, { 4, 0.05f } },
+                7 => new Dictionary<int, float> { { 1, 0.19f }, { 2, 0.30f }, { 3, 0.40f }, { 4, 0.10f }, { 5, 0.01f } },
+                8 => new Dictionary<int, float> { { 1, 0.18f }, { 2, 0.25f }, { 3, 0.32f }, { 4, 0.22f }, { 5, 0.03f } },
+                9 => new Dictionary<int, float> { { 1, 0.15f }, { 2, 0.20f }, { 3, 0.25f }, { 4, 0.30f }, { 5, 0.10f } },
+                _ => new Dictionary<int, float> { { 1, 0.05f }, { 2, 0.10f }, { 3, 0.20f }, { 4, 0.40f }, { 5, 0.25f } },
+            };
         }
         public string GetProbabilityDistribution()
         {
@@ -159,13 +166,8 @@ namespace AutoChess
         }
         private void LoadAllPlantsFromCode()
         {
-            AddPlantToPool(new Sunflower());
-            AddPlantToPool(new ElectricOnion());
-            AddPlantToPool(new Garlicfume());
-            AddPlantToPool(new JalaCaltrop());
-            AddPlantToPool(new GoldCorn());
-            AddPlantToPool(new IceScaredy());
-            AddPlantToPool(new JackboxStar());
+            foreach (var plant in AutoChessCatalogPlants.CreateAll60())
+                AddPlantToPool(plant);
         }
         public void OnRoundStart()
         {

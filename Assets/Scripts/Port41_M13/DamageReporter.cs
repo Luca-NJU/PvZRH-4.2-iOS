@@ -155,7 +155,7 @@ public class DamageReporter
 
         if (target != null && target.thePlantHealth < target.thePlantMaxHealth)
         {
-            int healAmt = Mathf.Max(1, Mathf.RoundToInt(health));
+            int healAmt = Mathf.Max(1, (int)health);
             Action heal = () =>
             {
                 if (target != null && target.thePlantHealth < target.thePlantMaxHealth)

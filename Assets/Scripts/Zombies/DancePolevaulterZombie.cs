@@ -30,7 +30,9 @@ public class DancePolevaulterZombie : PolevaulterZombie
 		}
 	}
 
-	private void SpawnDancer(int row, float x)
+	private void SpawnDancer(int row, float x) => SetZombie(row, 7, x);
+
+	protected virtual void SetZombie(int row, int zombieType, float x)
 	{
 		if (board.isTowerDefense)
 		{
@@ -38,7 +40,7 @@ public class DancePolevaulterZombie : PolevaulterZombie
 			x = shadow.transform.position.x;
 		}
 
-		GameObject dancer = CreateZombie.Instance.SpawnCombatZombie(row, 7, x, isMindControlled);
+		GameObject dancer = CreateZombie.Instance.SpawnCombatZombie(row, zombieType, x, isMindControlled);
 		if (dancer == null || !dancer.TryGetComponent<Zombie>(out var recruit))
 		{
 			return;

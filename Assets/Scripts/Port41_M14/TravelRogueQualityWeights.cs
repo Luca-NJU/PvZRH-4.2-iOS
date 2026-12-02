@@ -37,6 +37,7 @@ using Command = MultipleChoiceMenu3.Command;
 using Option = MultipleChoiceMenu3.Option;
 using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 
+[Serializable]
 public class TravelRogueQualityWeights
 {
     public float[] weights;

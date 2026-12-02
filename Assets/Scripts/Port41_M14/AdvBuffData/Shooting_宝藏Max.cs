@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_宝藏Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13033;
+        public override AdvBuff BuffType => AdvBuff.Shooting_宝藏Max;
         public override string Description => "宝藏-双倍幸运：立即使你当前幸运与幸运值上限翻倍\n若为负数则取绝对值后再翻倍，如-50幸运时：-50→100";
 
         public Shooting_宝藏Max()

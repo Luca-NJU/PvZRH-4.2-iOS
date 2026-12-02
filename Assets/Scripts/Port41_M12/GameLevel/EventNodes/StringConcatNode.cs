@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class StringConcatNode : EventNodeBase
     {
-        public string a_PortName;
-        public string b_PortName;
-        public string result_PortName;
+        public string a_PortName = "A";
+        public string b_PortName = "B";
+        public string result_PortName = "结果";
         private EventNodeBase aSourceNode;
         private string aSourcePort;
         private EventNodeBase bSourceNode;
@@ -44,21 +44,21 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, PortType.String),
-                InputPort(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, PortType.String),
+                InputPort(string.IsNullOrEmpty(a_PortName) ? "A" : a_PortName, PortType.String, legacyName: "a"),
+                InputPort(string.IsNullOrEmpty(b_PortName) ? "B" : b_PortName, PortType.String, legacyName: "b"),
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName, PortType.String),
+                OutputPort(string.IsNullOrEmpty(result_PortName) ? "结果" : result_PortName, PortType.String, legacyName: "result"),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string a = aSourceNode != null ? aSourceNode.ReadPortValue(aSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, string.Empty);
-            string b = bSourceNode != null ? bSourceNode.ReadPortValue(bSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, string.Empty);
+            string a = aSourceNode != null ? aSourceNode.ReadPortValue(aSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(a_PortName) ? "A" : a_PortName, string.Empty);
+            string b = bSourceNode != null ? bSourceNode.ReadPortValue(bSourcePort, string.Empty) : ReadInput(string.IsNullOrEmpty(b_PortName) ? "B" : b_PortName, string.Empty);
             return ConvertValue(string.Concat(a ?? string.Empty, b ?? string.Empty), defaultValue);
         }
         public override void InitializeConnections(EventNodeGraph graph)

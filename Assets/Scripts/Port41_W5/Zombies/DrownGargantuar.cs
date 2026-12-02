@@ -96,6 +96,13 @@ public class DrownGargantuar : Gargantuar
 
     protected override void DieEvent()
     {
+        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (sr.name == "water")
+                sr.sortingOrder = 100;
+            else
+                sr.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+        }
         if (!UsesLegacyRangedAttack)
         {
             GameAPP.PlaySound(43, 0.5f, 1f);

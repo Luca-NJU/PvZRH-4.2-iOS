@@ -8,16 +8,10 @@ public class PenguinZombie : Zombie
         base.Awake();
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         ZombieUpdate();
-    }
-
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        OnFixedUpdate();
     }
 
     public virtual void AnimCrash()
@@ -55,6 +49,13 @@ public class PenguinZombie : Zombie
         if (theStatus != (int)ZombieStatus.Raised) base.Buttered(time, sprite);
     }
 
+    public override void SetFreeze(float time) => SetFreeze(time, 0);
+
+    public override void SetFreeze(float time, int theFreezeLevel)
+    {
+        if (theFreezeLevel > 0) base.SetFreeze(time);
+    }
+
     public virtual void CanAttack()
     {
         if (theStatus == (int)ZombieStatus.Raised) anim?.SetBool("isAttacking", false);
@@ -63,8 +64,9 @@ public class PenguinZombie : Zombie
     public override bool CanAttack(IDamageable target) =>
         theStatus != (int)ZombieStatus.Raised && base.CanAttack(target);
 
-    public virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
+        base.OnFixedUpdate();
         if (GameAPP.theGameStatus != 0 || board == null || theStatus != (int)ZombieStatus.Default ||
             (!IsOnIce() && !HasSnowstorm()))
             return;
@@ -121,31 +123,6 @@ public class PenguinZombie : Zombie
         theHealth -= damage;
     }
 
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
 
     protected override void DieEvent()
     {

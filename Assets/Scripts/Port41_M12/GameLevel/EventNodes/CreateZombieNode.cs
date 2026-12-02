@@ -29,13 +29,13 @@ namespace GameLevel.EventNodes
 {
     public class CreateZombieNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string row_PortName;
-        public string zombieType_PortName;
-        public string isMindControlled_PortName;
-        public string column_PortName;
-        public string onCreated_PortName;
-        public string zombie_PortName;
+        public string trigger_PortName = "触发";
+        public string row_PortName = "行";
+        public string zombieType_PortName = "僵尸类型";
+        public string isMindControlled_PortName = "是否魅惑";
+        public string column_PortName = "列";
+        public string onCreated_PortName = "创建成功";
+        public string zombie_PortName = "僵尸";
         private EventNodeBase rowSourceNode;
         private string rowSourcePort;
         private EventNodeBase zombieTypeSourceNode;
@@ -55,15 +55,15 @@ namespace GameLevel.EventNodes
             createdZombie = null;
             var board = Board.Instance;
             if (board == null || board.createZombie == null || Runtime?.TrySpawnBudget() != true) return;
-            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, ReadInput("行", 0));
-            int column = ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, 0);
-            var type = ReadInput(string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName, (ZombieType)0);
-            bool mindControlled = ReadInput(string.IsNullOrEmpty(isMindControlled_PortName) ? "isMindControlled" : isMindControlled_PortName, false);
+            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, ReadInput("行", 0));
+            int column = ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, 0);
+            var type = ReadInput(string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName, (ZombieType)0);
+            bool mindControlled = ReadInput(string.IsNullOrEmpty(isMindControlled_PortName) ? "是否魅惑" : isMindControlled_PortName, false);
             float fractionalColumn = ReadInput("列（小数）", float.NaN);
             float x = EventCombatOperations.ColumnX(fractionalColumn, column);
             var zombie = board.createZombie.SpawnCombatZombie(row, (int)type, x, mindControlled);
             if (zombie != null && zombie.TryGetComponent(out createdZombie))
-                TriggerConnectedNodes(string.IsNullOrEmpty(onCreated_PortName) ? "onCreated" : onCreated_PortName);
+                TriggerConnectedNodes(string.IsNullOrEmpty(onCreated_PortName) ? "创建成功" : onCreated_PortName);
             else
                 EventNodeDebug.LogWarning($"[CreateZombieNode] 创建僵尸失败，类型：{type}，行：{row}，节点ID: {nodeId}");
         }
@@ -71,11 +71,11 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName, PortType.ZombieType),
-                InputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(isMindControlled_PortName) ? "isMindControlled" : isMindControlled_PortName, PortType.Bool),
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName, PortType.ZombieType, legacyName: "zombieType"),
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column"),
+                InputPort(string.IsNullOrEmpty(isMindControlled_PortName) ? "是否魅惑" : isMindControlled_PortName, PortType.Bool, legacyName: "isMindControlled"),
                 InputPort("列（小数）", PortType.Float)
             };
         }
@@ -83,13 +83,13 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(onCreated_PortName) ? "onCreated" : onCreated_PortName),
-                OutputPort(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Zombie)
+                OutputPort(string.IsNullOrEmpty(onCreated_PortName) ? "创建成功" : onCreated_PortName, legacyName: "onCreated"),
+                OutputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie")
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            return portName == (string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName) && createdZombie != null
+            return portName == (string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName) && createdZombie != null
                 ? ConvertValue(createdZombie, defaultValue) : defaultValue;
         }
         public override void InitializeConnections(EventNodeGraph graph)

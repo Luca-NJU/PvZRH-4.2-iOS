@@ -47,7 +47,7 @@ namespace GameLevel
         public override void OnBoardStart(Board board)
         {
             base.OnBoardStart(board);
-            if (board != null) board.theSun += board.theSun;
+            if (board != null) board.theSun *= 5;
         }
     }
 }

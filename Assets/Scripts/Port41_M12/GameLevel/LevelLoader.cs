@@ -53,6 +53,9 @@ namespace GameLevel
             LoadPackaged("leveldata/challenge", LevelSource.LegacyText);
             LoadDynamicLevels();
             LoadPredefinedLevels();
+            // Travel 1 keeps its catalog identity while the wave builder selects its hard-land roster.
+            registry.RegisterPredefinedLevel(new LegacyPackagedLevel(LevelType.Challenge,
+                (int)ChallengeLevel.Travel1, "旅行 1", (int)global::SceneType.Day, 10, Array.Empty<int>()));
         }
 
         private void LoadPredefinedLevels()
@@ -262,7 +265,12 @@ namespace GameLevel
             var data = JsonUtility.FromJson<LegacyDocument>(json);
             if (data == null) throw new ArgumentException("Invalid legacy level text.");
             if (data.allowZombies != null && IsScene(data.SceneType) && data.Wave > 0)
-                return new LegacyPackagedLevel(LevelType.Challenge, 1, assetName, data.SceneType, data.Wave, data.allowZombies);
+            {
+                bool drawCards = string.Equals(assetName, "DrawCards", StringComparison.OrdinalIgnoreCase);
+                return new LegacyPackagedLevel(LevelType.Challenge,
+                    drawCards ? (int)ChallengeLevel.DrawCards : (int)ChallengeLevel.Travel1,
+                    assetName, data.SceneType, drawCards ? 100 : data.Wave, data.allowZombies);
+            }
             if (data.zombiesToAppear != null && Enum.IsDefined(typeof(LevelType), data.levelType)
                 && data.levelNumber > 0 && IsScene(data.sceneType) && data.maxWave > 0)
                 return new LegacyPackagedLevel((LevelType)data.levelType, data.levelNumber, assetName,

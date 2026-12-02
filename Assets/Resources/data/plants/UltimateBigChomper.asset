@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 8000
     cd: 7.5
-    cost: 625
+    cost: 675
   notes: 究极灯笼巨嘴花
   layer: Default
   categories:

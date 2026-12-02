@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 100
     maxHealth: 3000
     cd: 7.5
-    cost: 300
+    cost: 325
   notes: 橄榄大喷菇
   layer: Default
   categories:

@@ -26,7 +26,7 @@ public static class Port41Round18Tests
 
     private static IEnumerator TestGameplayLive()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E21-mode-data-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E21-mode-data-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         var travelRoot = new GameObject("E21 travel equipment owner");
         var runField = typeof(TravelRogueManager).GetField("run", BindingFlags.Static | BindingFlags.NonPublic);

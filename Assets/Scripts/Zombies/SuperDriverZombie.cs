@@ -34,7 +34,7 @@ public class SuperDriverZombie : DriverZombie
 		}
 	}
 
-	protected override void DriverPositionUpdate() => PositionUpdate();
+	protected override void DriverPositionUpdate() => PositionUpdate(Time.deltaTime);
 
 	public override void KillByCaltrop()
 	{
@@ -74,8 +74,13 @@ public class SuperDriverZombie : DriverZombie
 		Object.Instantiate(position: new Vector2(vector.x, vector.y + 0.6f), original: GameAPP.particlePrefab[36], rotation: Quaternion.identity, parent: board.transform);
 	}
 
-	protected override void PositionUpdate()
+	protected override void PositionUpdate(float dt)
 	{
+		if (beforeDying)
+		{
+			if (TryGetComponent<Rigidbody2D>(out var body)) body.velocity = Vector2.zero;
+			return;
+		}
 		float speed = currentSpeed;
 		if (transform.childCount > 4 && board != null && board.iceRoadX != null &&
 			theZombieRow >= 0 && theZombieRow < board.iceRoadX.Length &&

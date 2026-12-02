@@ -6,20 +6,20 @@ namespace GameLevel.EventNodes
     {
         public OnPlantDieNode() { }
 
-        public string trigger_PortName;
-        public string plant_PortName;
+        public string trigger_PortName = "触发";
+        public string plant_PortName = "植物";
 
         private Plant currentPlant;
 
-        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "完成" : trigger_PortName;
-        private string EntityPort => string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName;
+        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName;
+        private string EntityPort => string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName;
 
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(TriggerPort, PortType.Trigger),
-            OutputPort(EntityPort, PortType.Plant)
+            OutputPort(TriggerPort, PortType.Trigger, legacyName: "完成"),
+            OutputPort(EntityPort, PortType.Plant, legacyName: "plant")
         };
 
         public override void Execute()

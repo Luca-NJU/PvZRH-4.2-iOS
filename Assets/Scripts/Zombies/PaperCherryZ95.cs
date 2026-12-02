@@ -133,20 +133,20 @@ public class PaperCherryZ95 : PaperZombie
 		}
 	}
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		base.Update();
+		base.Tick(dt);
 		if (theStatus == 6)
 		{
-			ZombieShootUpdate();
+			ZombieShootUpdate(dt);
 		}
 	}
 
-	private void ZombieShootUpdate()
+	private void ZombieShootUpdate(float dt)
 	{
 		if (GameAPP.theGameStatus == 0 && !beforeDying)
 		{
-			theZombieAttackCountDown -= Time.deltaTime;
+			theZombieAttackCountDown -= dt;
 			if (theZombieAttackCountDown < 0f)
 			{
 				theZombieAttackCountDown = theZombieAttackInterval;

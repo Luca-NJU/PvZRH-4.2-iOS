@@ -33,6 +33,7 @@ namespace GameLevel
     {
         private readonly List<SavePlantData> savePlantDatas = new List<SavePlantData>();
         private int saveWave;
+        private int retriesRemaining;
 
         protected override ChallengeLevel Level => (ChallengeLevel)183;
         public override int MaxWave => 40;
@@ -73,11 +74,12 @@ namespace GameLevel
 
         public override bool GameOver(Board board)
         {
-            if (board == null) return true;
+            if (board == null || saveWave == 0 || retriesRemaining == 0) return true;
+            retriesRemaining--;
+            board.theWave = saveWave;
             new Random_规则之力().OnSelect(board);
             foreach (var p in Lawnf.GetAllPlants(board)) p?.Die();
             foreach (var sp in savePlantDatas) sp?.SetPlant();
-            board.theWave = saveWave;
             InGameText.Instance?.ShowText("有僵尸进家了，但是邪恶猫瓜将你回溯到上一个记录点\n但可能没收了一些东西", 3f, -400f);
             TravelMgr.Instance?.GetDebuff(29);
             return false;
@@ -111,18 +113,34 @@ namespace GameLevel
             base.OnBoardStart(board);
             savePlantDatas.Clear();
             saveWave = 0;
+            retriesRemaining = 5;
             if (SeedLibrary.Instance != null)
             {
-                SeedLibrary.Instance.CreateNewTypeofCards("SuperCards", new List<PlantType>
-                {
-                    (PlantType)1098, (PlantType)1099, (PlantType)1164, (PlantType)1186, (PlantType)1115
-                }, null, true, "超级植物");
+                SeedLibrary.Instance.CreateNewTypeofCards("SuperCards",
+                    Lawnf.GetAllPlantTypes().FindAll(type => Lawnf.IsSuperPlant((int)type)),
+                    ConfigureCountermeasureCard, true, "超级植物");
                 SeedLibrary.Instance.CreateNewTypeofCards("CountermeasureCards", new List<PlantType>
                 {
+                    (PlantType)1098, (PlantType)1099, (PlantType)1164, (PlantType)1186, (PlantType)1115
+                }, ConfigureCountermeasureCard, true, "对策植物");
+                SeedLibrary.Instance.CreateNewTypeofCards("OnceCards", new List<PlantType>
+                {
                     (PlantType)1179, (PlantType)255, (PlantType)1040, (PlantType)1002, (PlantType)1242, (PlantType)1214, (PlantType)1332
-                }, null, true, "对策植物");
+                }, card =>
+                {
+                    card.theSeedCost = 0;
+                    card.fullCD = card.CD = 180f;
+                    card.plantAction = plant => plant.ModifyDamage(PlantDamageAdder.纯粹的数值, 10f);
+                }, true, "核弹");
             }
             EventManager.AddListener(GameEvent.BoardWaveAdd, SavePlants, board);
+        }
+
+        private static void ConfigureCountermeasureCard(CardUI card)
+        {
+            var data = PlantDataManager.GetPlantData(card.theSeedType);
+            card.theSeedCost = Mathf.RoundToInt(data.cardPrice);
+            card.fullCD = card.CD = data.coolDownTime * 0.5f;
         }
 
         public override void ReinforceZombie(Zombie zombie)
@@ -134,9 +152,9 @@ namespace GameLevel
 
         private void SavePlants()
         {
-            savePlantDatas.Clear();
             var board = Board.Instance;
-            if (board == null) return;
+            if (board == null || (board.theWave != 10 && board.theWave != 20 && board.theWave != 30)) return;
+            savePlantDatas.Clear();
             saveWave = board.theWave;
             foreach (var p in Lawnf.GetAllPlants(board))
                 if (p != null) savePlantDatas.Add(new SavePlantData(p));

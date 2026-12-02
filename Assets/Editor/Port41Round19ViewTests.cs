@@ -47,7 +47,7 @@ public static class Port41Round19ViewTests
         scaler.referenceResolution = new Vector2(1920f, 1080f);
         Rect safe = new Rect(68, 23, 1939, 1481);
         using var viewport = IOSDisplayAdapter.UseEditorViewport(safe, 2048, 1536);
-        string sandbox = Path.Combine(Application.persistentDataPath, "E22-views-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E22-views-" + Guid.NewGuid().ToString("N"));
         using var saves = EvolutionSaveProfiles.UseTestDirectory(sandbox, _ => { });
         try
         {
@@ -55,12 +55,12 @@ public static class Port41Round19ViewTests
             yield return null;
             Require(plants.window.currentPlantType == MixData.PlantType.Peashooter &&
                 HasPortrait(plants.window.background.transform) &&
-                AlmanacMgr.TryGetPlantInfo(0, out var pea) &&
-                plants.window.showedPlantIntroduce.text == AlmanacMgr.GetDisplayDescription(pea),
+                AlmanacMgr.TryGetLatestPlantInfo(0, out var pea) &&
+                plants.window.showedPlantIntroduce.text == AlmanacMgr.GetLatestDisplayDescription(pea),
                 "E22 the real plant almanac opens with the localized Peashooter and portrait.");
             plants.window.InitWindow(MixData.PlantType.SunFlower);
             Require(HasPortrait(plants.window.background.transform) &&
-                plants.window.showedPlantName.Any(label => label != null && label.text.StartsWith(AlmanacMgr.GetPlantName(1), StringComparison.Ordinal)),
+                plants.window.showedPlantName.Any(label => label != null && label.text.StartsWith(AlmanacMgr.GetLatestPlantName(1), StringComparison.Ordinal)),
                 "E22 planting almanac card selection changes the name and preview.");
             plants.PopMenu();
 
@@ -95,7 +95,7 @@ public static class Port41Round19ViewTests
             Require(offers.windows.Where(window => window != null && window.isActiveAndEnabled).All(option =>
                 option.title != null && option.title.text == option.buffType.ToString()
                 && option.introduce.text == EveBuffData.GetDescription(option.buffType)
-                && HasPortrait(option.axis.parent.Find("Background"))),
+                && HasPortrait(option.axis)),
                 "E22 Eve cards use the offered real data and portraits.");
             var first = offers.windows.First(item => item != null && item.isActiveAndEnabled);
             offers.SelectOption(first);
@@ -106,7 +106,7 @@ public static class Port41Round19ViewTests
             yield return null;
             Require(loadout.options.Where(window => window != null && window.isActiveAndEnabled).All(option =>
                 option.set && option.title != null && !string.IsNullOrEmpty(option.title.text)
-                && option.introduce.text.Contains("伤害") && HasPortrait(option.axis.parent.Find("Background"))),
+                && option.introduce.text.Contains("伤害") && HasPortrait(option.axis)),
                 "E22 shooting weapon slots use registered weapon data and plant portraits.");
             loadout.PopMenu();
 
@@ -172,6 +172,6 @@ public static class Port41Round19ViewTests
     }
 
     private static bool HasPortrait(Transform frame) =>
-        frame != null && frame.Find("Almanac portrait")?.GetComponent<Image>() is Image image &&
+        frame != null && (frame.Find("PreviewImage") ?? frame.Find("Almanac portrait"))?.GetComponent<Image>() is Image image &&
         image.enabled && image.sprite != null && !image.raycastTarget;
 }

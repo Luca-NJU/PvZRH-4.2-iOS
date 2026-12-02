@@ -8,6 +8,7 @@ public class ZombieDuck : Zombie
 			anim.Play("swim");
 			anim.SetBool("inWater", value: true);
 			inWater = true;
+			AdjustPosition();
 			SetMaskLayer();
 		}
 	}

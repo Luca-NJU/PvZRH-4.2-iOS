@@ -232,7 +232,10 @@ public class AlmanacPlantMenu : AlmanacSecondMenu
 
     private void RefreshCards()
     {
-        var entries = GameAPP.plantPrefab.GetRegisteredIds().Select(id => (PlantType)id).Where(activeFilter);
+        var entries = GameAPP.plantPrefab.GetRegisteredIds()
+            .Where(id => id != 217 && id != 3000)
+            .Select(id => (PlantType)id)
+            .Where(activeFilter);
         if (query.Length > 0)
             entries = int.TryParse(query, out int id) ? entries.Where(type => (int)type == id)
                 : entries.Where(type => MatchesName(type, query) || type.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);

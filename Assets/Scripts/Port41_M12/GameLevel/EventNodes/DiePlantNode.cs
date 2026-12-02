@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class DiePlantNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string plant_PortName;
-        public string onCompleted_PortName;
+        public string trigger_PortName = "触发";
+        public string plant_PortName = "植物";
+        public string onCompleted_PortName = "死亡完成";
         private EventNodeBase plantSourceNode;
         private string plantSourcePort;
         private List<EventNodeBase> onCompletedTargets = new List<EventNodeBase>();
@@ -42,7 +42,7 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            var p = plantSourceNode != null ? plantSourceNode.ReadPortValue<Plant>(plantSourcePort, null) : ReadInput<Plant>(string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName, null);
+            var p = plantSourceNode != null ? plantSourceNode.ReadPortValue<Plant>(plantSourcePort, null) : ReadInput<Plant>(string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName, null);
             if (p != null) p.Die();
             TriggerCompletedPort();
         }
@@ -50,28 +50,28 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName, PortType.Plant)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName, PortType.Plant, legacyName: "plant")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(onCompleted_PortName) ? "onCompleted" : onCompleted_PortName, PortType.Trigger, PortDirection.Output) };
+            return new[] { OutputPort(string.IsNullOrEmpty(onCompleted_PortName) ? "死亡完成" : onCompleted_PortName, legacyName: "onCompleted") };
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);
             cachedGraph = graph;
             if (graph == null) return;
-            var ps = graph.GetSourceNodes(nodeId, string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName);
+            var ps = graph.GetSourceNodes(nodeId, string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName);
             plantSourceNode = ps.Count > 0 ? ps[0].sourceNode : null; plantSourcePort = ps.Count > 0 ? ps[0].sourcePortName : null;
-            onCompletedTargets = graph.GetConnectedNodes(nodeId, string.IsNullOrEmpty(onCompleted_PortName) ? "onCompleted" : onCompleted_PortName);
+            onCompletedTargets = graph.GetConnectedNodes(nodeId, string.IsNullOrEmpty(onCompleted_PortName) ? "死亡完成" : onCompleted_PortName);
         }
         private void TriggerCompletedPort()
         {
             var g = cachedGraph ?? ownerGraph;
             if (g == null) return;
-            foreach (var n in g.GetConnectedNodes(nodeId, string.IsNullOrEmpty(onCompleted_PortName) ? "onCompleted" : onCompleted_PortName))
+            foreach (var n in g.GetConnectedNodes(nodeId, string.IsNullOrEmpty(onCompleted_PortName) ? "死亡完成" : onCompleted_PortName))
                 n?.Run();
         }
     }

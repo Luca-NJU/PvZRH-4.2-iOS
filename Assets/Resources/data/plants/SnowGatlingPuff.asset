@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 300
     cd: 30
-    cost: 125
+    cost: 175
   notes: 寒冰机枪小喷菇
   layer: Default
   categories:

@@ -1388,13 +1388,13 @@ MonoBehaviour:
   - {fileID: 4887312969816373}
   changeSprites2: []
   shoot: {fileID: 0}
-  theHealth: 270
-  theMaxHealth: 270
+  theHealth: 90000
+  theMaxHealth: 90000
   theFirstArmorHealth: 0
   theFirstArmorMaxHealth: 0
   theSecondArmorHealth: 0
   theSecondArmorMaxHealth: 0
-  theAttackDamage: 50
+  theAttackDamage: 500
   level: 1
   freezeMaxLevel: 100
   theZombieRow: 0

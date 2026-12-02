@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 300
     cd: 30
-    cost: 100
+    cost: 150
   notes: 雪棘莲
   layer: Default
   categories: []

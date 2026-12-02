@@ -50,26 +50,20 @@ public class RandomPlaceCard : SpecialCard
 {
     public bool plant;
 
-    public RandomPlaceCard()
+    public override void ClickedEvent()
     {
-    }
-                    public override void ClickedEvent()
-    {
+        DeferCooldown = true;
         if (!TryActivate()) return;
+        var manager = PVPRandomManager.Instance;
         var board = Board.Instance;
-        int cost = Mathf.Max(0, theSeedCost);
-        if (board == null || board.theSun < cost)
+        if (manager == null || board == null || manager.board != board || board.over
+            || GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame) return;
+        if (plant)
         {
-            GameAPP.PlaySound(29);
-            return;
+            if (!manager.PlayerSetPlant()) return;
         }
-        board.UseSun(cost);
-        int row = UnityEngine.Random.Range(0, Mathf.Max(1, board.roadNum));
-        int col = UnityEngine.Random.Range(0, Mathf.Max(1, board.columnNum));
-        if (plant && board.createPlant != null)
-            board.createPlant.SetPlant(col, row, UnityEngine.Random.Range(0, 12), isFreeSet: true);
-        else if (!plant && CreateZombie.Instance != null)
-            CreateZombie.Instance.SetZombie(0, row, UnityEngine.Random.Range(0, 8));
-        GameAPP.PlaySound(26);
+        else manager.PlayerSetZombie();
+        board.UseSun(theSeedCost);
+        StartCooldown();
     }
 }

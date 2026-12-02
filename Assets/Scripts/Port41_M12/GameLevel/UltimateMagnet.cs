@@ -61,7 +61,7 @@ namespace GameLevel
             base.OnAnimUIOver(board);
             CreatePlant.Instance?.SetPlant(8, 0, 30);
             for (int i = 0; i < 4; i++)
-                CreateZombie.Instance?.SetZombie(0, i % Mathf.Max(1, board?.roadNum ?? 5), 210, 9.9f);
+                CreateZombie.Instance?.SetZombie(0, 0, 210, 9.9f);
         }
     }
 }

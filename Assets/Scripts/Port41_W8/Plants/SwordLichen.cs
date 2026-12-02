@@ -40,7 +40,7 @@ public class SwordLichen : Lichen
                 _portAttackTimer = 0f;
                 if (FindNearestZombieInRange(14f, false) != null)
                 {
-                    { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
+                    { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
                 }
             }
         }
@@ -85,7 +85,7 @@ public class SwordLichen : Lichen
         }
         if (zombie != null && zombie.theStatus != 1)
         {
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 260));
+            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 260));
         }
     }
 
@@ -94,7 +94,7 @@ public class SwordLichen : Lichen
         if (board == null) return;
         var token = this.GetCancellationTokenOnDestroy();
         if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 300);
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
         {
             if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 3.5f)

@@ -79,7 +79,7 @@ public class UltimatePortalNut : WallNut
     public override bool OnClicked(Mouse mouse)
     {
         OpenBlackHole();
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
         var a = anim; if (a != null) a.SetTrigger("shoot");
         return true;
     }
@@ -131,7 +131,7 @@ public class UltimatePortalNut : WallNut
             : new GameObject("BlackHole").AddComponent<BlackHole>();
         bh.transform.position = center;
         bh.nut = true;
-        bh.theDamage = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120);
+        bh.theDamage = Port41ContentBootstrap.GetPlantAttackDamage(this, 120);
         blackHoles.Add(bh);
         float t = 0f;
         while (t < 3f && bh != null)

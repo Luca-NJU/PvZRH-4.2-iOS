@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 30
-    cost: 225
+    cost: 175
   notes: 仙人掌窝瓜
   layer: Default
   categories: []

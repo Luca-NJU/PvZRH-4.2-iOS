@@ -152,6 +152,21 @@ public static class Port41Round24SurrogatePlayTests
             int columns = board.SceneLayout.Columns, rows = board.SceneLayout.Rows;
             int DistinctCells() => Lawnf.GetAllPlants(board).Select(actor => (actor.thePlantColumn, actor.thePlantRow)).Distinct().Count();
             Require(DistinctCells() == columns * rows, "E27 Bejeweled opens with every playable cell occupied.");
+
+            var opening = new[]
+            {
+                (column: 0, row: 0, type: MixData.PlantType.WallNut),
+                (column: 1, row: 0, type: MixData.PlantType.WallNut),
+                (column: 2, row: 0, type: MixData.PlantType.FumeShroom),
+                (column: 2, row: 1, type: MixData.PlantType.WallNut)
+            };
+            foreach (var tile in opening)
+            {
+                board.gridSystem.GetGrid(tile.column, tile.row).plants.Single().Die((int)DieReason.Hid);
+                Require(board.createPlant.SetPlant(tile.column, tile.row, (int)tile.type, isFreeSet: true) != null,
+                    $"E27 places the {tile.type} fixture at ({tile.column},{tile.row}).");
+            }
+            yield return null;
             capture("r24-bejeweled-opening");
 
             int balance = board.theSun;
@@ -166,7 +181,7 @@ public static class Port41Round24SurrogatePlayTests
             yield return WaitFor(() => manager.combo > 0
                 && (board.theSun >= balance + 25
                     || Object.FindObjectsOfType<Coin>().Any(c => c != null && c.theCoinType == (int)ItemType.NormalSun)),
-                "a real upward cell swipe clears the opening triple and spawns sun reward");
+                "a real upward cell swipe completes the Wall-nut triple and spawns a sun reward");
             if (board.theSun < balance + 25)
             {
                 var sunCoin = Object.FindObjectsOfType<Coin>().FirstOrDefault(c => c != null && c.theCoinType == (int)ItemType.NormalSun);
@@ -203,12 +218,21 @@ public static class Port41Round24SurrogatePlayTests
             yield return WaitFor(() =>
             {
                 melon = manager.GetComponentsInChildren<FruitObject>().FirstOrDefault(fruit =>
-                    fruit != null
+                    fruit != null && fruit.rb != null && fruit.rb.velocity.y > 0f
                     && fruit.GetComponentInChildren<SpriteRenderer>()?.sprite != null
+                    && camera.WorldToViewportPoint(fruit.transform.position).x > .1f
+                    && camera.WorldToViewportPoint(fruit.transform.position).x < .9f
                     && camera.WorldToViewportPoint(fruit.transform.position).y > .3f
                     && camera.WorldToViewportPoint(fruit.transform.position).y < .7f);
                 return melon != null;
             }, "the ordinary spawn cadence launches a visible fruit into the playable view", 6f);
+            // Measure one real swipe on this fruit without an unrelated miss or bomb changing the score.
+            manager.enabled = false;
+            foreach (var other in manager.GetComponentsInChildren<FruitObject>())
+                if (other != melon) other.gameObject.SetActive(false);
+            foreach (var bomb in manager.GetComponentsInChildren<FruitBomb>())
+                bomb.gameObject.SetActive(false);
+            int expectedScore = melon.scoreValue;
             slicedEffect = melon.slicedPrefab != null ? melon.slicedPrefab.name + "(Clone)" : null;
             capture("r24-fruit-ninja-opening");
             float balance = session.Lawn.thePoints;
@@ -227,7 +251,8 @@ public static class Port41Round24SurrogatePlayTests
                 yield return null;
             }
             bool sliced = melon == null || !melon.gameObject.activeInHierarchy;
-            Require(sliced && session.Lawn.thePoints > balance,
+            Require(sliced && expectedScore > 0 && session.Lawn.thePoints == balance + expectedScore
+                && (slicedEffect == null || manager.transform.Find(slicedEffect) != null),
                 $"E27 a real swipe slices the moving opening fruit and scores; sliced={sliced}, score={session.Lawn.thePoints - balance}.");
             capture("r24-fruit-ninja-sliced");
             input.End(point);

@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_业火3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13036;
+        public override AdvBuff BuffType => AdvBuff.Shooting_业火3;
         public override string Description => "不朽-业火：业火的冷却和击杀冷却降低50%";
 
         public Shooting_业火3()

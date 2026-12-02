@@ -56,13 +56,17 @@ public class GoldGargantuar : Gargantuar
         yield return new WaitForSeconds(0.4f);
         if (theHealth <= 0 && theStatus != 1) Die();
     }
-    public virtual void CrashPlant()
+    public override void CrashPlant(Plant plant, bool crash = true)
     {
-        if (theStatus == 1 || board == null) return;
-        foreach (var p in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(transform.position.x), theZombieRow))
+        if (plant == null || TryProtectCrushedPlant(plant)) return;
+        if (!crash)
         {
-            if (p != null) { p.TakeDamage(20); break; }
+            plant.FlashOnce();
+            plant.TakeDamage(Mathf.Max(300, theAttackDamage * Mathf.Max(1, theAttackCount)));
+            return;
         }
+        GameAPP.PlaySound(Random.Range(8, 10), 0.5f, 1f);
+        plant.Crashed(this);
     }
     public virtual void EndABigger()
     {
@@ -133,37 +137,14 @@ public class GoldGargantuar : Gargantuar
     }
     public virtual void SetWeapon() { }
 
+    public override void SetMindControl(bool mustControl = false) { }
+    public override void SetMindControl(int controlLevel) { }
+
     public virtual void StartBigger()
     {
         wudi = true;
         bigCrash = true;
         bigger = StartCoroutine(Bigger());
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
     }
 
     protected override void BodyTakeDamage(int theDamage)

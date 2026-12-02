@@ -60,22 +60,32 @@ public class KelpEffect : ZombieEffect
 
     public KelpEffect(Zombie zombie, float duration)
     {
+        this.zombie = zombie;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.Kelp, out var prev) && prev is KelpEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
+        this.duration = duration;
+        totalDuration = Mathf.Max(0f, duration);
     }
     public override void OnRemove()
     {
         base.OnRemove();
     }
-                    public override void OnStart()
+    public override void OnStart()
     {
+        base.OnStart();
         if (zombie == null || zombie.theStatus == 1) return;
-        zombie.theSpeed = Mathf.Min(zombie.theSpeed, 0.25f);
         if (kelp != null) kelp.SetActive(true);
         CreateParticle.SetParticle(32, zombie.transform.position, Mathf.Clamp(zombie.theZombieRow, 0, 5));
         GameAPP.PlaySound(32);
     }
-    public override void OnUpdate()
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
     }
 }

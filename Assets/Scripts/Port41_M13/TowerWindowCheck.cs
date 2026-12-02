@@ -54,9 +54,21 @@ public class TowerWindowCheck : MonoBehaviour
     public TowerWindowCheck()
     {
     }
+    internal static bool IsUnlocked(int number)
+    {
+        var progress = TowerManager.Instance?.Data ?? EvolutionModeSaves.Current.LoadTower();
+        return number >= 1 && number <= Mathf.Max(1, progress?.towerLevel ?? 1);
+    }
+
     private void OnEnable()
     {
-        if (level == null || prize == null) return;
+        if (level == null) return;
+        if (!IsUnlocked(level.buttonNumber))
+        {
+            gameObject.SetActive(false);
+            return;
+        }
+        if (prize == null) return;
         if (TryGetComponent<Graphic>(out var cover)) cover.raycastTarget = false;
         foreach (var graphic in prize.GetComponentsInChildren<Graphic>(true))
             graphic.raycastTarget = false;

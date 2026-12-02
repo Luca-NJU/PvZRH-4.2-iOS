@@ -186,12 +186,13 @@ public class TravelRogueEquipmentRuntime : MonoBehaviour
     {
         if (target == null || target.Plant == null || target.Plant.thePlantHealth <= 0 || amount <= 0f) return;
         var st = State(target);
-        float total = amount + (retainFraction && st != null ? st.healRemainder : 0f);
-        int intHeal = Mathf.FloorToInt(total);
-        if (st != null) st.healRemainder = retainFraction ? total - intHeal : 0f;
-        int missing = Mathf.Max(0, Mathf.FloorToInt(Mathf.Min(cap, target.Plant.thePlantMaxHealth)) - target.Plant.thePlantHealth);
-        int applied = Mathf.Min(intHeal, missing);
-        if (applied > 0) target.Plant.Recover(applied);
+        var plant = target.Plant;
+        float multiplier = HealingMultiplier(plant);
+        float total = Mathf.Min(cap, amount * multiplier + (retainFraction && st != null ? st.healRemainder : 0f));
+        int whole = Mathf.FloorToInt(total + 0.00001f);
+        if (st != null) st.healRemainder = retainFraction ? Mathf.Max(0f, total - whole) : 0f;
+        int heal = Mathf.Min(whole, plant.thePlantMaxHealth - plant.thePlantHealth);
+        if (heal > 0) plant.Recover(Mathf.RoundToInt(heal / multiplier));
     }
     public float HealingMultiplier(Plant plant)
     {
@@ -259,18 +260,20 @@ public class TravelRogueEquipmentRuntime : MonoBehaviour
         if (!InCombat || !(value is DamageInfo info) || info.damage <= 0
             || info.zombie == null || info.zombie.board != board) return;
         EnsureBattle();
-        if (Battle != null)
-            Battle.pendingSupportDamage += info.damage;
+        var battle = Battle;
+        if (battle == null || info.zombie.isMindControlled) return;
         CollectPlants();
-        for (int i = 0; i < activePlants.Count; i++)
+        int scythes = activePlants.Sum(p => Count(p, TravelRogueEquipmentId.BloodScythe, true));
+        int cannons = activePlants.Sum(p => Count(p, TravelRogueEquipmentId.SupportHandCannon, true));
+        if (scythes > 0)
         {
-            var tp = activePlants[i];
-            if (tp == null || tp.Plant == null) continue;
-            if ((PlantType)tp.Plant.thePlantType == info.thePlantType && Count(tp, TravelRogueEquipmentId.BloodScythe, true) > 0)
-            {
-                int power = Count(tp, TravelRogueEquipmentId.BloodScythe, true);
-                HealCapped(tp, info.damage * 0.04f * power, tp.Plant.thePlantMaxHealth, true);
-            }
+            if (battle.pendingHealDamage <= 0) battle.healReady = battle.time + 1f;
+            battle.pendingHealDamage += (double)info.damage * scythes;
+        }
+        if (cannons > 0)
+        {
+            if (battle.pendingSupportDamage <= 0) battle.supportReady = battle.time + 1f;
+            battle.pendingSupportDamage += (double)info.damage * cannons;
         }
     }
     public void RefreshGlobalStats()
@@ -299,13 +302,36 @@ public class TravelRogueEquipmentRuntime : MonoBehaviour
     }
     private void SettleDamageRecovery(List<TravelRoguePlant> plants)
     {
-        if (Battle == null || plants == null || plants.Count == 0) return;
-        double pool = Battle.pendingSupportDamage;
-        if (pool <= 0.0) return;
-        Battle.pendingSupportDamage = 0.0;
-        float healEach = (float)Math.Min(500.0, pool * 0.05 / plants.Count);
-        for (int i = 0; i < plants.Count; i++)
-            HealCapped(plants[i], healEach, plants[i].Plant != null ? plants[i].Plant.thePlantMaxHealth : 1000f, true);
+        var battle = Battle;
+        if (battle == null || plants.Count == 0) return;
+        if (battle.pendingHealDamage > 0 && battle.time >= battle.healReady)
+        {
+            int scythes = plants.Sum(p => Count(p, TravelRogueEquipmentId.BloodScythe, true));
+            float share = (float)(battle.pendingHealDamage * 0.01 / plants.Count);
+            battle.pendingHealDamage = 0;
+            if (scythes > 0)
+                foreach (var target in plants)
+                    HealCapped(target, share, target.Plant.thePlantMaxHealth * 0.1f * scythes, true);
+        }
+        if (battle.pendingSupportDamage > 0 && battle.time >= battle.supportReady)
+        {
+            int cannons = plants.Sum(p => Count(p, TravelRogueEquipmentId.SupportHandCannon, true));
+            int pieces = plants.Sum(p => Count(p, TravelRogueEquipmentId.SupportHandCannon));
+            float share = (float)(battle.pendingSupportDamage * 0.01 / plants.Count);
+            battle.pendingSupportDamage = 0;
+            if (cannons == 0) return;
+            float shieldLimit = (Run.nodeIndex + 1) * 1000f * pieces;
+            foreach (var target in plants)
+            {
+                var plant = target.Plant;
+                var state = State(target);
+                float cap = Mathf.Min(plant.thePlantMaxHealth * 0.1f * cannons, Mathf.Max(0f, shieldLimit - plant.shieldHealth));
+                float amount = Mathf.Min(cap, share + state.shieldRemainder);
+                int whole = Mathf.FloorToInt(amount + 0.00001f);
+                state.shieldRemainder = Mathf.Max(0f, amount - whole);
+                if (whole > 0) plant.GetShield(whole);
+            }
+        }
     }
     public float SpeedBonus(TravelRoguePlant plant)
     {
@@ -417,11 +443,8 @@ public class TravelRogueEquipmentRuntime : MonoBehaviour
                 }
                 tp.RefreshStats();
             }
-            if (battle != null && battle.time >= battle.supportReady && battle.pendingSupportDamage > 0)
-            {
-                battle.supportReady = battle.time + 2f;
+            if (battle != null && (battle.pendingHealDamage > 0 || battle.pendingSupportDamage > 0))
                 SettleDamageRecovery(activePlants);
-            }
         }
     }
     private float TimedBonus(TravelRoguePlant plant, TravelRogueEquipmentId id, float cap)

@@ -14,7 +14,6 @@ using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
 using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
 using PlantType = MixData.PlantType;
 using Towards = Corner.Towards;
@@ -63,23 +62,15 @@ public class BaseWindow : UIButton
     protected virtual void Awake()
     {
         anim = GetComponent<Animator>();
-        if (frameImage == null) frameImage = GetComponent<Image>();
+        axis ??= transform.Find("Images/Axis");
+        frameImage ??= transform.Find("Images/Frame")?.GetComponent<Image>() ?? GetComponent<Image>();
     }
     public virtual void OnAnimOver()
     {
         GetComponentInParent<UISafeAreaAdapter>()?.InvalidateLayout();
         onAnimOver?.Invoke();
     }
-    public GameObject ResetPlant(PlantType thePlantType)
-    {
-        if (show != null)
-        {
-            if (Application.isPlaying) Destroy(show);
-            else DestroyImmediate(show);
-            show = null;
-        }
-        return SetPlant(thePlantType);
-    }
+    public GameObject ResetPlant(PlantType thePlantType) => SetPlant(thePlantType);
     public void SetDescription(string text)
     {
         if (introduce == null) return;
@@ -107,15 +98,9 @@ public class BaseWindow : UIButton
     }
     public GameObject SetPlant(PlantType thePlantType)
     {
-        Transform parent = axis != null ? axis : transform;
-        GameObject go = CreatePlant.SetPlantInAlmamac(parent.position, (int)thePlantType);
-        if (go == null) return null;
-        go.transform.SetParent(parent, true);
-        go.transform.position = parent.position;
-        if (go.TryGetComponent<SortingGroup>(out var sg))
-            sg.sortingLayerName = "UI";
-        show = go;
-        return go;
+        var portrait = Round17MenuBindings.GetPlantPortrait((int)thePlantType, 0, composite: true);
+        SetPreviewSprite(portrait);
+        return portrait != null ? PortraitParent.Find("PreviewImage")?.gameObject : null;
     }
     protected void SetChoiceTitle(string value)
     {
@@ -140,30 +125,73 @@ public class BaseWindow : UIButton
 
     public void SetPreviewSprite(Sprite sprite)
     {
-        var background = axis != null ? axis.parent?.Find("Background")?.GetComponent<Image>() : null;
-        Round17MenuBindings.ShowPortrait(axis, sprite, background);
+        var preview = ClearPortrait();
+        if (sprite == null) return;
+
+        Transform parent = PortraitParent;
+        if (preview == null)
+        {
+            var child = new GameObject("PreviewImage", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            child.transform.SetParent(parent, false);
+            preview = child.GetComponent<Image>();
+        }
+        var rect = preview.rectTransform;
+        rect.gameObject.layer = gameObject.layer;
+        rect.SetAsLastSibling();
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(180f, 150f);
+        rect.localScale = Vector3.one;
+        rect.localRotation = Quaternion.identity;
+        // Background marks the opening in the frame. Its center is (-10, 9) in the authored Axis.
+        rect.anchoredPosition3D = PortraitBackground is RectTransform background && parent is RectTransform anchor
+            ? (Vector2)anchor.InverseTransformPoint(background.TransformPoint(background.rect.center)) - anchor.rect.center
+            : Vector2.zero;
+        preview.preserveAspect = true;
+        preview.raycastTarget = false;
+        preview.color = Color.white;
+        preview.sprite = sprite;
+        preview.enabled = true;
+        preview.gameObject.SetActive(true);
     }
+
+    private Transform PortraitParent => axis != null ? axis : transform;
+    private Transform PortraitBackground => transform.Find("Images/Background") ?? axis?.parent?.Find("Background");
+
+    private Image ClearPortrait()
+    {
+        axis ??= transform.Find("Images/Axis");
+        Transform parent = PortraitParent;
+        var preview = parent.Find("PreviewImage")?.GetComponent<Image>();
+        if (preview == null || show != preview.gameObject) RemovePortraitObject(show);
+        show = null;
+        RemovePortraitObject(PortraitBackground?.Find("Almanac portrait")?.gameObject);
+        RemovePortraitObject(parent.Find("Almanac portrait")?.gameObject);
+        if (preview != null)
+        {
+            preview.enabled = false;
+            preview.sprite = null;
+        }
+        return preview;
+    }
+
+    private static void RemovePortraitObject(GameObject portrait)
+    {
+        if (portrait == null) return;
+        if (Application.isPlaying)
+        {
+            portrait.SetActive(false);
+            Destroy(portrait);
+        }
+        else DestroyImmediate(portrait);
+    }
+
     public void SetZombie(ZombieType theZombieType, float scale = 1)
     {
-        if (show != null)
-        {
-            if (Application.isPlaying) Destroy(show);
-            else DestroyImmediate(show);
-            show = null;
-        }
-        Transform parent = axis != null ? axis : transform;
-        GameObject go = ZombiePreview.CreateLineup((int)theZombieType, parent);
-        if (go != null)
-        {
-            go.transform.position = parent.position;
-            go.transform.localScale *= Mathf.Max(0.1f, scale);
-            if (!go.TryGetComponent<SortingGroup>(out var sg) || sg == null) sg = go.AddComponent<SortingGroup>();
-            sg.sortingLayerName = "UI";
-            show = go;
-            return;
-        }
-        var portrait = EvolutionZombieIndex.GetPortrait((int)theZombieType);
-        if (portrait != null) SetPreviewSprite(portrait);
+        var portrait = Round17MenuBindings.GetZombiePortrait((int)theZombieType)
+            ?? EvolutionZombieIndex.GetPortrait((int)theZombieType);
+        SetPreviewSprite(portrait);
+        if (portrait != null && PortraitParent.Find("PreviewImage") is RectTransform preview)
+            preview.localScale = Vector3.one * Mathf.Max(0.1f, scale);
     }
     private async void ShaderUpdate(Material mt, CancellationTokenSource cancellationTokenSource)
     {

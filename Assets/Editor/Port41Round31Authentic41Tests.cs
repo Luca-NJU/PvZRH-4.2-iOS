@@ -47,7 +47,7 @@ public static class Port41Round31Authentic41Tests
         Port41ContentBootstrap.ResetForTests();
         Port41ContentBootstrap.ForceRegisterInEditorOrTests();
 
-        string sandbox = Path.Combine(Path.GetTempPath(), "port41-e34-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("port41-e34-" + Guid.NewGuid().ToString("N"));
         var prev = (GameAPP.canvas, GameAPP.canvasUp, GameAPP.board, Board.Instance, GameAPP.gameAPP,
             GameAPP.TravelMenu, GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.theGameStatus,
             Time.timeScale, GameAPP.config);
@@ -84,11 +84,13 @@ public static class Port41Round31Authentic41Tests
 
     private static void VerifyAuthenticZombieWaves()
     {
-        var previous = (Board.Instance, GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.difficulty, UnityEngine.Random.state);
+        var previous = (Board.Instance, GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.difficulty,
+            GameAPP.advantureZhouMu, UnityEngine.Random.state);
         try
         {
             Board.Instance = null;
             GameAPP.difficulty = 2;
+            GameAPP.advantureZhouMu = 1;
             UnityEngine.Random.InitState(92);
             foreach (var (type, level, maxWave, label, roster) in new[]
             {
@@ -102,7 +104,7 @@ public static class Port41Round31Authentic41Tests
                 InitZombieList.InitZombie((int)type, level, 0);
                 var schedule = InitZombieList.zombieList;
                 Require(InitZombieList.theMaxWave == maxWave && schedule.GetLength(1) > maxWave,
-                    $"R92 {label} has a schedule for {maxWave} waves.");
+                    $"R92 {label} has a schedule for {maxWave} waves (got {InitZombieList.theMaxWave}).");
 
                 int flag = (int)ZombieType.FlagZombie;
                 var scheduledRoster = new HashSet<int>();
@@ -145,7 +147,8 @@ public static class Port41Round31Authentic41Tests
         }
         finally
         {
-            (Board.Instance, GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.difficulty, UnityEngine.Random.state) = previous;
+            (Board.Instance, GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.difficulty,
+                GameAPP.advantureZhouMu, UnityEngine.Random.state) = previous;
         }
     }
 
@@ -479,6 +482,11 @@ public static class Port41Round31Authentic41Tests
         title.EnterNormalMenu("AlmanacPlantMenu");
         yield return WaitFor(() => Object.FindObjectOfType<AlmanacPlantMenu>() != null, "AlmanacPlantMenu opens");
         var plantMenu = Object.FindObjectOfType<AlmanacPlantMenu>();
+        yield return WaitFor(() => !plantMenu.TryGetComponent<Animator>(out var anim)
+            || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null
+            || (!anim.IsInTransition(0) && anim.GetCurrentAnimatorStateInfo(0).normalizedTime >= 1f),
+            "AlmanacPlantMenu entrance settles");
+        yield return null;
         AssertNoSurrogateUi(plantMenu.gameObject, "LiveAlmanacPlantMenu");
         Require(plantMenu.GetComponentsInChildren<AlmanacCardUI>(true).Length > 0, "E34 AlmanacPlantMenu shows native cards.");
         capture("r31-05-almanac-plant");
@@ -648,6 +656,7 @@ public static class Port41Round31Authentic41Tests
         yield return WaitFor(() => Object.FindObjectOfType<GardenUI>() != null, "Zen Garden opens");
         var zen = Object.FindObjectOfType<GardenUI>();
         AssertNoSurrogateUi(zen.gameObject, "LiveZenGarden");
+        yield return null;
         capture("r31-16-zen-garden");
         zen.PopMenu();
         yield return null;
@@ -656,6 +665,7 @@ public static class Port41Round31Authentic41Tests
         yield return WaitFor(() => Object.FindObjectOfType<HoverGardenInterface>() != null, "HoverGarden opens");
         var hover = Object.FindObjectOfType<HoverGardenInterface>();
         AssertNoSurrogateUi(hover.gameObject, "LiveHoverGarden");
+        yield return null;
         capture("r31-17-hover-garden");
         hover.PopMenu();
         yield return null;

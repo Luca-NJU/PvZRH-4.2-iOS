@@ -13,7 +13,7 @@ public class Submarine_c : Submarine_b
     public override void AttributeEvent()
     {
         if (theStatus == 0) anim?.SetTrigger("shoot");
-        attributeCountDown = 1.5f;
+        attributeCountDown = FiringInterval;
     }
 
     protected override void FixedUpdate()
@@ -24,7 +24,8 @@ public class Submarine_c : Submarine_b
             return;
 
         bool rise = !isMindControlled && SearchPlant() != null;
-        ChangeStatus(rise ? 0 : 7);
+        int status = rise ? (int)ZombieStatus.Default : (int)ZombieStatus.Snokle_inWater;
+        if (theStatus != status) ChangeStatus(status);
         anim?.SetBool("rise", rise);
     }
 
@@ -39,7 +40,8 @@ public class Submarine_c : Submarine_b
             if (cell == null) continue;
             foreach (var plant in cell.plants)
             {
-                if (plant != null && !plant.isFly && plant.shadow != null && plant.shadow.transform.position.x < x)
+                if (plant != null && plant.thePlantHealth > 0 && !plant.isFly &&
+                    plant.shadow != null && plant.shadow.transform.position.x < x)
                     return plant;
             }
         }
@@ -61,9 +63,9 @@ public class Submarine_c : Submarine_b
 
     public virtual void SetBullet(Vector2 startPosition, Vector2 targetPosition)
     {
-        if (board == null || CreateZombie.Instance == null) return;
-        var instance = CreateZombie.Instance.SpawnCombatZombie(theZombieRow, (int)ZombieType.ProjectileZombie,
-            startPosition.x, mindControlled: false);
+        if (board == null || board.createZombie == null) return;
+        var instance = board.createZombie.SetZombie(0, theZombieRow, (int)ZombieType.ProjectileZombie,
+            startPosition.x, false, ignoreTerrain: true);
         if (instance == null || !instance.TryGetComponent<ProjectileZombie>(out var projectile)) return;
 
         const float flightTime = 2.5f;

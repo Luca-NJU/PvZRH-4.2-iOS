@@ -74,8 +74,8 @@ public class ExploreEnterWindow : UIButton
     }
     private SceneType GetPlantScene(PlantType thePlantType)
     {
-        if (TypeMgr.IsWaterPlant(thePlantType)) return SceneType.Pool;
         if (TypeMgr.IsPot(thePlantType)) return SceneType.Roof;
+        if (TypeMgr.IsWaterPlant(thePlantType)) return SceneType.Pool;
         return SceneType.Day;
     }
                     public void SetDisable(bool disabled)
@@ -103,21 +103,25 @@ public class ExploreEnterWindow : UIButton
             selfType = (int)thePlantType;
         SetIcon(thePlantType);
         if (nameText != null) nameText.text = Lawnf.GetName(thePlantType);
-        bool done = GameAPP.exploreLevelCompleted.Contains((int)thePlantType)
-            || (GameAPP.gameLevelCompleted != null && (int)thePlantType >= 0
-                && (int)thePlantType < GameAPP.gameLevelCompleted.Length
-                && GameAPP.gameLevelCompleted[(int)thePlantType]);
-        if (trophy != null) trophy.SetActive(done);
-        if (basicPlant)
+        if (sceneHead != null)
         {
-            bool unlocked = ((int)thePlantType >= 0 && (int)thePlantType <= 5)
-                || GameAPP.developerMode
-                || EvolutionCardIndex.IsUnlocked((int)thePlantType)
-                || PlantDataManager.IsUnlocked((int)thePlantType);
-            SetDisable(!unlocked);
+            string scene = GetPlantScene(thePlantType).ToString();
+            foreach (Transform child in sceneHead) child.gameObject.SetActive(child.name == scene);
         }
+        bool done = basicPlant
+            ? GameAPP.developerMode || PlantDataManager.IsUnlocked((int)thePlantType)
+            : IsCompleted(thePlantType);
+        if (basicPlant) SetDisable(!done);
+        if (trophy != null) trophy.SetActive(done);
     }
-                    protected override void Start()
+    internal static bool IsCompleted(PlantType type)
+    {
+        int id = (int)type;
+        return GameAPP.exploreLevelCompleted.Contains(id) ||
+            (id >= 0 && GameAPP.gameLevelCompleted != null && id < GameAPP.gameLevelCompleted.Length &&
+                GameAPP.gameLevelCompleted[id]);
+    }
+    protected override void Start()
     {
         base.Start();
         SetIcon(targetType);

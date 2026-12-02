@@ -65,7 +65,7 @@ public class ScaredyPot : Pot
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);
         if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
+            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(this, 300), thePlantType);
     }
 
     protected override void FixedUpdate()
@@ -76,7 +76,7 @@ public class ScaredyPot : Pot
         {
             if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 20));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 20));
                 break;
             }
         }

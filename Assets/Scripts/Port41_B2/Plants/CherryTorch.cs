@@ -3,51 +3,50 @@ using UnityEngine;
 public class CherryTorch : SquashTorch
 {
     public GameObject cherryFlyPrefab;
-    private bool dying;
+    private readonly CherryLittleFly[] flies = new CherryLittleFly[3];
 
     protected override void OnTriggerEnter2D(Collider2D collision)
     {
-        if (board == null || board != Board.Instance || !AdvancedTorchWood.TryGetBullet(collision, this, out var bullet)) return;
-        if (bullet.theBulletType == 3)
+        if (!TryGetIncomingBullet(collision, out var bullet)) return;
+        int type = JalaTorch.TorchBulletType(bullet);
+        if (type == 3)
         {
-            if (!SummonPlant(300)) return;
+            if (!SummonPlant(bullet.Damage)) return;
             foreach (var hitbox in bullet.GetComponentsInChildren<Collider2D>())
                 hitbox.enabled = false;
             bullet.Die();
             return;
         }
-        if (bullet.theBulletType != 0 && bullet.theBulletType != 7) return;
-        if (GameAPP.bulletPrefab[25] != null && CreateBullet.Instance != null && board.YellowFirePea(bullet, this) &&
-            ++fireTimes >= 30 && SummonPlant(300))
-            fireTimes = 0;
+        if ((type == 0 || type == 15)
+            && JalaTorch.ConvertBullet(bullet, this, type == 0 ? 25 : 0, type == 0 ? 20 : 0)
+            && ++fireTimes > 30)
+            SummonPlant();
     }
 
-    protected virtual bool SummonPlant(int dmg = 300)
+    protected override bool SummonPlant(int dmg = 300)
     {
         if (cherryFlyPrefab == null || board == null || !cherryFlyPrefab.TryGetComponent<CherryLittleFly>(out var template))
             return false;
-        var fly = Instantiate(template, transform.position + Vector3.up, Quaternion.identity, board.transform);
-        fly.dmg = dmg;
-        fly.row = thePlantRow;
-        return true;
-    }
+        int slot = System.Array.FindIndex(flies, fly => fly == null);
+        if (slot < 0) return false;
 
-    public override void Die(int reason = 0)
-    {
-        if (dying) return;
-        dying = true;
-        if (reason == 0 && board != null)
-        {
-            Vector2 pos = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
-            board.CreateExplode(pos + new Vector2(0f, 0.4f), thePlantRow);
-        }
-        base.Die(reason);
+        var fly = Instantiate(template, shoot != null ? shoot.position : transform.position + Vector3.up,
+            Quaternion.identity, board.transform);
+        flies[slot] = fly;
+        fly.parentPlant = this;
+        fly.positionOffset = slot * 0.2f;
+        fly.small = true;
+        fly.dmg = dmg;
+        fly.theFlyRow = thePlantRow;
+        fly.fromType = (MixData.PlantType)thePlantType;
+        fireTimes = 0;
+        return true;
     }
 
     public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, thePlantRow);
-        GameAPP.PlaySound(57, 0.5f, 1f);
-        if (board != null) new BoardAction(board).CreateCherryExplode(transform.position, thePlantRow, damage: 900);
+        Vector2 position = shadow != null ? shadow.transform.position : transform.position;
+        board?.boardAction.CreateCherryExplode(position + Vector2.up * 0.5f, thePlantRow,
+            damage: 1800, fromType: thePlantType);
     }
 }

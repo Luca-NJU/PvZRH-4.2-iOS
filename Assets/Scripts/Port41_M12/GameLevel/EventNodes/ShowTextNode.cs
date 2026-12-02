@@ -30,18 +30,18 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class ShowTextNode : EventNodeBase
     {
-        public string displayText;
-        public float duration;
-        public string trigger_PortName;
-        public string text_PortName;
-        public string duration_PortName;
+        public string displayText = "示例文本";
+        public float duration = 3f;
+        public string trigger_PortName = "触发";
+        public string text_PortName = "文本";
+        public string duration_PortName = "持续时间";
         private EventNodeBase textSourceNode;
         private string textSourcePort;
         private EventNodeBase durationSourceNode;
         private string durationSourcePort;
 
-        private string TextPort => string.IsNullOrEmpty(text_PortName) ? "text" : text_PortName;
-        private string DurationPort => string.IsNullOrEmpty(duration_PortName) ? "duration" : duration_PortName;
+        private string TextPort => string.IsNullOrEmpty(text_PortName) ? "文本" : text_PortName;
+        private string DurationPort => string.IsNullOrEmpty(duration_PortName) ? "持续时间" : duration_PortName;
 
         public ShowTextNode()
         {
@@ -52,21 +52,17 @@ namespace GameLevel.EventNodes
             float seconds = ReadInput(DurationPort, duration);
             if (!float.IsNaN(seconds) && !float.IsInfinity(seconds) && !string.IsNullOrEmpty(text))
                 InGameText.Instance.ShowText(text, Mathf.Max(0f, seconds));
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(TextPort, PortType.String),
-                InputPort(DurationPort, PortType.Float),
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(TextPort, PortType.String, legacyName: "text"),
+                InputPort(DurationPort, PortType.Float, legacyName: "duration"),
             };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

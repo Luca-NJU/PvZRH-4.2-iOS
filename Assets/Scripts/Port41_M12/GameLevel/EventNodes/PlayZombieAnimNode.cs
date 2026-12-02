@@ -30,27 +30,27 @@ namespace GameLevel.EventNodes
     public class PlayZombieAnimNode : EventNodeBase
     {
         public string animationName = "idle";
-        public string trigger_PortName;
-        public string zombie_PortName;
+        public string trigger_PortName = "触发";
+        public string zombie_PortName = "僵尸";
 
         public PlayZombieAnimNode()
         {
         }
         public override void Execute()
         {
-            var zombie = ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, null);
+            var zombie = ReadInput<Zombie>(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, null);
             if (zombie != null && zombie.anim != null && !string.IsNullOrEmpty(animationName))
                 zombie.anim.Play(animationName);
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Zombie, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie")
+            };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override int ShowEditorUI(RuntimeNodeUI ui)
         {
             if (ui == null) return 0;

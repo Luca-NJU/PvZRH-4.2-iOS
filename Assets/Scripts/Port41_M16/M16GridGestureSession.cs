@@ -12,6 +12,7 @@ public sealed class M16GridGestureSession : MonoBehaviour
     private static readonly string[] Titles = { "扫雷", "消消乐", "2048", "贪吃蛇" };
 
     private Camera cameraView;
+    private Mouse lawnInput;
     private BoardViewportController viewport;
     private GameObject hud;
     private CanvasGroup hudInput;
@@ -30,6 +31,7 @@ public sealed class M16GridGestureSession : MonoBehaviour
     public SnakeManager Snake { get; private set; }
 
     internal bool AllowsInput => !closed && isActiveAndEnabled && Lawn != null && Lawn.isActiveAndEnabled
+        && (Mode != M16GridMode.Bejeweled || !Lawn.droppedAwardOrOver)
         && Board.Instance == Lawn && M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen;
 
     public static bool TryOpen(M16GridMode mode, Transform menuCanvas, Action onReturn,
@@ -52,7 +54,7 @@ public sealed class M16GridGestureSession : MonoBehaviour
         GameAPP.OnModeChanging();
         GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
         GameAPP.theBoardType = (int)LevelType.Challenge;
-        GameAPP.theBoardLevel = -1;
+        GameAPP.theBoardLevel = mode == M16GridMode.Bejeweled ? (int)ChallengeLevel.Bejeweled : -1;
         if (!GameLevel.Scene.SceneManager.TryCreateBoard(SceneType.Day, out var lawn, out error))
         {
             (GameAPP.theGameStatus, GameAPP.theBoardType, GameAPP.theBoardLevel) = previous;
@@ -67,7 +69,7 @@ public sealed class M16GridGestureSession : MonoBehaviour
         controller.onReturn = onReturn;
         try
         {
-            if (lawn.TryGetComponent<Mouse>(out var mouse)) mouse.enabled = false;
+            if (lawn.TryGetComponent(out controller.lawnInput)) controller.lawnInput.enabled = false;
             controller.BindMode();
             controller.BuildHud();
             session = controller;
@@ -93,6 +95,8 @@ public sealed class M16GridGestureSession : MonoBehaviour
                 break;
             case M16GridMode.Bejeweled:
                 Lawn.boardTag.isBejeweled = true;
+                Lawn.boardTag.disableSelectCard = true;
+                InitZombieList.InitZombie((int)LevelType.Challenge, (int)ChallengeLevel.Bejeweled);
                 Bejeweled = gameObject.AddComponent<BejeweledManager>();
                 Bejeweled.board = Lawn;
                 Bejeweled.SetBejeweledPlant();
@@ -135,11 +139,11 @@ public sealed class M16GridGestureSession : MonoBehaviour
         heading = EvolutionCardPanel.MakeText(title, Titles[(int)Mode], 40, Color.white, TextAlignmentOptions.Left);
         var close = EvolutionCardPanel.CreateToggle(safe, "返回", new Vector2(-24, -22), () =>
         {
-            if (!UIModalInput.BlocksWorldInput && !EvolutionCardPanel.IsOpen) Close();
+            if (AllowsInput) Close();
         });
         UISafeAreaAdapter.Attach(safe.gameObject);
         UISafeAreaAdapter.EnsureTouchTarget(close.targetGraphic);
-        hudInput.blocksRaycasts = AllowsInput;
+        SetHudVisible(AllowsInput);
     }
 
     private static void Stretch(RectTransform rect)
@@ -214,7 +218,7 @@ public sealed class M16GridGestureSession : MonoBehaviour
     private void RestoreGameStatus()
     {
         if (Board.Instance == Lawn || Board.Instance == null
-            && GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == -1)
+            && GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == (Mode == M16GridMode.Bejeweled ? (int)ChallengeLevel.Bejeweled : -1))
             (GameAPP.theGameStatus, GameAPP.theBoardType, GameAPP.theBoardLevel) = previousGame;
     }
 
@@ -229,7 +233,9 @@ public sealed class M16GridGestureSession : MonoBehaviour
 
     private void Update()
     {
-        if (hudInput != null) hudInput.blocksRaycasts = AllowsInput;
+        SetHudVisible(AllowsInput);
+        if (Bejeweled != null && Lawn != null && Lawn.droppedAwardOrOver && lawnInput != null)
+            lawnInput.enabled = true;
         if (Bejeweled != null && heading != null && Lawn != null && displayedSun != Lawn.theSun)
         {
             displayedSun = Lawn.theSun;
@@ -239,8 +245,16 @@ public sealed class M16GridGestureSession : MonoBehaviour
 
     private void BlockHud()
     {
-        if (hudInput != null) hudInput.blocksRaycasts = false;
+        SetHudVisible(false);
         if (Surface != null) Surface.Cancel();
+    }
+
+    private void SetHudVisible(bool visible)
+    {
+        if (hudInput == null) return;
+        hudInput.alpha = visible ? 1f : 0f;
+        hudInput.interactable = visible;
+        hudInput.blocksRaycasts = visible;
     }
 
     private void OnEnable() => UIModalInput.WorldInputBlocked += BlockHud;

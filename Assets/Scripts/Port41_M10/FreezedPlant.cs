@@ -16,6 +16,7 @@ public class FreezedPlant : GridItem, IDamageable
     public SavePlantData savedData;
     public bool saved;
 
+    private Team breakingTeam = Team.Player;
     private Plant capturedPlant;
     private bool wasEnabled;
     private float originalPlaybackSpeed;
@@ -53,55 +54,71 @@ public class FreezedPlant : GridItem, IDamageable
     {
         if (amount <= 0 || IsRetiring)
             return;
-        fired = true;
-        fireCount++;
-        TakeDamage(amount, null);
+        Hit(amount, Team.Player);
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
         if (IsRetiring || collision == null || !collision.TryGetComponent<Bullet>(out var bullet)
-            || bullet.isZombieBullet || bullet.hasHitTarget || bullet.theBulletRow != Row || bullet.Damage <= 0)
-            return;
-
-        if (bullet.isHot)
-        {
-            bullet.hitTimes++;
-            ApplyHeat(bullet.Damage);
-            bullet.hasHitTarget = true;
-            bullet.Die();
-            return;
-        }
-
-        if (!fired && (bullet.theMovingWay == 0 || bullet.theMovingWay == 2))
-            HitBullet(bullet);
+            || bullet.hasHitTarget || bullet.theBulletRow != Row || bullet.Damage <= 0) return;
+        if (!bullet.isHot && bullet.theMovingWay != 0 && bullet.theMovingWay != 2) return;
+        bullet.hitTimes++;
+        bullet.hasHitTarget = true;
+        Hit(bullet.Damage, bullet.isZombieBullet ? Team.AI : Team.Player);
+        bullet.Die();
     }
 
     public void TakeDamage(int value, IDamageMaker damageFrom, DamageType damageType = DamageType.Normal,
         int reportType = -1, bool fix = false)
     {
-        if (value <= 0 || IsRetiring)
-            return;
-        health = Mathf.Max(0f, health - value);
-        if (health <= 0f)
-            Die();
+        if (IsRetiring || value <= 0 || fired) return;
+        Hit(value, damageFrom?.Team ?? Team.Player);
+    }
+
+    private void Hit(int damage, Team team)
+    {
+        breakingTeam = team;
+        if (fired)
+        {
+            if (--fireCount > 0) return;
+        }
+        else
+        {
+            health = Mathf.Max(0f, health - damage);
+            if (health > 0f) return;
+        }
+        Die();
     }
 
     protected override void DieEvent()
     {
+        if (board == null || board != Board.Instance) return;
+        if (breakingTeam == Team.Player) AdvantureMission.TryAddCount((AdvantureLevel)61);
         if (capturedPlant != null)
         {
-            if (capturedAnimator != null)
-                capturedAnimator.speed = originalPlaybackSpeed;
-            capturedPlant.enabled = wasEnabled;
-            return;
+            if (breakingTeam == Team.Player)
+            {
+                if (capturedAnimator != null) capturedAnimator.speed = originalPlaybackSpeed;
+                capturedPlant.enabled = wasEnabled;
+                return;
+            }
+            capturedPlant.Die((int)DieReason.ByFreeze);
         }
 
-        if (!saved || savedData == null || board == null || board.createPlant == null)
-            return;
-        var payload = board.createPlant.SetPlant(theItemColumn, theItemRow, (int)savedData.thePlantType, isFreeSet: true);
-        if (payload != null && payload.TryGetComponent<Plant>(out var plant) && savedData.thePlantHealth > 0)
-            plant.thePlantHealth = Mathf.Min(savedData.thePlantHealth, plant.thePlantMaxHealth);
+        if (breakingTeam == Team.AI)
+        {
+            int zombie = fired ? 73 : board.sceneType == SceneType.NightSnow ? 97
+                : Random.Range(0, 4) == 0 ? 85 : 55;
+            board.createZombie?.SetZombie(theItemColumn, theItemRow, zombie, transform.position.x, false);
+        }
+        else if (board.createPlant != null)
+        {
+            int type = saved && savedData != null ? (int)savedData.thePlantType : thePlantType;
+            var payload = board.createPlant.SetPlant(theItemColumn, theItemRow, type, isFreeSet: true);
+            if (saved && savedData != null && payload != null && payload.TryGetComponent<Plant>(out var plant))
+                savedData.LoadData(plant);
+        }
+        CreateParticle.SetParticle((int)ParticleType.IceImpact, transform.position, theItemRow);
     }
 
     public void InitFreezedPlant(MixData.PlantType plantType)
@@ -117,7 +134,7 @@ public class FreezedPlant : GridItem, IDamageable
         if (item == null) return null;
         if (item is FreezedPlant fp)
         {
-            if (plantType >= 0) fp.thePlantType = plantType;
+            fp.thePlantType = plantType >= 0 ? plantType : (int)fp.GetPlantType(Random.Range(1, 9));
             return fp;
         }
         if (!item.TryGetComponent<FreezedPlant>(out var comp))
@@ -127,13 +144,25 @@ public class FreezedPlant : GridItem, IDamageable
         comp.theItemRow = row;
         comp.itemType = (int)GridItemType.IceBlock;
         comp.theItemType = GridItemType.IceBlock;
-        if (plantType >= 0) comp.thePlantType = plantType;
+        comp.thePlantType = plantType >= 0 ? plantType : (int)comp.GetPlantType(Random.Range(1, 9));
         return comp;
     }
 
     public static FreezedPlant FreezePlant(Plant plant, bool fire = false)
     {
-        if (plant == null) return null;
+        if (plant == null || !plant.isActiveAndEnabled || plant.IsRetiring || plant.thePlantHealth <= 0
+            || plant.board == null || plant.board != Board.Instance) return null;
+        var type = (PlantType)plant.thePlantType;
+        if (plant.thePlantType is >= 4000 and < 5000 || plant.isFly || plant.isPot || plant.isPumpkin || plant.isLily
+            || TypeMgr.DoubleBoxPlants(type) || TypeMgr.IsWaterPlant(type)) return null;
+        bool immune = fire ? TypeMgr.IsFirePlant(type)
+            : TypeMgr.IsSnowPlant(type) || (plant.board.boardTag.isTravel
+                && SynergyManager.Instance?.GetActiveSynergies().Contains(SynergyType.冰雪之地) == true);
+        if (immune) return null;
+        foreach (var entry in plant.board.griditemArray)
+            if (entry != null && entry.TryGetComponent<FreezedPlant>(out var existing)
+                && existing.theItemRow == plant.thePlantRow && existing.theItemColumn == plant.thePlantColumn)
+                return null;
         var item = GridItem.SetGridItem(plant.thePlantColumn, plant.thePlantRow, GridItemType.IceBlock);
         if (item == null) return null;
         var fp = item as FreezedPlant;
@@ -143,9 +172,10 @@ public class FreezedPlant : GridItem, IDamageable
         fp.theItemColumn = plant.thePlantColumn;
         fp.theItemRow = plant.thePlantRow;
         fp.fired = fire;
+        fp.fireCount = fire ? 25 : 0;
         fp.saved = true;
         fp.savedData = new SavePlantData(plant);
-        fp.Wrap(plant);
+        if (!fp.Wrap(plant)) return null;
         CreateParticle.SetParticle((int)ParticleType.IceImpact, plant.transform.position, plant.thePlantRow);
         return fp;
     }
@@ -168,33 +198,10 @@ public class FreezedPlant : GridItem, IDamageable
         }
     }
 
-    private void HitBullet(Bullet bullet)
-    {
-        if (bullet == null || IsRetiring) return;
-        bullet.hitTimes++;
-        bullet.hasHitTarget = true;
-        TakeDamage(bullet.Damage, null);
-        bullet.Die();
-    }
-
     public void SetEntity(Team team)
     {
         if (IsRetiring) return;
-        if (team == Team.AI && CreateZombie.Instance != null)
-        {
-            CreateZombie.Instance.SetZombie(theItemColumn, theItemRow, 0, transform.position.x, false);
-            CreateParticle.SetParticle((int)ParticleType.SnowPeaSplat, transform.position, theItemRow);
-            Die();
-            return;
-        }
-        if (team == Team.Player && CreatePlant.Instance != null)
-        {
-            int pt = thePlantType > 0 ? thePlantType : (int)GetPlantType(UnityEngine.Random.Range(1, 9));
-            var go = CreatePlant.Instance.SetPlant(theItemColumn, theItemRow, pt, isFreeSet: true);
-            if (go != null && savedData != null && go.TryGetComponent<Plant>(out var pl))
-                savedData.LoadData(pl);
-            CreateParticle.SetParticle((int)ParticleType.IceImpact, transform.position, theItemRow);
-        }
+        breakingTeam = team;
         Die();
     }
 }

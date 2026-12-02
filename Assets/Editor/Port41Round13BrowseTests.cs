@@ -19,7 +19,7 @@ public static class Port41Round13BrowseTests
             && details.Any(row => row.title.Contains("诸神")),
             "E16 packaged mechanisms include the 诸神 entry and readable fields.");
         var zombies = M13AlmanacBrowser.Read<M13AlmanacBrowser.ZombiesFile>("ZombieStrings")?.zombies;
-        Require(zombies != null && zombies.Length == 238 && zombies.All(row => Present(row.name, row.info))
+        Require(zombies != null && zombies.Length == 242 && zombies.All(row => Present(row.name, row.info))
             && zombies.Any(row => row.theZombieType == 339),
             "E16 packaged zombie descriptions actually deserialize.");
         var evolution = PlantEvolutionConfigLoader.LoadConfig().plants;
@@ -34,11 +34,11 @@ public static class Port41Round13BrowseTests
             && talent.All(row => Present(row.name, row.description)), "E16 real talent nodes deserialize.");
         var shooting = M13AlmanacBrowser.Read<ShootingAlmanacIndexFile>("ui/data/ShootingAlmanacIndex");
         Require(shooting != null && shooting.schemaVersion == 4 && Present(shooting.sourceHash)
-            && shooting.roots?.Length == 20 && shooting.plants?.Length == 113
-            && shooting.portraits?.Length == 118 && shooting.entries?.Length == 79
+            && shooting.roots?.Length == 21 && shooting.plants?.Length == 121
+            && shooting.portraits?.Length == 126 && shooting.entries?.Length == 88
             && shooting.entries.All(entry => Present(entry.id, entry.title, entry.category)),
             "E16 packaged shooting almanac index and entries deserialize.");
-        Debug.Log("[E16 BROWSE EDIT PASS] Real JSON schemas cover 48 details, 238 zombie rows, 14 evolution trees, 47 talents and 79 shooting entries.");
+        Debug.Log("[E16 BROWSE EDIT PASS] Real JSON schemas cover 48 details, 242 zombie rows, 14 evolution trees, 47 talents and 88 shooting entries.");
     }
 
     private static bool Present(params string[] values) => values.All(value => !string.IsNullOrWhiteSpace(value));
@@ -64,7 +64,7 @@ public static class Port41Round13BrowseTests
             Canvas.ForceUpdateCanvases();
 
             var roster = EvolutionCardIndex.GetRegisteredIds();
-            Require(roster.Count >= 633 && panel.ResultCount == roster.Count, "E16 the plant tab lists all registered evolved plants.");
+            Require(roster.Count >= 653 && panel.ResultCount == roster.Count, "E16 the plant tab lists all registered evolved plants.");
             var scroll = panel.GetComponentInChildren<ScrollRect>();
             var initial = panel.GetComponentsInChildren<EvolutionCardTile>();
             Require(initial.Length > 0 && panel.AllocatedTileCount <= 48 && scroll.content.rect.height > scroll.viewport.rect.height,
@@ -109,7 +109,7 @@ public static class Port41Round13BrowseTests
             panel.transform.Find("Backdrop").GetComponent<Button>().onClick.Invoke();
             Require(!detail.gameObject.activeSelf && EvolutionCardPanel.IsOpen,
                 "E16 tapping blank background dismisses detail and keeps the current index.");
-            Debug.Log("[E16 BROWSE LIVE PASS] Real almanac, 633+ records, <=48 pooled cards, three search inputs, 诸神 tab and tap dismissal.");
+            Debug.Log("[E16 BROWSE LIVE PASS] Real almanac, 653+ records, <=48 pooled cards, three search inputs, 诸神 tab and tap dismissal.");
         }
         finally
         {

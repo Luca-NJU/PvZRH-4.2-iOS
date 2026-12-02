@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 30
-    cost: 50
+    cost: 0
   notes: 海窝瓜
   layer: Default
   categories:

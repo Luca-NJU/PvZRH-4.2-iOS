@@ -80,6 +80,12 @@ namespace RhythmGameEditor
         public Action<int> OnNoteSelected;
         public Action<float> OnPositionClicked;
         public Action<NoteData> OnNoteDragged;
+        public Func<int, float, bool> OnTrackTapped;
+        public Action<int, float> OnEmptyTrackDoubleTapped;
+        public Action<int> OnNoteDeleteRequested;
+        private float lastSelectUnscaledTime = -10f;
+        private int lastEmptyLane = -1;
+        private float lastEmptyUnscaledTime = -10f;
 
         public float clipLength => audioSource != null && audioSource.clip != null ? audioSource.clip.length : 60f;
         public float currentTime { get; private set; }
@@ -135,38 +141,146 @@ namespace RhythmGameEditor
             if (timelineContainer == null) return;
             CreatePlayheadLine();
         }
+        private List<NoteData> currentNotes;
+
         public void DragNoteTail(int noteIndex, Vector2 mousePosition, Vector2 dragOffset, bool enableSnap)
         {
             selectedNoteIndex = noteIndex;
+            if (currentNotes == null || noteIndex < 0 || noteIndex >= currentNotes.Count || timelineContainer == null) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(timelineContainer, mousePosition, uiCamera, out var pt)) return;
+            var note = currentNotes[noteIndex];
+            if (note == null || note.type != RhythmGame.NoteType.Hold) return;
+            float t = LocalXToTime(pt.x - dragOffset.x);
+            if (enableSnap) t = SnapToBeat(t);
+            note.endTime = Mathf.Max(note.time + 0.05f, t);
+            OnNoteDragged?.Invoke(note);
         }
         public void DragNoteWhole(int noteIndex, Vector2 mousePosition, Vector2 dragOffset, bool enableSnap)
         {
             selectedNoteIndex = noteIndex;
+            if (currentNotes == null || noteIndex < 0 || noteIndex >= currentNotes.Count || timelineContainer == null) return;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(timelineContainer, mousePosition, uiCamera, out var pt)) return;
+            var note = currentNotes[noteIndex];
+            if (note == null) return;
+            float duration = note.type == RhythmGame.NoteType.Hold ? Mathf.Max(0f, note.endTime - note.time) : 0f;
+            float t = LocalXToTime(pt.x - dragOffset.x);
+            if (enableSnap) t = SnapToBeat(t);
+            note.time = Mathf.Max(0f, t);
+            if (note.type == RhythmGame.NoteType.Hold) note.endTime = note.time + duration;
+            float h = Mathf.Max(1f, timelineHeight);
+            float laneStep = h / 5f;
+            note.track = Mathf.Clamp(Mathf.RoundToInt((pt.y + h * 0.5f) / laneStep) - 1, 0, 3);
+            OnNoteDragged?.Invoke(note);
         }
-        private bool GetLocalMousePosition(out Vector2 localPoint)
+        private float LocalXToTime(float localX)
         {
-            localPoint = default;
-            return false;
+            float width = Mathf.Max(1f, timelineWidth);
+            float clipLen = Mathf.Max(0.1f, clipLength);
+            float viewSpan = clipLen / Mathf.Max(0.1f, timelineZoom);
+            float startTime = Mathf.Clamp((clipLen - viewSpan) * Mathf.Clamp01(timelineScroll), 0f, Mathf.Max(0f, clipLen - viewSpan));
+            return Mathf.Max(0f, startTime + ((localX + width * 0.5f) / width) * viewSpan);
         }
-        private void HandleMouseDown(List<NoteData> notes, bool enableSnap)
+        private bool GetLocalPointerPosition(Vector2 screenPosition, out Vector2 localPoint)
         {
-            if (!GetLocalMousePosition(out var pt) || notes == null) return;
-            float clickT = Mathf.Max(0f, (pt.x + timelineWidth * 0.5f) / Mathf.Max(10f, 80f * Mathf.Max(0.1f, timelineZoom)));
+            if (timelineContainer == null)
+            {
+                localPoint = default;
+                return false;
+            }
+            if (uiCamera == null)
+            {
+                var canvas = timelineContainer.GetComponentInParent<Canvas>();
+                if (canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+                    uiCamera = canvas.worldCamera;
+            }
+            return RectTransformUtility.ScreenPointToLocalPointInRectangle(timelineContainer, screenPosition, uiCamera, out localPoint);
+        }
+        public int LocalYToTrack(float localY)
+        {
+            float h = Mathf.Max(1f, timelineHeight);
+            float laneStep = h / 5f;
+            return Mathf.Clamp(Mathf.RoundToInt((localY + h * 0.5f) / laneStep) - 1, 0, 3);
+        }
+        private void HandlePointerDown(List<NoteData> notes, bool enableSnap, Vector2 screenPosition, bool allowEditing)
+        {
+            if (!GetLocalPointerPosition(screenPosition, out var pt)) return;
+            float halfW = Mathf.Max(1f, timelineWidth) * 0.5f;
+            float halfH = Mathf.Max(1f, timelineHeight) * 0.5f;
+            if (pt.x < -halfW || pt.x > halfW || pt.y < -halfH || pt.y > halfH) return;
+
+            float clickT = LocalXToTime(pt.x);
             if (enableSnap) clickT = SnapToBeat(clickT);
+            int lane = LocalYToTrack(pt.y);
+            if (OnTrackTapped?.Invoke(lane, clickT) == true || !allowEditing) return;
+
+            int prevSelected = selectedNoteIndex;
+            selectedNoteIndex = -1;
+            if (notes != null)
+            {
+                for (int i = 0; i < noteObjects.Count && i < notes.Count; i++)
+                {
+                    var no = noteObjects[i];
+                    if (no == null || !no.gameObject.activeSelf) continue;
+                    if (IsPointOnCircle(pt, no.transform.localPosition, 14f))
+                    {
+                        if (i == prevSelected && Time.unscaledTime - lastSelectUnscaledTime <= 0.35f)
+                        {
+                            lastSelectUnscaledTime = -10f;
+                            isDraggingTimeline = false;
+                            OnNoteDeleteRequested?.Invoke(i);
+                            return;
+                        }
+                        selectedNoteIndex = i;
+                        lastSelectUnscaledTime = Time.unscaledTime;
+                        isDraggingTimeline = true;
+                        OnNoteSelected?.Invoke(i);
+                        return;
+                    }
+                }
+            }
+            if (lane == lastEmptyLane && Time.unscaledTime - lastEmptyUnscaledTime <= 0.35f)
+            {
+                lastEmptyUnscaledTime = -10f;
+                OnEmptyTrackDoubleTapped?.Invoke(lane, clickT);
+                return;
+            }
+            lastEmptyLane = lane;
+            lastEmptyUnscaledTime = Time.unscaledTime;
             OnPositionClicked?.Invoke(clickT);
         }
-        private void HandleMouseDrag(List<NoteData> notes, bool enableSnap)
+        private void HandlePointerDrag(List<NoteData> notes, bool enableSnap, Vector2 screenPosition)
         {
-            if (isDraggingTimeline && selectedNoteIndex >= 0 && notes != null && selectedNoteIndex < notes.Count)
+            if (!isDraggingTimeline || selectedNoteIndex < 0 || notes == null || selectedNoteIndex >= notes.Count) return;
+            DragNoteWhole(selectedNoteIndex, screenPosition, Vector2.zero, enableSnap);
+        }
+        private void HandlePointerInput(List<NoteData> notes, bool enableSnap)
+        {
+            int touchCount = Input.touchCount;
+            if (touchCount > 0)
             {
-                OnNoteDragged?.Invoke(notes[selectedNoteIndex]);
+                for (int i = 0; i < touchCount; i++)
+                {
+                    var touch = Input.GetTouch(i);
+                    if (touch.phase == TouchPhase.Began)
+                        HandlePointerDown(notes, enableSnap, touch.position, allowEditing: i == 0);
+                    else if (i == 0)
+                    {
+                        if (touch.phase == TouchPhase.Ended || touch.phase == TouchPhase.Canceled)
+                            isDraggingTimeline = false;
+                        else if (touch.phase == TouchPhase.Moved || touch.phase == TouchPhase.Stationary)
+                            HandlePointerDrag(notes, enableSnap, touch.position);
+                    }
+                }
+                return;
             }
+
+            Vector2 mousePosition = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0))
+                HandlePointerDown(notes, enableSnap, mousePosition, allowEditing: true);
+            else if (Input.GetMouseButton(0))
+                HandlePointerDrag(notes, enableSnap, mousePosition);
+            if (Input.GetMouseButtonUp(0)) isDraggingTimeline = false;
         }
-        private void HandleMouseInput(List<NoteData> notes, bool enableSnap)
-        {
-            HandleMouseUp();
-        }
-        private void HandleMouseUp() => isDraggingTimeline = false;
         public void Initialize(AudioSource source, float beatsPerMinute)
         {
             audioSource = source;
@@ -204,22 +318,47 @@ namespace RhythmGameEditor
         }
         private void UpdateNoteObjects(List<NoteData> notes)
         {
-            CreateNoteObject();
+            int targetCount = notes != null ? notes.Count : 0;
+            while (noteObjects.Count > targetCount)
+                RemoveNoteObject(noteObjects.Count - 1);
+            while (noteObjects.Count < targetCount)
+                CreateNoteObject();
+            if (notes == null) return;
+            for (int i = 0; i < notes.Count; i++)
+            {
+                var no = noteObjects[i];
+                if (no == null) continue;
+                if (no.noteData != notes[i] || no.noteIndex != i)
+                {
+                    no.Initialize(notes[i], i, uiCamera, this);
+                    no.onDragWhole = DragNoteWhole;
+                    no.onDragTail = DragNoteTail;
+                }
+                no.UpdatePosition();
+                no.SetHighlight(i == selectedNoteIndex);
+            }
         }
         private void UpdatePlayheadLine()
         {
             if (playheadLine == null) CreatePlayheadLine();
             if (playheadLine?.transform is RectTransform rt)
             {
-                float x = (currentTime * 80f * Mathf.Max(0.1f, timelineZoom)) - timelineWidth * 0.5f;
+                float width = Mathf.Max(1f, timelineWidth);
+                float clipLen = Mathf.Max(0.1f, clipLength);
+                float viewSpan = clipLen / Mathf.Max(0.1f, timelineZoom);
+                float startTime = Mathf.Clamp((clipLen - viewSpan) * Mathf.Clamp01(timelineScroll), 0f, Mathf.Max(0f, clipLen - viewSpan));
+                float x = ((currentTime - startTime) / viewSpan) * width - width * 0.5f;
                 rt.anchoredPosition = new Vector2(x, 0f);
             }
         }
         public void UpdateTimeline(List<NoteData> notes, float time, bool enableSnap)
         {
+            currentNotes = notes;
             currentTime = float.IsNaN(time) || float.IsInfinity(time) ? 0f : Mathf.Max(0f, time);
             UpdatePlayheadLine();
             UpdateBeatLines();
+            UpdateNoteObjects(notes);
+            HandlePointerInput(notes, enableSnap);
         }
     }
 }

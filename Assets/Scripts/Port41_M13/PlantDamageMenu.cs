@@ -79,9 +79,10 @@ private void InitCards()
             if (cardPrefab == null) break;
             var go = Instantiate(cardPrefab, parent, false);
             go.SetActive(true);
-            var card = go.GetComponentInChildren<CardUI>(true);
-            if (card != null) card.ChangeCardSprite(kv.Key);
-            var txt = go.GetComponentInChildren<TextMeshProUGUI>(true);
+            var card = go.GetComponentInChildren<TheCard>(true);
+            if (card != null) card.SetIcon(kv.Key);
+            else go.GetComponentInChildren<CardUI>(true)?.ChangeCardSprite(kv.Key);
+            var txt = (card as CardWithDamage)?.totalDamage ?? go.GetComponentInChildren<TextMeshProUGUI>(true);
             if (txt != null)
             {
                 double pct = damageReporter.totalDamage > 0 ? (100.0 * kv.Value / damageReporter.totalDamage) : 0.0;
@@ -94,6 +95,7 @@ private void InitCards()
 private void Start()
     {
         if (board == null) board = Board.Instance;
+        damageReporter ??= board?.damageReporter;
         InitCards();
     }
 }

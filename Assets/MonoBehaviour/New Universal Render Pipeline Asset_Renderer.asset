@@ -15,7 +15,8 @@ MonoBehaviour:
   debugShaders:
     debugReplacementPS: {fileID: 4800000, guid: 849c10e925bd11a42a3c2add7e6f5762, type: 3}
     hdrDebugViewPS: {fileID: 4800000, guid: 7394780d1c0060f41877051a186618db, type: 3}
-  m_RendererFeatures: []
+  m_RendererFeatures:
+  - {fileID: 11400000, guid: ca1e3a74631e0e144b4a0918c2327b73, type: 2}
   m_RendererFeatureMap: 
   m_UseNativeRenderPass: 0
   m_TransparencySortMode: 0

@@ -41,9 +41,7 @@ public class Cornpult : Thrower
                 : thePlantAttackInterval + Random.Range(-0.1f, 0.1f);
             if (SearchZombie() != null)
             {
-                bool useButter = classic
-                    ? Random.Range(0, GetButterRollSize()) == 0
-                    : Random.value < (HasCornPotBelow() ? 0.5f : 0.25f);
+                bool useButter = Random.Range(0, GetButterRollSize()) == 0;
                 if (anim != null)
                 {
                     anim.SetTrigger(useButter ? "shoot2" : "shoot");
@@ -57,6 +55,18 @@ public class Cornpult : Thrower
         }
     }
 
+    public override void OnCreate(int theColumn, int theRow)
+    {
+        base.OnCreate(theColumn, theRow);
+        PotEffects.CornPotEffect(this, theColumn, theRow, 4, 2);
+    }
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+    {
+        base.OnMove(originalColumn, originalRow, newColumn, newRow);
+        PotEffects.CornPotEffect(this, newColumn, newRow, 4, 2);
+    }
+
     private int GetButterRollSize()
     {
         var plot = board?.gridSystem?.GetGrid(thePlantColumn, thePlantRow);
@@ -64,13 +74,15 @@ public class Cornpult : Thrower
         {
             foreach (var plant in plot.plants)
             {
-                if (plant == null) continue;
+                if (plant == null || plant.thePlantHealth <= 0) continue;
                 if (plant.thePlantType == (int)MixData.PlantType.SuperCaltropPot)
                     return Lawnf.TravelAdvanced(AdvBuff.滑滑梯) ? 1 : 2;
                 if (plant.thePlantType == (int)MixData.PlantType.CornPot)
                     return 2;
             }
         }
+        int butterP = this.GetExtraState().butterP;
+        if (butterP > 0) return butterP;
         return HasCornPotBelow() ? 2 : 4;
     }
 

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 90
-    cost: 700
+    cost: 900
   notes: 究极爆破迫击炮
   layer: Default
   categories:

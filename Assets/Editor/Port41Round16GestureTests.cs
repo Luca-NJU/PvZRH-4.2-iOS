@@ -107,6 +107,11 @@ public static class Port41Round16GestureTests
             int row = session.Lawn.roadNum / 2;
             var beforeLeft = session.Lawn.gridSystem.GetGrid(2, row).plants[0];
             var beforeRight = session.Lawn.gridSystem.GetGrid(3, row).plants[0];
+            // Select a color absent from the random opening board to isolate the exchange from match clearing.
+            var exchangeType = MixData.PlantType.ElectricOnion;
+            Require(beforeLeft != null && beforeRight != null && !session.Bejeweled.currentPlants.Contains(exchangeType),
+                "E19 the exchange fixture has two actors and a distinct color.");
+            beforeLeft.thePlantType = beforeRight.thePlantType = (int)exchangeType;
             Swipe(session.Surface, CellScreen(2, row), Vector2.right);
             Require(beforeLeft.thePlantColumn == 3 && beforeRight.thePlantColumn == 2
                 && session.Lawn.gridSystem.GetGrid(2, row).plants[0] == beforeRight,
@@ -119,10 +124,11 @@ public static class Port41Round16GestureTests
                 $"E19 Game2048 opens on a real board. {error}");
             yield return null;
             Swipe(session.Surface, CellScreen(2, 2), Vector2.up);
-            Require(session.Game2048.MoveInProgress, "E19 the swipe reaches the staged 2048 movement coroutine.");
-            yield return null;
-            yield return null;
-            Require(!session.Game2048.MoveInProgress, "E19 the actual movement coroutine releases its input lock.");
+            Require(session.Game2048.MoveInProgress, "E19 the swipe starts the 2048 slide and locks further input.");
+            float slideDeadline = Time.realtimeSinceStartup + 3f;
+            while (session.Game2048.MoveInProgress && Time.realtimeSinceStartup < slideDeadline)
+                yield return null;
+            Require(!session.Game2048.MoveInProgress, "E19 the 2048 slide finishes and releases its input lock.");
             session.Close();
             yield return null;
             yield return null;

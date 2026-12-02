@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 3000
     cd: 90
-    cost: 500
+    cost: 550
   notes: 究极火神黏黏菇
   layer: Default
   categories:

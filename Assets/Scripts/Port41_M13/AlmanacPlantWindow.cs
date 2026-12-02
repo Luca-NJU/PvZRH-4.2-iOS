@@ -49,7 +49,7 @@ using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 public class AlmanacPlantWindow : MonoBehaviour
 {
     private int skinIndex;
-    private readonly List<Sprite> availablePortraits = new List<Sprite>();
+    private int skinCount;
     public AlmanacPlantMenu menu;
     public PlantType currentPlantType;
     public GameObject skinButton;
@@ -78,10 +78,15 @@ public class AlmanacPlantWindow : MonoBehaviour
         UpdateText(thePlantType);
         SetPlant(thePlantType);
     }
-public void LeftSkin()
+    public void LeftSkin() => ChangeSkin(-1);
+    public void RightSkin() => ChangeSkin(1);
+
+    private void ChangeSkin(int direction)
     {
-        if (availablePortraits.Count < 2) return;
-        skinIndex = (skinIndex + availablePortraits.Count - 1) % availablePortraits.Count;
+        if (skinCount < 2) return;
+        int next = (skinIndex + direction + skinCount) % skinCount;
+        if (GameAPP.resourcesManager?.EquipSkin(currentPlantType, next) != true) return;
+        skinIndex = next;
         SetPlant(currentPlantType);
     }
     private void PvPSetting()
@@ -92,20 +97,14 @@ public void LeftSkin()
         if (inPvP && buttonText != null)
             buttonText.text = GameAPP.bannedInPVPScaryPot?.Contains(currentPlantType) == true ? "已禁用" : "已启用";
     }
-public void RightSkin()
-    {
-        if (availablePortraits.Count < 2) return;
-        skinIndex = (skinIndex + 1) % availablePortraits.Count;
-        SetPlant(currentPlantType);
-    }
-private void SetBackground(PlantType thePlantType)
+    private void SetBackground(PlantType thePlantType)
     {
         if (background == null) return;
         bool water = TypeMgr.IsWaterPlant(thePlantType);
         if (water && poolBackground != null) background.sprite = poolBackground;
         else if (landBackground != null) background.sprite = landBackground;
     }
-private void SetPlant(PlantType thePlantType)
+    private void SetPlant(PlantType thePlantType)
     {
         currentPlantType = thePlantType;
         if (showedPlant != null)
@@ -115,39 +114,18 @@ private void SetPlant(PlantType thePlantType)
             showedPlant = null;
         }
         SetBackground(thePlantType);
-        var portrait = availablePortraits.Count > 0 ? availablePortraits[skinIndex] : null;
+        var portrait = Round17MenuBindings.GetPlantPortrait((int)thePlantType, skinIndex, true);
         Round17MenuBindings.ShowPortrait(showedPlantAxis, portrait, background);
         PvPSetting();
     }
-private void SkinSetting(PlantType thePlantType)
+    private void SkinSetting(PlantType type)
     {
-        availablePortraits.Clear();
-        skinIndex = 0;
-        var original = Round17MenuBindings.GetPlantPortrait((int)thePlantType);
-        if (original != null) availablePortraits.Add(original);
         var registry = GameAPP.resourcesManager;
-        if (registry != null)
-        {
-            if (registry._plantPreviews.TryGetValue(thePlantType, out var previews))
-                AddSkinPortraits(previews);
-            if (registry._plantPrefabs.TryGetValue(thePlantType, out var prefabs))
-                AddSkinPortraits(prefabs);
-        }
-        if (skinButton != null) skinButton.SetActive(availablePortraits.Count > 1);
-
-        void AddSkinPortraits(List<GameObject> variants)
-        {
-            if (variants == null) return;
-            foreach (var variant in variants)
-            {
-                if (variant == null) continue;
-                var sprite = variant.GetComponentsInChildren<SpriteRenderer>(true)
-                    .FirstOrDefault(renderer => renderer.sprite != null
-                        && renderer.name.IndexOf("shadow", StringComparison.OrdinalIgnoreCase) < 0)?.sprite;
-                if (sprite != null && !availablePortraits.Contains(sprite)) availablePortraits.Add(sprite);
-            }
-        }
+        skinCount = registry != null && registry.CanEquipSkin(type) ? registry.GetSkinCount(type) : 1;
+        skinIndex = Mathf.Clamp(registry?.GetSkin(type) ?? 0, 0, skinCount - 1);
+        if (skinButton != null) skinButton.SetActive(skinCount > 1);
     }
+
     public void UpdatePvPSetting()
     {
         var board = Board.Instance;
@@ -160,11 +138,11 @@ private void SkinSetting(PlantType thePlantType)
     private void UpdateText(PlantType thePlantType)
     {
         int id = (int)thePlantType;
-        string title = $"{AlmanacMgr.GetPlantName(id)} ({id})";
+        string title = $"{AlmanacMgr.GetLatestPlantName(id)} ({id})";
         if (showedPlantName != null)
             foreach (var label in showedPlantName) if (label != null) label.text = title;
         if (showedPlantIntroduce != null)
-            showedPlantIntroduce.text = AlmanacMgr.TryGetPlantInfo(id, out var entry) ? AlmanacMgr.GetDisplayDescription(entry) : string.Empty;
+            showedPlantIntroduce.text = AlmanacMgr.TryGetLatestPlantInfo(id, out var entry) ? AlmanacMgr.GetLatestDisplayDescription(entry) : string.Empty;
         if (plantTextScrollbar != null) plantTextScrollbar.value = 1;
     }
 }

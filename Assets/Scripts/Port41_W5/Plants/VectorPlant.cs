@@ -47,7 +47,7 @@ public class VectorPlant : Plant
 
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
     }
     private void OnDestroy()
     {
@@ -67,6 +67,8 @@ public class VectorPlant : Plant
             go.transform.position = transform.position;
             generatedCorner = go.AddComponent<Corner>();
             corner = generatedCorner;
+            corner.LayoutColumn = theColumn;
+            corner.LayoutRow = theRow;
             corner.row = theRow;
             corner.targetRow = Mathf.Clamp(theRow + 1, 0, Mathf.Max(0, board.roadNum - 1));
             var bc = go.AddComponent<BoxCollider2D>();
@@ -81,8 +83,8 @@ public class VectorPlant : Plant
     }
     public override bool OnClicked(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        if (mouse == null || board == null) return false;
+        CreateCannonTarget(mouse);
         return true;
     }
     public virtual void SaveTargetInfo()
@@ -91,10 +93,41 @@ public class VectorPlant : Plant
         if (corner == null) { this.GetExtraState().attributeCount = 0; return; }
         this.GetExtraState().attributeCount = corner.targetRow;
     }
-    public virtual void SetTargetByMouse()
+    public override void SetTargetByMouse(Mouse mouse)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 0, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
-        var a = anim; if (a != null) a.SetTrigger("shoot");
+        if (mouse == null || corner == null) return;
+        VectorPlant target = null;
+        foreach (Plant p in Lawnf.Get1x1Plants(mouse.theMouseColumn, mouse.theMouseRow))
+        {
+            if (p != null) { target = p as VectorPlant; if (target != null) break; }
+        }
+        if (target == null)
+        {
+            corner.next = null;
+            this.GetExtraState().attributeCount = 0;
+            return;
+        }
+        if (target == this)
+        {
+            GameAPP.PlaySound(26, 0.5f, 1f);
+            InGameText.Instance?.ShowText("不可指向自己", 1.5f, -400f);
+            return;
+        }
+        if (target.thePlantColumn != thePlantColumn && target.thePlantRow != thePlantRow)
+        {
+            GameAPP.PlaySound(26, 0.5f, 1f);
+            InGameText.Instance?.ShowText("目标必须在同一行或者同一列", 1.5f, -400f);
+            return;
+        }
+        corner.next = target.corner;
+        Corner.Towards dir = Corner.GetDirection(corner, target.corner);
+        corner.towards = dir;
+        corner.turn = dir == Corner.Towards.right;
+        UpdateTowrds(dir);
+        if (corner.next != null)
+            this.GetExtraState().attributeCount = (corner.next.LayoutRow << 16) | (corner.next.LayoutColumn & 0xFFFF);
+        else
+            this.GetExtraState().attributeCount = 0;
     }
     public virtual void UpdateTowrds(Corner.Towards towards)
     {

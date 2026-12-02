@@ -79,6 +79,10 @@ public partial class InitBoard : MonoBehaviour
 
         switch (level)
         {
+            case (int)ChallengeLevel.DrawCards:
+                CreateCard(FunctionCardType.Extract_single);
+                CreateCard(FunctionCardType.Extract_ten);
+                break;
             case (int)ChallengeLevel.Chess:
             {
                 int[] chessCards = { 0, 23, 14, 5, 26, 3 };
@@ -210,6 +214,17 @@ public partial class InitBoard : MonoBehaviour
         {
             if (!board.boardTag.isConvey && !IsMaLiangLevel)
             {
+                // A deck containing its target is already a fully authored trial bank.
+                if (ld.LevelType == LevelType.Explore &&
+                    (ld.PreselectCards == null || !ld.PreselectCards.Contains((MixData.PlantType)ld.LevelNumber)))
+                {
+                    if (MixData.TryGetParents(ld.LevelNumber, out int first, out int second))
+                    {
+                        PreSelectCardInternal(first, allowDuplicates: false);
+                        PreSelectCardInternal(second, allowDuplicates: false);
+                    }
+                    PreSelectCardInternal(ld.LevelNumber, allowDuplicates: false);
+                }
                 if (ld.PreselectCards != null)
                 {
                     foreach (var pt in ld.PreselectCards)
@@ -228,7 +243,14 @@ public partial class InitBoard : MonoBehaviour
                     {
                         if (mountedCards != null && System.Array.Exists(mountedCards, card => card.theZombieType == (int)zt))
                             continue;
-                        CreateCard(zt, shadow: false);
+                        var card = CreateCard(zt, shadow: false);
+                        var stats = (ld as GameLevel.CustomLevelData)?.SerializedLevelData?.zombieStatOverrides?
+                            .Find(entry => entry != null && entry.theZombieType == zt);
+                        if (card != null && stats != null)
+                        {
+                            card.theZombieCost = stats.cost;
+                            GameLevel.EventNodes.EventCardOperations.SetZombieCardCooldown(card, stats.cd, 0f);
+                        }
                     }
                 }
             }

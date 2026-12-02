@@ -217,7 +217,7 @@ public sealed class BoardViewportController : MonoBehaviour
     {
         if (view == null || view.pixelWidth <= 0 || view.pixelHeight <= 0)
         {
-            if (captureCount > 0) SuspendCapture();
+            if (captureCount > 0) BlockPanUntilRelease();
             layoutValid = false;
             return;
         }
@@ -249,7 +249,7 @@ public sealed class BoardViewportController : MonoBehaviour
         if (captureCount > 0 && (lastPixelRect != pixels || lastSafeArea != safeArea || lastLetterbox != letterbox
             || currentLayout.WorldWidth != nextLayout.WorldWidth
             || currentLayout.HorizontalLimits != nextLayout.HorizontalLimits))
-            SuspendCapture();
+            BlockPanUntilRelease();
         currentLayout = nextLayout;
         lastPixelRect = pixels;
         lastSafeArea = safeArea;
@@ -277,7 +277,7 @@ public sealed class BoardViewportController : MonoBehaviour
         if (!HasPanRange)
         {
             if (count > 0 || (!Application.isMobilePlatform && Input.GetMouseButton(2)))
-                SuspendCapture();
+                BlockPanUntilRelease();
             else
                 EndCapture();
             return;
@@ -333,7 +333,7 @@ public sealed class BoardViewportController : MonoBehaviour
             point = Input.mousePosition;
             if (!view.pixelRect.Contains(point))
             {
-                SuspendCapture();
+                BlockPanUntilRelease();
                 return;
             }
             if (count != captureCount && TouchSkillRouter.IsPointerOverUI(-1, point, out _))
@@ -367,7 +367,7 @@ public sealed class BoardViewportController : MonoBehaviour
         }
     }
 
-    private void SuspendCapture()
+    internal void BlockPanUntilRelease()
     {
         dragging = false;
         blockedUntilRelease = true;

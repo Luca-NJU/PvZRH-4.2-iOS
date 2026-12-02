@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 30
     maxHealth: 300
     cd: 7.5
-    cost: 250
+    cost: 300
   notes: 三线路灯
   layer: Default
   categories:

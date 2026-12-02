@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 100
     maxHealth: 300
     cd: 7.5
-    cost: 225
+    cost: 350
   notes: 魔法兔耳葱
   layer: Default
   categories: []

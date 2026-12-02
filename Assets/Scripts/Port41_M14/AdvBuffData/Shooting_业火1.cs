@@ -29,7 +29,7 @@ namespace AdvBuffData
     {
         private CancellationTokenSource cts;
 
-        public override AdvBuff BuffType => (AdvBuff)13034;
+        public override AdvBuff BuffType => AdvBuff.Shooting_业火1;
         public override string Description => "不朽-业火：点击任意地方时，在点击位置释放业火爆炸，这个技能有10秒的冷却，如果击杀了僵尸则将冷却降为1秒";
 
         public Shooting_业火1()
@@ -87,16 +87,15 @@ namespace AdvBuffData
                                 InGameText.Instance?.ShowText("业火冷却完毕", 1f, -400f);
                                 announced = true;
                             }
-                            if (cd <= 0f && !TouchSkillRouter.ModalOpen && Input.GetMouseButtonDown(0))
+                            var view = Camera.main;
+                            if (cd <= 0f && view != null
+                                && M16WorldPointer.TryGetPressedLawnPointer(out _, out var screen)
+                                && view.pixelRect.Contains(screen)
+                                && M16WorldPointer.TryToWorld(view, screen, 0f, out var worldPos))
                             {
-                                var cam = Camera.main;
-                                if (cam != null && IOSDisplayAdapter.ContainsGameplayPoint(cam, Input.mousePosition))
-                                {
-                                    Vector2 worldPos = cam.ScreenToWorldPoint(Input.mousePosition);
-                                    bool killed = Explode(worldPos);
-                                    cd = killed ? 1f : 10f;
-                                    announced = false;
-                                }
+                                bool killed = Explode(worldPos);
+                                cd = killed ? 1f : 10f;
+                                announced = false;
                             }
                         }
                         try { await UniTask.Yield(token); }

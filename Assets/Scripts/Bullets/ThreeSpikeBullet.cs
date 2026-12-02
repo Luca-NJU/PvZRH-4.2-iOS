@@ -28,10 +28,9 @@ public class ThreeSpikeBullet : Bullet
 
 	protected override void HitZombie(GameObject zombie)
 	{
-		Zombie target = zombie.GetComponent<Zombie>();
+		if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target)) return;
 		target.TakeSourcedDamage(DamageType.Shieldless, 5, fromType);
-		if (((target is DriverZombie || target is Driver_a) && target.theZombieType != 222)
-			|| target is CatapultZombie)
+		if (CanPunctureVehicle(target))
 		{
 			float vehicleFraction = AdvantureData.GetResult(30, 2) ? 0.6f : 0.3f;
 			target.TakeSourcedDamage(DamageType.Shieldless, (int)(target.theMaxHealth * vehicleFraction), fromType);
@@ -40,6 +39,10 @@ public class ThreeSpikeBullet : Bullet
 
 		PlaySound(target);
 	}
+
+	private static bool CanPunctureVehicle(Zombie target) =>
+		target is CatapultZombie || (target is DriverZombie || target is Driver_a)
+			&& target.theZombieType != (int)ZombieType.UltimateJacksonDriver;
 
 	public override void HitLand()
 	{

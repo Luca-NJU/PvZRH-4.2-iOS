@@ -5,7 +5,7 @@ public class TrackBullet : Bullet
 	protected override void CheckZombie(GameObject zombie)
 	{
 		if (zombie != null && zombie == base.zombie && zombie.TryGetComponent<Zombie>(out var target)
-			&& CanTrackZombie(target))
+			&& BulletHitFilter.CanHit(this, target, BulletMoveWay.Track) && CanTrackZombie(target))
 		{
 			hasHitTarget = true;
 			HitZombie(zombie);

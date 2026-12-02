@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 90
-    cost: 600
+    cost: 675
   notes: 究极火爆星炬
   layer: Default
   categories:

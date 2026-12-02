@@ -98,14 +98,20 @@ namespace GameLevel
                 var ultis = Lawnf.GetUltimatePlantTypes();
                 SeedLibrary.Instance.CreateNewTypeofCards("UltimateCards", ultis, null, true, "究极植物");
             }
+            var replacements = new HashSet<Zombie>();
             EventManager.AddListener_obj(GameEvent.ZombieDeath, obj =>
             {
                 if (Board.Instance == board && obj is Zombie z && z.board == board
-                    && z.theZombieRow >= 0 && UnityEngine.Random.value < 0.35f)
+                    && !replacements.Remove(z) && !z.isMindControlled && z.theZombieRow >= 0
+                    && z.theZombieType != 45 && z.theZombieType != 63 && UnityEngine.Random.Range(0, 3) == 0)
                 {
                     var pool = SpawnZombies;
+                    pool.RemoveAll(TypeMgr.IsLeaderZombie);
+                    if (pool.Count == 0) return;
                     var next = pool[UnityEngine.Random.Range(0, pool.Count)];
-                    board.createZombie?.SetZombie(0, z.theZombieRow, (int)next, z.transform.position.x);
+                    var spawned = board.createZombie?.SetZombie(0, z.theZombieRow, (int)next, z.transform.position.x);
+                    if (spawned != null && spawned.TryGetComponent<Zombie>(out var replacement))
+                        replacements.Add(replacement);
                 }
             }, board);
         }

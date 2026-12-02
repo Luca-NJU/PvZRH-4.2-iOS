@@ -186,7 +186,7 @@ public static class Port41Round23ModeSweepTests
     private static IEnumerator VerifyAutoChess(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
         yield return ReturnToTitle(camera);
-        var directory = Path.Combine(Path.GetTempPath(), $"e26-chess-{Guid.NewGuid():N}");
+        var directory = Port41VerificationPaths.Scratch($"e26-chess-{Guid.NewGuid():N}");
         using var save = AutoChessSaveSystem.UseTestSaveDirectory(directory);
         var title = Object.FindObjectOfType<MainMenu>();
         Require(M16ModeMenuEntry.TryLaunch(title, M16ModeMenuEntry.Mode.AutoChess, out var close, out var error),

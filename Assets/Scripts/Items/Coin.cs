@@ -141,7 +141,7 @@ public class Coin : MonoBehaviour
 	{
 		if (retiring) return;
 		if (owner != null && owner == Board.Instance)
-			owner.theSun = (int)System.Math.Min(int.MaxValue, (long)owner.theSun + EvolutionModeDirector.ApplyRewardBoost(sunPrice));
+			owner.GetSun(EvolutionModeDirector.ApplyRewardBoost(sunPrice), false);
 		Die();
 	}
 

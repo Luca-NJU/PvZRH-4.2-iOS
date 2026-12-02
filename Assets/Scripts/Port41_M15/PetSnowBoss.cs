@@ -1,108 +1,139 @@
-using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Networking;
-using UnityEngine.Pool;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
-using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using BLiveConfig = OpenBLive.Runtime.BLiveConfig;
-using WorkView = HoverGardenInterface.WorkView;
-using Indicator = HoverGardenInterface.Indicator;
-using Core;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.Abyss;
-using GameLevel.Tower;
-using GameLevel.OnLine;
-using GameLevel.EventNodes;
-using GameLevel.RogueShooting;
-using GameLevel.RogueShooting.CurseBuffs;
-using AdvBuffData;
-using ZenGarden;
-using UI;
 
 public class PetSnowBoss : MiniPet
 {
     public ParticleSystem particle;
     public GameObject preShootPrefab;
+
     private Bullet lastBullet;
     private int coldCount;
     private int freezeCount;
 
     public override float Damage
     {
-        get => damage;
+        get
+        {
+            float total = damage + coldCount + 5f * freezeCount;
+            return level == 3 ? total * 10f : level == 2 ? total * 3f : total;
+        }
         set => damage = value;
     }
 
-    public PetSnowBoss()
-    {
-    }
-    protected override void AnimAttack()
-    {
-        Vector3 p = shoot != null ? shoot.position : transform.position;
-        if (CreateBullet.Instance != null)
-        {
-            var go = CreateBullet.Instance.SetBullet(p.x, p.y, thePetRow, (int)BulletType.SnowPea, 0);
-            if (go != null && go.TryGetComponent<Bullet>(out var b))
-            {
-                b.theBulletDamage = Mathf.Max(60, Mathf.RoundToInt(damage));
-                lastBullet = b;
-            }
-        }
-        coldCount++;
-        if (coldCount >= 3)
-        {
-            coldCount = 0;
-            freezeCount++;
-            if (particle != null) particle.Play();
-        }
-    }
     protected override void AttackReady(bool moveOver)
     {
-        var all = Lawnf.GetAllZombies(Board.Instance);
-        if (all == null || all.Count == 0) { Invoke(nameof(SetTarget), 0.25f); return; }
-        if (anim != null) anim.SetTrigger("shoot");
-        else AnimAttack();
-        GetExperience(10);
-        GameAPP.PlaySound(3);
+        if (moving || board == null)
+            return;
+
+        var enemies = Lawnf.GetAllZombies(board);
+        if (enemies.Count == 0)
+        {
+            SetTarget();
+            return;
+        }
+
+        coldCount = 0;
+        freezeCount = 0;
+        foreach (Zombie enemy in enemies)
+        {
+            if (enemy.HasBuff(EffectType.Cold)) coldCount++;
+            if (enemy.HasBuff(EffectType.Freeze)) freezeCount++;
+        }
+
+        lastBullet = null;
+        SetEmission(true);
+        GameAPP.PlaySound(138, 0.5f, 1f);
+        GetExperience(3);
+        Invoke(nameof(SetTarget), 1f);
+        if (anim != null && anim.runtimeAnimatorController != null)
+            anim.SetTrigger("shoot");
+        else
+            AnimAttack();
     }
+
     protected override void SetTarget()
     {
         int row = GetZombieMaxHealthRow();
-        thePetRow = row;
-        targetGrid = new Vector2Int(2, row);
-        float tx = Lawnf.GetBoxXFromColumn(targetGrid.x);
-        float ty = Mouse.Instance != null ? Mouse.Instance.GetLandY(tx, row) : Lawnf.GetBoxYFromRow(row);
-        targetPosition = new Vector2(tx, ty);
+        if (row == thePetRow) return;
+
+        targetGrid = new Vector2Int(0, row);
+        float x = Lawnf.GetBoxXFromColumn(0);
+        float y = board?.SceneLayout?.HeightAtX(row, x)
+            ?? (mouse != null ? mouse.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row));
+        targetPosition = new Vector2(x, y);
         moving = true;
     }
+
+    protected override void AnimAttack()
+    {
+        if (GameAPP.theGameStatus != 0 || board == null || shoot == null)
+            return;
+
+        StartCoroutine(Shoot());
+        Bullet bullet = Fire(101, shoot.position, shoot.rotation, 3f);
+        if (lastBullet != null && bullet != null)
+        {
+            Vector3 start = lastBullet.transform.position;
+            Vector3 end = shoot.position;
+            Quaternion startRotation = lastBullet.transform.rotation;
+            for (int i = 1; i < 7; i++)
+            {
+                float t = i / 7f;
+                Fire(101, Vector3.Lerp(start, end, t), Quaternion.Slerp(startRotation, shoot.rotation, t), 3f);
+            }
+        }
+        lastBullet = bullet;
+        SetEmission(false);
+    }
+
     private IEnumerator Shoot()
     {
-        if (particle != null) particle.Play();
-        for (int i = 0; i < 3; i++)
+        if (preShootPrefab == null || shoot == null || board == null)
+            yield break;
+
+        GameObject charge = Instantiate(preShootPrefab, shoot.position, Quaternion.identity, board.transform);
+        bool snow = Lawnf.GetAllZombies(board).Exists(z => z.theZombieType == (int)ZombieType.UltimateSnowZombie
+            && z.theStatus != (int)ZombieStatus.Dying);
+        try
         {
-            AnimAttack();
-            GameAPP.PlaySound(3);
-            yield return new WaitForSeconds(0.15f);
+            yield return new WaitForSeconds(0.5f);
+            for (int i = 0; i < 5; i++)
+            {
+                if (charge == null || board == null) yield break;
+                Vector3 origin = charge.transform.position;
+                Bullet bullet = Fire((int)CreateBullet.BulletType.IceSpark, origin, Quaternion.identity, 2f);
+                if (snow && bullet is Bullet_pierce pierce)
+                    pierce.maxDistinctHits = int.MaxValue;
+                GameAPP.PlaySound(68, 0.5f, 1f);
+                yield return new WaitForSeconds(0.1f);
+            }
+            yield return new WaitForSeconds(0.5f);
         }
-        GetExperience(10);
+        finally
+        {
+            if (charge != null) Destroy(charge);
+        }
+    }
+
+    private Bullet Fire(int type, Vector3 origin, Quaternion rotation, float speedMultiplier)
+    {
+        if (CreateBullet.Instance == null || GameAPP.theGameStatus != 0)
+            return null;
+
+        GameObject shot = CreateBullet.Instance.SetBullet(origin.x, origin.y, thePetRow, type, (int)BulletMoveWay.MoveRight);
+        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet))
+            return null;
+
+        bullet.transform.rotation = rotation;
+        bullet.StraightSpeed *= speedMultiplier;
+        bullet.Damage = (int)Damage;
+        return bullet;
+    }
+
+    private void SetEmission(bool active)
+    {
+        if (particle == null) return;
+        var emission = particle.emission;
+        emission.enabled = active;
     }
 }

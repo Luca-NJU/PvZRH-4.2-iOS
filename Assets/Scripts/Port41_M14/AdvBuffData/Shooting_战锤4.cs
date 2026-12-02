@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_战锤4 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13013;
+        public override AdvBuff BuffType => AdvBuff.Shooting_战锤Max;
         public override string Description => "战锤-千锤百炼：锤子命中僵尸后，在原地生成一个大锤子，持续对僵尸造成伤害，一段时间后消失";
 
         public Shooting_战锤4()

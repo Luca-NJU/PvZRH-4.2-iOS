@@ -3,6 +3,9 @@ using UnityEngine;
 
 public class Bullet_poisonSpark : Bullet_pierce
 {
+    protected override int PenetrationLimit => 3;
+    protected override bool PierceLobbedImpact => true;
+
     public void AttackZombies(int row)
     {
         var owner = GetComponentInParent<Board>();
@@ -18,9 +21,8 @@ public class Bullet_poisonSpark : Bullet_pierce
                 || !seen.Add(target))
                 continue;
 
-            target.TakeDamage(0, Mathf.Max(20, theBulletDamage));
+            target.TakeSourcedDamage(DamageType.NormalAll, Damage * Mathf.Max(5, target.PoisonLevel), fromType);
             target.SetPoison(10f);
-            target.AddPoisonLevel();
         }
     }
 

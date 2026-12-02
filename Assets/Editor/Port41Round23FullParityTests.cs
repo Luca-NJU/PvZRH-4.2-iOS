@@ -452,26 +452,46 @@ public static class Port41Round23FullParityTests
         yield return Tap(input, camera, menu.refreshButton1.HitGraphic);
         Require(board.theSun == 4900 && cell.scratchProgress == 0f,
             "E26 the actual refresh control spends sun and replaces its row.");
-        var matches = menu.cells.Take(2).ToArray();
-        foreach (var match in matches)
+        var unlocked = menu.cells.Where(tile => tile != null && tile.Unlocked).ToArray();
+        foreach (var match in unlocked.Take(2))
         {
             menu.UpdateCell(match, PlantType.Peashooter);
-            for (int row = 0; row < 10 && match.scratchProgress < .4f; row++)
-            for (int column = 0; column < 10; column++)
-                match.DrawAtUV(new Vector2((column + .5f) / 10f, (row + .5f) / 10f));
+            Reveal(match);
         }
         Require(menu.GetScratchData().TryGetValue(PlantType.Peashooter, out int matched) && matched == 2,
             "E26 two revealed matching scratch tiles are counted.");
         var finish = FindGraphic(menu.gameObject, "Exit");
+        int priorPeashooters = PeashooterRewards();
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            yield return Tap(input, camera, finish);
+            Require(menu.isActiveAndEnabled && Time.timeScale == 0f && board.theSun == 4900
+                && PeashooterRewards() == priorPeashooters,
+                "E26 an incomplete ticket stays open without awarding its exposed matches.");
+        }
+        var otherSymbols = menu.GetPlants().Where(type => type != PlantType.Peashooter).Distinct().ToArray();
+        Require(otherSymbols.Length >= unlocked.Length - 2, "E26 the ticket has enough distinct authored symbols.");
+        for (int i = 2; i < unlocked.Length; i++)
+        {
+            menu.UpdateCell(unlocked[i], otherSymbols[i - 2]);
+            Reveal(unlocked[i]);
+        }
         yield return Tap(input, camera, finish);
-        Require(menu.isActiveAndEnabled && Time.timeScale == 0f && board.theSun == 4900,
-            "E26 closing a partly scratched paid ticket asks for confirmation before settling.");
-        yield return Tap(input, camera, finish);
-        Require(board.theSun == 5050 && Object.FindObjectsOfType<DroppedCard>().Any(card => card.theSeedType == (int)PlantType.Peashooter),
-            "E26 confirming settlement delivers the matching plant card and 150 sun.");
+        Require(board.theSun == 4900 && PeashooterRewards() == priorPeashooters + 1,
+            "E26 settling the fully revealed ticket delivers its matching plant card.");
         yield return null;
         Require(Time.timeScale > 0f && GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame,
             "E26 scratch settlement restores running battle time.");
+
+        static void Reveal(ScratchCell tile)
+        {
+            for (int row = 0; row < 10 && tile.scratchProgress < .4f; row++)
+            for (int column = 0; column < 10; column++)
+                tile.DrawAtUV(new Vector2((column + .5f) / 10f, (row + .5f) / 10f));
+        }
+
+        static int PeashooterRewards() => Object.FindObjectsOfType<DroppedCard>()
+            .Count(card => card.theSeedType == (int)PlantType.Peashooter);
     }
 
     private static IEnumerator VerifyChest(Camera camera, Port41Round20TouchInput input, Action<string> capture)
@@ -484,7 +504,7 @@ public static class Port41Round23FullParityTests
         var buy = cards.Single(card => card.name == "购买木质箱子");
         var silver = cards.Single(card => card.name == "购买白银箱子");
         var lucky = cards.Single(card => card.name == "升级幸运值");
-        Require(!silver.gameObject.activeSelf && buy.theSeedCost == 100 && lucky.theSeedCost == 500,
+        Require(!silver.gameObject.activeSelf && buy.theSeedCost == 100 && lucky.theSeedCost == 300,
             "E26 live challenge deck hides locked silver and displays the authored costs.");
         var board = Board.Instance;
         board.theSun = 1000;
@@ -492,7 +512,8 @@ public static class Port41Round23FullParityTests
         yield return Tap(input, camera, buy.GetComponent<Graphic>());
         yield return Tap(input, camera, lucky.GetComponent<Graphic>());
         Require(Lawnf.Get1x1Plants(0, 0).Any(plant => plant != null && plant.thePlantType == 1410)
-            && board.theSun == 400, "E26 real buy and lucky upgrade controls spawn the chest and spend 600 sun.");
+            && board.theSun == 600 && lucky.theSeedCost == 800,
+            "E26 the real controls spawn the wooden chest, spend 400 sun, and set the next Luck price to 800.");
         capture("r23-11-chest-board");
     }
 

@@ -27,10 +27,11 @@ public class ZumaPrize : PrizeMgr
         GoBack();
     }
 
-    protected virtual void Click()
+    protected virtual void Click(Vector2 screenPosition)
     {
-        if (zumaClicked || Camera.main == null) return;
-        RaycastHit2D[] hits = Physics2D.RaycastAll(Camera.main.ScreenToWorldPoint(Input.mousePosition), Vector2.zero);
+        var camera = Camera.main;
+        if (zumaClicked || camera == null) return;
+        RaycastHit2D[] hits = Physics2D.RaycastAll(camera.ScreenToWorldPoint(screenPosition), Vector2.zero);
         foreach (var hit in hits)
         {
             if (hit.collider != null && hit.collider.gameObject == gameObject)
@@ -63,7 +64,15 @@ public class ZumaPrize : PrizeMgr
             if (zumaStartPos == Vector3.zero) zumaStartPos = transform.position;
             if (transform.position.y < zumaStartPos.y - 0.5f) zumaLand = true;
         }
-        if (Input.GetMouseButtonDown(0) && !zumaClicked)
-            Click();
+        if (zumaClicked) return;
+        int touchCount = M16WorldPointer.TouchCount;
+        for (int i = 0; i < touchCount && !zumaClicked; i++)
+        {
+            var touch = M16WorldPointer.GetTouch(i);
+            if (touch.phase == TouchPhase.Began)
+                Click(touch.position);
+        }
+        if (M16WorldPointer.TryGetMouseDown(out var mousePosition))
+            Click(mousePosition);
     }
 }

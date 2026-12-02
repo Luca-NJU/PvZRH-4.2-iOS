@@ -194,7 +194,15 @@ namespace GameLevel.EventNodes
 
         private static bool TryGetZombieCardDefaults(ZombieType type, out int price, out float cooldown)
         {
-            // Live's per-level combat overrides carry no cost or cooldown fields.
+            var custom = Board.Instance != null && LevelManager.TryGetLevelData(out var active) && active is CustomLevelData level
+                ? level.SerializedLevelData?.zombieStatOverrides?.Find(entry => entry != null && entry.theZombieType == type)
+                : null;
+            if (custom != null)
+            {
+                price = custom.cost;
+                cooldown = custom.cd;
+                return true;
+            }
             if (TypeConfiguration.TryGetZombieAsset((int)type, out var asset) && asset != null && asset.HasStats && asset.Data != null)
             {
                 price = asset.Data.cost;

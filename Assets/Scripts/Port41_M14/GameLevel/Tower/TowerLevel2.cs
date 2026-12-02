@@ -76,7 +76,8 @@ namespace GameLevel.Tower
                         if (tm.logicMap.GetTile(tm.logicMap.WorldToCell(pos)) == tm.waterLogicTile)
                         {
                             var g = board.gridSystem.GetGrid(c, r);
-                            if (g != null) g.boxType = BoxType.Water;
+                            if (g == null) continue;
+                            SetTerrain(board, g, BoxType.Water);
                         }
                     }
                 }

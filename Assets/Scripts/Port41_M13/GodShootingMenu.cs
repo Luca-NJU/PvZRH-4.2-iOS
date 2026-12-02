@@ -73,6 +73,7 @@ public class GodShootingMenu : BaseMenu
 
             var cardGo = Instantiate(sampleCardPrefab, basePlantsContainer, false);
             cardGo.name = $"Base_{basePt}";
+            cardGo.GetComponent<TheCard>()?.SetIcon(basePt);
             cardGo.SetActive(true);
             var cardUi = cardGo.GetComponent<CardUI>();
             if (cardUi != null) cardUi.thePlantType = basePt;
@@ -105,7 +106,7 @@ public class GodShootingMenu : BaseMenu
             var evoData = kv.Value;
             if (evoData == null) continue;
 
-            var layoutGo = Instantiate(sampleLayout, content, false);
+            var layoutGo = Instantiate(sampleRoute, content, false);
             layoutGo.name = $"Routes_{basePt}";
             layoutGo.SetActive(false);
             routes[basePt] = layoutGo;
@@ -121,24 +122,42 @@ public class GodShootingMenu : BaseMenu
             {
                 var route = routeList[r];
                 if (route == null) continue;
-                var routeGo = Instantiate(sampleRoute, layoutGo.transform, false);
+                var routeGo = Instantiate(sampleLayout, layoutGo.transform, false);
                 routeGo.name = $"Route_{r + 1}";
                 routeGo.SetActive(true);
 
                 int routeIndex = r;
+                string routeName = string.IsNullOrEmpty(route.routeName) ? $"路线 {r + 1}" : route.routeName;
                 var routeLabel = routeGo.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (routeLabel != null)
                 {
-                    routeLabel.text = string.IsNullOrEmpty(route.routeName) ? $"路线 {r + 1}" : route.routeName;
-                    if (r == chosen && yellowText.ContainsKey(basePt)) yellowText[basePt].text = $"当前选择：{routeLabel.text}";
+                    routeLabel.text = routeName;
+                    if (r == chosen && yellowText.ContainsKey(basePt)) yellowText[basePt].text = $"当前选择：{routeName}";
+                }
+
+                void SelectRoute()
+                {
+                    GodManager.godData?.SetRouteChoice(basePt, routeIndex);
+                    GodManager.SaveRoutes();
+                    if (yellowText.TryGetValue(basePt, out var yt) && yt != null)
+                        yt.text = $"当前选择：{routeName}";
+                    GameAPP.PlaySound(29);
                 }
 
                 if (sampleCardPrefab != null && route.stages != null)
                 {
+                    var stageCards = routeGo.transform.Find("StageCards") ?? routeGo.transform.Find("Cards")
+                        ?? routeGo.transform;
                     foreach (var st in route.stages)
                     {
-                        var stGo = Instantiate(sampleCardPrefab, routeGo.transform, false);
+                        var stGo = Instantiate(sampleCardPrefab, stageCards, false);
                         stGo.name = $"Stage_{st}";
+                        if (stGo.TryGetComponent<TheCard>(out var stageCard))
+                        {
+                            stageCard.SetIcon(st);
+                            stageCard.clickEvent ??= new UnityEvent<TheCard>();
+                            stageCard.clickEvent.AddListener(_ => SelectRoute());
+                        }
                         stGo.SetActive(true);
                         var ac = stGo.GetComponent<AlmanacCardUI>();
                         if (ac != null) ac.PlantType = st;
@@ -150,14 +169,7 @@ public class GodShootingMenu : BaseMenu
                 {
                     routeBtn = routeGo.AddComponent<Button>();
                 }
-                routeBtn.onClick.AddListener(() =>
-                {
-                    GodManager.godData?.SetRouteChoice(basePt, routeIndex);
-                    GodManager.SaveRoutes();
-                    if (yellowText.TryGetValue(basePt, out var yt) && yt != null)
-                        yt.text = $"当前选择：{(string.IsNullOrEmpty(route.routeName) ? $"路线 {routeIndex + 1}" : route.routeName)}";
-                    GameAPP.PlaySound(29);
-                });
+                routeBtn.onClick.AddListener(SelectRoute);
             }
         }
     }

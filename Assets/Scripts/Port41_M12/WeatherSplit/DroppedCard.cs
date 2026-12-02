@@ -39,7 +39,7 @@ public class DroppedCard : CardUI
         minY = transform.position.y - 0.8f;
     }
 
-    protected override void Start() { }
+    protected override void Start() => RefreshIcon();
 
     internal void ConfigureWorldPickup(int seedType, int seedCost)
     {
@@ -54,11 +54,21 @@ public class DroppedCard : CardUI
         canvas.sortingLayerName = "UI";
         canvas.sortingOrder = 950;
         if (transform.Find("Cost")?.GetComponent<TMP_Text>() is TMP_Text cost) cost.text = seedCost.ToString();
-        if (transform.Find("Icon")?.GetComponent<Image>() is Image icon)
-        {
-            icon.sprite = Round17MenuBindings.GetPlantPortrait(seedType);
-            icon.preserveAspect = true;
-        }
+        RefreshIcon();
+    }
+
+    private void RefreshIcon()
+    {
+        var icon = transform.Find("Icon")?.GetComponent<Image>();
+        if (icon == null) return;
+        var portrait = Round17MenuBindings.GetPlantPortrait(theSeedType);
+        if (portrait != null) icon.sprite = portrait;
+        icon.gameObject.SetActive(true);
+        icon.enabled = true;
+        icon.color = Color.white;
+        icon.preserveAspect = true;
+        icon.rectTransform.sizeDelta = new Vector2(400f, 400f);
+        icon.rectTransform.localScale = Vector3.one * 0.2f;
     }
 
     public override void PickUp()

@@ -8,9 +8,9 @@ namespace GameLevel.EventNodes
     public class BoolValueNode : EventNodeBase
     {
         public bool value;
-        public string value_PortName = "value";
+        public string value_PortName = "值";
         public override PortDefinition[] GetInputPorts() => Array.Empty<PortDefinition>();
-        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(value_PortName, PortType.Bool) };
+        public override PortDefinition[] GetOutputPorts() => new[] { OutputPort(value_PortName, PortType.Bool, legacyName: "value") };
         public override T GetPortValue<T>(string portName, T fallback) =>
             portName == value_PortName ? ConvertValue(value, fallback) : fallback;
     

@@ -58,19 +58,10 @@ public static class EvoCompatExtensions
     public static ZombieExtraState GetExtraState(this Zombie z)
         => z != null ? _zombieStates.GetOrCreateValue(z) : null;
 
-    public static void ModifyArmor(this Zombie z, float mult)
+    public static void ModifyArmor(this Zombie z, float value)
     {
-        if (z == null || mult <= 0f) return;
-        if (z.theFirstArmorMaxHealth > 0)
-        {
-            z.theFirstArmorMaxHealth = Mathf.Max(1, Mathf.RoundToInt(z.theFirstArmorMaxHealth * mult));
-            z.theFirstArmorHealth = Mathf.Max(1, Mathf.RoundToInt(z.theFirstArmorHealth * mult));
-        }
-        if (z.theSecondArmorMaxHealth > 0)
-        {
-            z.theSecondArmorMaxHealth = Mathf.Max(1, Mathf.RoundToInt(z.theSecondArmorMaxHealth * mult));
-            z.theSecondArmorHealth = Mathf.Max(1, Mathf.RoundToInt(z.theSecondArmorHealth * mult));
-        }
+        if (z == null) return;
+        z.ModifyArmor(ArmorBonus.Default, value);
     }
 
     public static Dictionary<EffectType, BaseEffect> GetEffects(this Plant p)
@@ -160,40 +151,59 @@ public static class EvoCompatExtensions
 
     internal static int CalculateAttackDamage(this Plant plant, float baseDamage)
     {
-        if (!_plantStates.TryGetValue(plant, out var state)) return Mathf.RoundToInt(baseDamage);
-        if (state.resolvedAttackDamage.HasValue) return state.resolvedAttackDamage.Value;
         if (baseDamage == 0f) return 0;
-
-        float additive = 1f;
-        float multiplicative = 1f;
-        int flatDamage = 0;
-        foreach (var entry in state.damageAdders)
+        float resolved;
+        if (!_plantStates.TryGetValue(plant, out var state))
         {
-            switch ((PlantDamageAdder)entry.Key)
+            resolved = baseDamage;
+        }
+        else if (state.resolvedAttackDamage.HasValue)
+        {
+            return state.resolvedAttackDamage.Value;
+        }
+        else
+        {
+            float additive = 1f;
+            float multiplicative = 1f;
+            int flatDamage = 0;
+            foreach (var entry in state.damageAdders)
             {
-                case PlantDamageAdder.TravelRogueQuality:
-                case PlantDamageAdder.TravelRogueEquipment:
-                case PlantDamageAdder.TravelRogueHex:
-                case PlantDamageAdder.HoverGarden:
-                    multiplicative *= 1f + entry.Value;
-                    break;
-                case PlantDamageAdder.EveBuff_接二连三 when !state.useAdjustDamageFormula:
-                case PlantDamageAdder.Invest_绕口令 when !state.useAdjustDamageFormula:
-                    flatDamage += (int)entry.Value;
-                    break;
-                default:
-                    additive += entry.Value;
-                    break;
+                switch ((PlantDamageAdder)entry.Key)
+                {
+                    case PlantDamageAdder.TravelRogueQuality:
+                    case PlantDamageAdder.TravelRogueEquipment:
+                    case PlantDamageAdder.TravelRogueHex:
+                    case PlantDamageAdder.HoverGarden:
+                        multiplicative *= 1f + entry.Value;
+                        break;
+                    case PlantDamageAdder.EveBuff_接二连三 when !state.useAdjustDamageFormula:
+                    case PlantDamageAdder.Invest_绕口令 when !state.useAdjustDamageFormula:
+                        flatDamage += (int)entry.Value;
+                        break;
+                    default:
+                        additive += entry.Value;
+                        break;
+                }
+            }
+
+            // PC AdjustDamage and ModifyDamage write the same attack field with distinct formulas.
+            if (state.useAdjustDamageFormula)
+                resolved = baseDamage * additive * multiplicative * state.maLiangDamageMultiplier;
+            else if (state.damageAdders.Count == 0)
+                resolved = Mathf.RoundToInt(baseDamage * state.maLiangDamageMultiplier);
+            else
+            {
+                int damage = (int)(((int)(baseDamage * additive) + flatDamage) * multiplicative);
+                resolved = Mathf.RoundToInt(Mathf.Max(1, damage) * state.maLiangDamageMultiplier);
             }
         }
-
-        // PC AdjustDamage and ModifyDamage write the same attack field with distinct formulas.
-        if (state.useAdjustDamageFormula)
-            return (int)(baseDamage * additive * multiplicative * state.maLiangDamageMultiplier);
-        if (state.damageAdders.Count == 0)
-            return Mathf.RoundToInt(baseDamage * state.maLiangDamageMultiplier);
-        int damage = (int)(((int)(baseDamage * additive) + flatDamage) * multiplicative);
-        return Mathf.RoundToInt(Mathf.Max(1, damage) * state.maLiangDamageMultiplier);
+        if (plant != null && AutoChess.SynergyManager.Instance != null
+            && AutoChess.ShopManager.Instance?.FindPlant((MixData.PlantType)plant.thePlantType) is AutoChess.PlantData chessPlant)
+        {
+            (float boosted, _, _) = AutoChess.SynergyManager.Instance.ApplySynergyBonuses(chessPlant, resolved, 0f, 0f);
+            resolved = boosted;
+        }
+        return Mathf.RoundToInt(resolved);
     }
 
     // Legacy authored attacks use fixed payloads instead of the Plant attackDamage property.
@@ -227,7 +237,10 @@ public static class EvoCompatExtensions
         float scale = 1f + 0.25f * steps;
         p.thePlantMaxHealth = Mathf.Max(1, Mathf.RoundToInt(p.thePlantMaxHealth * scale));
         p.thePlantHealth = Mathf.Min(p.thePlantMaxHealth, Mathf.RoundToInt(p.thePlantHealth * scale));
-        p.ModifyDamage(PlantDamageAdder.Level, 0.25f * st.theLevel);
+        float levelDamage = 0.25f * st.theLevel;
+        if (GameAPP.theBoardType == (int)LevelType.Challenge && GameAPP.theBoardLevel == (int)ChallengeLevel.AutoChess)
+            levelDamage = st.theLevel == 1 ? 4f : 9f;
+        p.ModifyDamage(PlantDamageAdder.Level, levelDamage);
         return true;
     }
 
@@ -415,7 +428,7 @@ public static class EvoCompatExtensions
     public static int GetColumn(this Zombie z)
     {
         if (z == null) return 0;
-        return Lawnf.GetColumnFromX(z.transform.position.x);
+        return Lawnf.GetColumnFromX(z.Position.x);
     }
 
     public static bool CanHoverGardenShoot(this Plant p)

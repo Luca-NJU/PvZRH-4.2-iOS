@@ -29,12 +29,12 @@ namespace GameLevel.EventNodes
 {
     public class CreatePlantCardNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string column_PortName;
-        public string row_PortName;
-        public string plantType_PortName;
-        public string onCreated_PortName;
-        public string outPlantType_PortName;
+        public string trigger_PortName = "触发";
+        public string column_PortName = "列";
+        public string row_PortName = "行";
+        public string plantType_PortName = "植物类型";
+        public string onCreated_PortName = "创建成功";
+        public string outPlantType_PortName = "植物类型";
         private PlantType createdPlantType;
 
         public CreatePlantCardNode()
@@ -42,9 +42,9 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int col = ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, 0);
-            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, 0);
-            var plantType = ReadInput(string.IsNullOrEmpty(plantType_PortName) ? "plantType" : plantType_PortName, (PlantType)0);
+            int col = ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, 0);
+            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, 0);
+            var plantType = ReadInput(string.IsNullOrEmpty(plantType_PortName) ? "植物类型" : plantType_PortName, (PlantType)0);
             var board = Board.Instance;
             if (board == null || col < 0 || col >= board.columnNum || row < 0 || row >= board.roadNum) return;
 
@@ -53,28 +53,28 @@ namespace GameLevel.EventNodes
             if (Lawnf.SetDroppedCard(new Vector2(x, y), plantType, 0) == null) return;
 
             createdPlantType = plantType;
-            TriggerConnectedNodes(string.IsNullOrEmpty(onCreated_PortName) ? "onCreated" : onCreated_PortName);
+            TriggerConnectedNodes(string.IsNullOrEmpty(onCreated_PortName) ? "创建成功" : onCreated_PortName);
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(plantType_PortName) ? "plantType" : plantType_PortName, PortType.PlantType)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column"),
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(plantType_PortName) ? "植物类型" : plantType_PortName, PortType.PlantType, legacyName: "plantType")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(onCreated_PortName) ? "onCreated" : onCreated_PortName),
-                OutputPort(string.IsNullOrEmpty(outPlantType_PortName) ? "outPlantType" : outPlantType_PortName, PortType.PlantType)
+                OutputPort(string.IsNullOrEmpty(onCreated_PortName) ? "创建成功" : onCreated_PortName, legacyName: "onCreated"),
+                OutputPort(string.IsNullOrEmpty(outPlantType_PortName) ? "植物类型" : outPlantType_PortName, PortType.PlantType, legacyName: "outPlantType")
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue) =>
-            portName == (string.IsNullOrEmpty(outPlantType_PortName) ? "outPlantType" : outPlantType_PortName)
+            portName == (string.IsNullOrEmpty(outPlantType_PortName) ? "植物类型" : outPlantType_PortName)
                 ? ConvertValue(createdPlantType, defaultValue) : defaultValue;
     }
 }

@@ -79,7 +79,7 @@ public static class Port41Round15GardenTests
 
     public static IEnumerator RunLive()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E18-garden-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E18-garden-" + Guid.NewGuid().ToString("N"));
         using var saves = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         var host = new GameObject("E18 Garden PlayMode canvas", typeof(Canvas), typeof(GraphicRaycaster));
         host.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

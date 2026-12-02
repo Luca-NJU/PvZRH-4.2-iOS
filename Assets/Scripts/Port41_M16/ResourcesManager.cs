@@ -123,10 +123,95 @@ public class ResourcesManager
         return background;
     }
 
-    public int GetSkin(PlantType thePlantType)
+    private static readonly Dictionary<PlantType, string[]> SkinPaths = new Dictionary<PlantType, string[]>
     {
-        return plantSkinDic.TryGetValue(thePlantType, out var skin) ? skin : 0;
+        { PlantType.EndoFlame, new[] { "plants/uniqueplants/endoflame/endoflame1/EndoFlame1", "plants/uniqueplants/endoflame/endoflame2/EndoFlame2" } },
+        { PlantType.Squalour, new[] { "plants/squash/squalour/Squalour1", "plants/squash/squalour/squalour2/Squalour2" } },
+        { PlantType.BigSunNut, new[] { "plants/travel/supersunnut/BigSunNut1" } },
+        { PlantType.HypnoEmperor, new[] { "plants/travel/hyponot/HypnoEmperor1" } },
+        { PlantType.UltimateGatling, new[] { "plants/ultimategatling/UltimateGatling1" } },
+        { PlantType.UltimateTorch, new[] { "plants/torchwood/ultimatetorch/UltimateTorch1" } },
+        { PlantType.UltimateChomper, new[] { "plants/_mixer/superchomper/ultimatechomper/UltimateChomper1" } },
+        { PlantType.UltimateFume, new[] { "plants/_mixer/icedoomfume/ultimatefume1/Ultimatefume1" } },
+        { PlantType.SuperSunNut, new[] { "plants/travel/supersunnut/SuperSunNut1" } },
+        { PlantType.ObsidianSpike, new[] { "plants/travel/obsidianspike/ObsidianSpike1" } },
+        { PlantType.DoomGatling, new[] { "plants/travel/doomgatling/DoomGatling1" } },
+        { PlantType.UltimateSunflower, new[] { "plants/sunflower/ultimatesunflower/UltimateSunflower1" } },
+        { PlantType.JalaSquash, new[] { "plants/squash/JalaSquash1" } },
+        { PlantType.SnowGatlingPuff, new[] { "plants/_mixer/doublepuff/snowgatlingpuff/SnowGatlingPuff1" } },
+        { PlantType.IceBean, new[] { "plants/icebean/magic landie/IceBean1" } },
+        { PlantType.CattailLour, new[] { "plants/cattailplant/cattaillour/CattailLour1" } },
+        { PlantType.UltimateStar, new[] { "plants/travel/ultimatestar/ultimatestar1/UltimateStar1" } },
+        { PlantType.UltimateGloom, new[] { "plants/travel/ultimategloom/UltimateGloom1" } },
+        { PlantType.PinkOnion, new[] { "plants/electriconion/pinkonion/PinkOnion1" } },
+        { PlantType.UltimatePumpkin, new[] { "plants/pumpkin/ultimatepumpkin/ultimatepumpkin1/UltimatePumpkin1" } },
+        { PlantType.UltimateSpring, new[] { "plants/fumeshroom/ultimatespring/UltimateSpring1" } },
+        { PlantType.UltimateTallNut, new[] { "plants/tallnut/ultimatetallnut/UltimateTallNut1" } },
+        { PlantType.UltimateMelon, new[] { "plants/melonpult/ultimatemelon/UltimateMelon1" } },
+        { PlantType.UltimateLunarCabbage, new[] { "plants/cabbagepult/lunarcabbage/lunarcabbage1/LunarCabbage1" } },
+    };
+
+    [Serializable]
+    private sealed class EquippedSkins
+    {
+        public EquippedSkins() { }
+        public List<PlantSkinData> plants = new List<PlantSkinData>();
     }
+
+    private EvolutionModeSaves skinProfile;
+    private const string SkinFile = "equipped-plant-skins.json";
+
+    private void EnsureSkinProfile()
+    {
+        var profile = EvolutionModeSaves.Current;
+        if (ReferenceEquals(skinProfile, profile)) return;
+        skinProfile = profile;
+        foreach (var pair in _plantPrefabs) plantPrefabs[pair.Key] = pair.Value[0];
+        foreach (var pair in _plantPreviews) plantPreviews[pair.Key] = pair.Value[0];
+        plantSkinDic.Clear();
+        var save = EvolutionSaveProfiles.Current.LegacySaves().Load<EquippedSkins>(SkinFile);
+        SkinListToDic(save.plants);
+    }
+
+    internal bool CanEquipSkin(PlantType type) => GameAPP.developerMode
+        || !Enum.TryParse(type.ToString(), out SkinLevel challenge)
+        || GameAPP.skinLevelCompleted.Contains((int)challenge);
+
+    internal int GetSkinCount(PlantType type)
+    {
+        if (!SkinPaths.TryGetValue(type, out var paths)) return 1;
+        EnsureSkinProfile();
+        if (_plantPrefabs.TryGetValue(type, out var cached)) return cached.Count;
+        var normal = GameAPP.plantPrefab[(int)type];
+        if (normal == null) return 1;
+        var prefabs = new List<GameObject> { normal };
+        var previews = new List<GameObject> { GameAPP.prePlantPrefab[(int)type] ?? normal };
+        foreach (string path in paths)
+        {
+            var prefab = Resources.Load<GameObject>(path + "Prefab");
+            if (prefab == null || !prefab.TryGetComponent<Plant>(out _)) break;
+            prefabs.Add(prefab);
+            previews.Add(Resources.Load<GameObject>(path + "Preview") ?? prefab);
+        }
+        _plantPrefabs[type] = prefabs;
+        _plantPreviews[type] = previews;
+        return prefabs.Count;
+    }
+
+    public int GetSkin(PlantType type)
+    {
+        if (!SkinPaths.ContainsKey(type)) return 0;
+        EnsureSkinProfile();
+        return plantSkinDic.TryGetValue(type, out int skin) ? skin : 0;
+    }
+
+    internal GameObject GetEquippedPrefab(PlantType type, bool preview = false)
+    {
+        int index = IsChallengePlant(type) ? 1 : GetSkin(type);
+        if (index <= 0 || index >= GetSkinCount(type)) return null;
+        return (preview ? _plantPreviews : _plantPrefabs)[type][index];
+    }
+
     private void LoadBullet()
     {
         foreach (BulletType bt in Enum.GetValues(typeof(BulletType)))
@@ -200,18 +285,41 @@ public class ResourcesManager
         LoadPlant((PlantType)1247, "Plants/NightSnowPlants/SnowBird/SnowBird");
         LoadPlant((PlantType)1248, "Plants/NightSnowPlants/Leigon/Legion");
     }
-    private void LoadSkin()
+    private void LoadSkin() => EnsureSkinProfile();
+
+    private static bool IsChallengePlant(PlantType type) => Board.Instance != null
+        && GameAPP.theBoardType == (int)LevelType.SkinLevel
+        && Enum.TryParse(type.ToString(), out SkinLevel level) && (int)level == GameAPP.theBoardLevel;
+
+    public void SetSkin(PlantType type, int index)
     {
-        foreach (var kv in plantSkinDic)
-        {
-            if (_plantPrefabs.TryGetValue(kv.Key, out var list) && kv.Value >= 0 && kv.Value < list.Count && list[kv.Value] != null)
-                plantPrefabs[kv.Key] = list[kv.Value];
-        }
+        // The challenge preview is resolved from the active board. Its cleanup can run
+        // after the next board has already started.
+        if (!IsChallengePlant(type)) ApplySkin(type, index);
     }
-    public void SetSkin(PlantType thePlantType, int index)
+
+    private void ApplySkin(PlantType type, int index)
     {
-        plantSkinDic[thePlantType] = index;
+        int count = GetSkinCount(type);
+        if (index < 0 || index >= count || !_plantPrefabs.TryGetValue(type, out var prefabs)) return;
+        plantSkinDic[type] = index;
+        plantPrefabs[type] = prefabs[index];
+        plantPreviews[type] = _plantPreviews[type][index];
     }
+
+    internal bool EquipSkin(PlantType type, int index)
+    {
+        if (!CanEquipSkin(type) || index < 0 || index >= GetSkinCount(type)) return false;
+        var store = EvolutionSaveProfiles.Current.LegacySaves();
+        var save = store.Load<EquippedSkins>(SkinFile);
+        save.plants ??= new List<PlantSkinData>();
+        save.plants.RemoveAll(item => item == null || item.thePlantType == type);
+        if (index != 0) save.plants.Add(new PlantSkinData { thePlantType = type, skinIndex = index });
+        if (!store.TrySave(SkinFile, save)) return false;
+        ApplySkin(type, index);
+        return true;
+    }
+
     public List<PlantSkinData> SkinDicToList()
     {
         var list = new List<PlantSkinData>();
@@ -223,6 +331,6 @@ public class ResourcesManager
     {
         if (list == null) return;
         foreach (var item in list)
-            if (item != null) SetSkin(item.thePlantType, item.skinIndex);
+            if (item != null && CanEquipSkin(item.thePlantType)) ApplySkin(item.thePlantType, item.skinIndex);
     }
 }

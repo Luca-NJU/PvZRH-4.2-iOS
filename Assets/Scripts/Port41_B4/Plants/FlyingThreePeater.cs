@@ -28,8 +28,15 @@ public class FlyingThreePeater : ThreePeater
     {
         EventManager.RemoveOwner(this);
         EvolutionFogSystem.UnregisterLightPlant(this);
-        if (board != null)
-            AoeDamage.SmallBomb(transform.position, 2.0f, LayerMask.GetMask("Zombie"), thePlantRow, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300), thePlantType);
+    }
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
+    {
+        if (board == null) return;
+        int firstRow = Mathf.Max(0, thePlantRow - 1);
+        int lastRow = Mathf.Min(board.roadNum - 1, thePlantRow + 1);
+        for (int row = firstRow; row <= lastRow; row++)
+            board.boardAction.CreateFireLine(row, 1800, fromType: thePlantType);
     }
 
     protected virtual void ExtraBullet()

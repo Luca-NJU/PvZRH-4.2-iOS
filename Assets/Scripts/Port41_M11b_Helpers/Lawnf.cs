@@ -20,7 +20,10 @@ public static class Lawnf
     public static bool TravelCurse() => TravelMgr.Instance != null && TravelMgr.Instance.data != null
         && (TravelMgr.Instance.data.curseMode || TravelMgr.Instance.data.travelDifficulty == TravelDifficulty.Curse);
     public static T[] GetEnumValues<T>() where T : Enum => (T[])Enum.GetValues(typeof(T));
-    public static bool TravelHell(int idx = 0) => TravelDebuff(idx);
+    public static bool TravelHell(int idx = 0) => GameAPP.theBoardType == (int)LevelType.Survival
+        && ((TravelMgr.Instance?.data?.travelDifficulty ?? TravelDifficulty.Normal) != TravelDifficulty.Normal
+            || GameAPP.theBoardLevel == (int)SurvivalLevel.Travel_hell
+            || (GameAPP.theBoardLevel >= 34 && GameAPP.theBoardLevel <= 38));
     public static void TravelUnlock(TravelUnlocks unlock) => TravelUnlock((int)unlock);
     public static void TravelUnlock(int id = 0)
     {
@@ -33,7 +36,7 @@ public static class Lawnf
             GameAPP.unlockMixPlant[id] = true;
         }
     }
-    public static bool EveBalaced() => Board.Instance != null && GameAPP.theBoardType == 3;
+    public static bool EveBalaced() => Board.Instance != null && Board.Instance.isEveStarted && Board.Instance.evebalance;
 
     public static CrackStatus GetCrackStatus(float value, float fullValue)
     {
@@ -69,6 +72,8 @@ public static class Lawnf
 
     public static string GetName(int plantType)
     {
+        if (AlmanacMgr.TryGetLatestPlantInfo(plantType, out var latest) && !string.IsNullOrEmpty(latest.name))
+            return latest.name;
         if (AlmanacMgr.TryGetPlantInfo(plantType, out var entry) && !string.IsNullOrEmpty(entry.name))
             return entry.name;
         if (Port41CatalogIds.PlantIdToName.TryGetValue(plantType, out var n)) return n;
@@ -163,6 +168,7 @@ public static class Lawnf
     public static List<Plant> GetPlants(MixData.PlantType theSeedType, Board board = null, bool alloc = false)
         => GetPlants((int)theSeedType, board, alloc);
 
+    public static List<Plant> GetPlantsByRow(Board b, int row) => GetPlantsByRow(row);
     public static List<Plant> GetPlantsByRow(int row)
     {
         var result = new List<Plant>();
@@ -223,7 +229,115 @@ public static class Lawnf
     }
 
     public static Vector3 GetPlantPosition(Plant p) => p != null ? p.transform.position : Vector3.zero;
-    public static bool IsUltiPlant(int plantType) => TypeConfiguration.HasPlantCategory(plantType, PlantCategory.RedPlant);
+    public static float GetGloveCD(MixData.PlantType movedPlantType = (MixData.PlantType)(-1))
+        => GetGloveCD((int)movedPlantType);
+
+    public static float GetGloveCD(int movedPlantType)
+    {
+        var board = Board.Instance;
+        if (board == null) return 0f;
+        if (board.freeCD) return 0f;
+        if (board.boardTag.isIndestructible && board.boardTag.disableSummonZombie && board.enermyCount == 0)
+            return 0f;
+        if (movedPlantType == 5009 || TravelAdvanced(1000))
+            return 0f;
+        if (TravelMgr.Instance?.data?.travelDebuffs != null
+            && TravelMgr.Instance.data.travelDebuffs.Contains((TravelDebuff)3))
+            return 0f;
+
+        if (GameAPP.theBoardType == 1)
+        {
+            switch (GameAPP.theBoardLevel)
+            {
+                case 15:
+                case 17:
+                case 62:
+                case 64:
+                case 65:
+                case 68:
+                case 73:
+                case 76:
+                case 84:
+                case 85:
+                case 86:
+                case 88:
+                case 93:
+                case 104:
+                case 111:
+                case 112:
+                case 114:
+                case 121:
+                case 126:
+                case 127:
+                case 131:
+                case 151:
+                case 159:
+                case 164:
+                case 167:
+                case 168:
+                case 170:
+                case 173:
+                case 174:
+                    return 0f;
+                case 38:
+                    return 1.5f;
+                case 80:
+                    return 3f;
+                case 39:
+                    return 20f;
+            }
+        }
+        else if (GameAPP.theBoardType == 4)
+        {
+            var explore = ExploreDataManager.GetExploreData(GameAPP.theBoardLevel);
+            if (explore != null) return explore.gloveCD;
+        }
+
+        if (board.boardTag.disableSummonZombie && board.enermyCount == 0)
+            return 0f;
+        return board.config != null ? board.config.gloveSpeed : 10f;
+    }
+
+    public static bool IsUltiPlant(int plantType)
+    {
+        if (plantType >= 5000) return true;
+        if (plantType == 912 || plantType == 918) return false;
+        if (plantType >= 900 && plantType < 1000) return true;
+        switch (plantType)
+        {
+            case 216:
+            case 219:
+            case 227:
+            case 234:
+            case 240:
+            case 242:
+            case 1109:
+            case 1151:
+            case 1165:
+            case 1167:
+            case 1168:
+            case 1271:
+            case 1272:
+            case 1290:
+            case 1292:
+            case 1327:
+            case 1329:
+            case 1405:
+            case 1407:
+            case 1423:
+            case 1424:
+            case 1429:
+            case 1432:
+            case 1445:
+            case 1448:
+            case 1471:
+            case 1473:
+            case 1478:
+            case 1484:
+                return true;
+        }
+        return TypeConfiguration.HasPlantCategory(plantType, PlantCategory.RedPlant);
+    }
     public static bool IsUltiPlant(MixData.PlantType plantType) => IsUltiPlant((int)plantType);
     public static bool IsSuperPlant(int plantType) => TypeConfiguration.HasPlantCategory(plantType, PlantCategory.PurplePlants);
     public static bool IsBasicPlant(int plantType) => Port41CatalogIds.BasicPlantIds.Contains(plantType);
@@ -303,6 +417,8 @@ public static class Lawnf
     }
 
     public static float GetZombieY(Zombie z) => z != null ? z.transform.position.y : 0f;
+    public static float GetZombieY(float x, int row) => Mouse.Instance != null ? Mouse.Instance.GetLandY(x, row) : GetBoxYFromRow(row);
+    public static float GetBoxYFromRow(int col, int row) => GetBoxYFromRow(row);
     public static bool InLandStatus(Zombie z) => z != null && z.theStatus != 1 && !z.isMindControlled;
     public static bool InLandStatus(int theStatus) => theStatus != 1;
 
@@ -350,28 +466,94 @@ public static class Lawnf
     public static void ZombieExplode(Zombie z, int damage = 1800)
     {
         if (z == null) return;
-        AoeDamage.MidBomb(z.transform.position, 2.2f, 0, z.theZombieRow, damage);
+        Vector2 pos = z.shadow != null ? (Vector2)z.shadow.transform.position : (Vector2)z.transform.position;
+        ZombieExplode(pos, z.board != null ? z.board : Board.Instance, z.isMindControlled, z.theZombieRow,
+            DamageType.JackboxExplode, damage, damage, null);
     }
 
     public static void ZombieExplode(Vector2 position, int row, float radius, int damage)
-        => ZombieExplode(position, radius, damage, true, false);
+        => ExecuteZombieExplode(position, Board.Instance, false, row, radius, DamageType.JackboxExplode, damage, damage, true, false, null);
 
     public static void ZombieExplode(Vector2 position, float radius = 2.2f, int damage = 500, bool hurtPlant = true, bool hurtZombie = false)
+        => ExecuteZombieExplode(position, Board.Instance, false, -1, radius, DamageType.JackboxExplode, damage, damage, hurtPlant, hurtZombie, null);
+
+    public static void ZombieExplode(
+        Vector2 position,
+        Board board,
+        bool isMindControlled,
+        int theRow,
+        DamageType damageType = DamageType.JackboxExplode,
+        int dmgToZombie = 1800,
+        int dmgToPlant = 1000000,
+        Action<Plant> actionToPlant = null)
+        => ExecuteZombieExplode(position, board, isMindControlled, theRow, 2.2f, damageType, dmgToZombie, dmgToPlant, !isMindControlled, isMindControlled, actionToPlant);
+
+    private static void ExecuteZombieExplode(
+        Vector2 position,
+        Board board,
+        bool isMindControlled,
+        int theRow,
+        float radius,
+        DamageType damageType,
+        int dmgToZombie,
+        int dmgToPlant,
+        bool hurtPlant,
+        bool hurtZombie,
+        Action<Plant> actionToPlant)
     {
-        if (hurtPlant && Board.Instance != null && Board.Instance.plantArray != null)
+        Board activeBoard = board != null ? board : Board.Instance;
+        GameAPP.PlaySound(43, 0.5f, 1f);
+        ScreenShake.TriggerShake(0.15f);
+        if (ParticleManager.Instance != null)
+            ParticleManager.Instance.SetParticle(42, position, 11);
+        else
+            CreateParticle.SetParticle(42, position, Mathf.Clamp(theRow, 0, 5));
+
+        int plantDamage = dmgToPlant;
+        if (plantDamage >= 5000 && AdvantureData.GetResult(42, 1))
+            plantDamage = 5000;
+        if (TravelAdvanced(13000) && plantDamage > 1000)
+            plantDamage = 1000;
+
+        var hitPlants = new HashSet<Plant>();
+        var hitZombies = new HashSet<Zombie>();
+        var hitPots = new HashSet<ScaryPot>();
+
+        foreach (var col in Physics2D.OverlapCircleAll(position, radius))
         {
-            foreach (var p in GetAllPlants(Board.Instance))
+            if (col == null) continue;
+            if (hurtPlant && col.TryGetComponent<Plant>(out var plant) && hitPlants.Add(plant))
             {
-                if (p != null && Vector2.Distance(p.transform.position, position) <= radius)
-                    p.TakeDamage(damage);
+                if (plant.thePlantHealth <= 0 || plant.isShort) continue;
+                if (theRow >= 0 && Mathf.Abs(plant.thePlantRow - theRow) > 1) continue;
+                if (damageType == DamageType.Curse && plant.isPumpkin) continue;
+                plant.TakeDamage(plantDamage, (int)damageType);
+                plant.FlashOnce();
+                actionToPlant?.Invoke(plant);
+                continue;
             }
-        }
-        if (hurtZombie)
-        {
-            foreach (var z in GetAllZombies(Board.Instance))
+
+            if (col.TryGetComponent<Zombie>(out var zombie) && hitZombies.Add(zombie))
             {
-                if (z != null && z.theStatus != 1 && Vector2.Distance(z.transform.position, position) <= radius)
-                    z.TakeDamage(10, damage);
+                if (zombie.theStatus == 1) continue;
+                if (theRow >= 0 && Mathf.Abs(zombie.theZombieRow - theRow) > 1) continue;
+                if (!zombie.isMindControlled && TravelDebuff(9) && !zombie.beforeDying
+                    && (zombie.theZombieType == 24 || zombie.theZombieType == 30))
+                {
+                    zombie.Die(2);
+                    CreateZombie.Instance?.SetZombie(0, zombie.theZombieRow, 209, zombie.transform.position.x);
+                    continue;
+                }
+                if (hurtZombie || zombie.isMindControlled != isMindControlled)
+                    zombie.TakeDamage((int)DamageType.Carred, dmgToZombie);
+                continue;
+            }
+
+            if (hurtPlant && (activeBoard == null || !activeBoard.boardTag.isScaryPot)
+                && col.TryGetComponent<ScaryPot>(out var pot) && hitPots.Add(pot))
+            {
+                if (theRow >= 0 && Mathf.Abs(pot.theItemRow - theRow) > 1) continue;
+                pot.OnHitted();
             }
         }
     }
@@ -408,7 +590,11 @@ public static class Lawnf
         => SetDroppedCard(new Vector2(pos.x, pos.y), theSeedType, theSeedCost, onPlant);
 
     public static void SetWaterSplat(Vector2 pos, Vector2 scale, int row = 2)
-        => SetWaterSplat(new Vector3(pos.x, pos.y, 0f), row);
+    {
+        var splat = CreateParticle.SetParticle((int)ParticleType.WaterSplats, new Vector3(pos.x, pos.y, 0f), Mathf.Clamp(row, 0, 5));
+        if (splat != null && scale.sqrMagnitude > 0f)
+            splat.transform.localScale = new Vector3(scale.x, scale.y, splat.transform.localScale.z);
+    }
 
     public static void SetWaterSplat(Vector3 pos, int row = 2)
     {
@@ -478,6 +664,8 @@ public static class Lawnf
 
     public static Collider2D[] GetBoxCollidersFromOrigin(Vector2 origin, Vector2 size, float unusedLayer)
         => Physics2D.OverlapBoxAll(origin, size, 0f, ~0);
+    public static Collider2D[] GetBoxCollidersFromOrigin(Vector2 origin, Vector2 size, float offsetX, float width, int layerMask)
+        => Physics2D.OverlapBoxAll(origin + new Vector2(offsetX, 0f), new Vector2(Mathf.Max(size.x, width), size.y), 0f, layerMask);
 
     public static AirProjectile GetAirProjectile(Vector2 center, float r, LayerMask layerMask)
     {
@@ -705,6 +893,92 @@ public static class Lawnf
     {
         if (go == null) return;
         UnitVisualEffectBridge.GetOrAdd(go).SetBrightness(enabled ? 1.35f : 1f);
+    }
+
+    public static bool PresentLim(MixData.PlantType theSeedType)
+    {
+        int id = (int)theSeedType;
+        if (id < 0) return true;
+        if (id >= 350 && id < 500) return true;
+        if (id is 219 or 227 or 228 or 233 or 244 or 245 or 246 or 247 or 250 or 256) return true;
+        return id is 912 or 938 or 1082 or 1085 or 1169 or 1308 or 5007;
+    }
+
+    public static MixData.PlantType GetHappyRandomPlantType(Board board)
+    {
+        int roll = UnityEngine.Random.Range(0, 100);
+        float ratio = board != null && board.theMaxWave > 0 ? (float)board.theWave / board.theMaxWave : 0f;
+        float clamped = Mathf.Clamp01(ratio);
+        float ultiChance = ratio >= 0.3f ? clamped * 5f : 0f;
+        float superChance = ratio >= 0.1f ? clamped * 50f : 0f;
+
+        List<MixData.PlantType> all = GetAllPlantTypes();
+        all.RemoveAll(p => PresentLim(p) || GameAPP.plantPrefab[(int)p] == null);
+
+        var candidates = new List<MixData.PlantType>();
+        if (ultiChance > roll)
+        {
+            foreach (var p in all)
+                if (IsUltiPlant((int)p)) candidates.Add(p);
+        }
+        else if (superChance > roll)
+        {
+            foreach (var p in all)
+                if ((int)p >= 1000) candidates.Add(p);
+        }
+        else
+        {
+            foreach (var p in all)
+                if ((int)p < 200) candidates.Add(p);
+        }
+
+        if (candidates.Count == 0) candidates = all;
+        var landCandidates = candidates.FindAll(p => !TypeMgr.IsWaterPlant((int)p));
+        if (landCandidates.Count > 0) candidates = landCandidates;
+        return candidates.Count > 0 ? candidates[UnityEngine.Random.Range(0, candidates.Count)] : MixData.PlantType.Peashooter;
+    }
+
+    public static List<Plant> GetBejeweledConnect(Plant plant)
+    {
+        if (plant == null) return new List<Plant>();
+        var all = new List<Plant> { plant };
+        var horiz = new List<Plant> { plant };
+        var vert = new List<Plant> { plant };
+        var seenH = new HashSet<Plant> { plant };
+        var seenV = new HashSet<Plant> { plant };
+
+        CollectBejeweledDirection(plant, -1, 0, seenH, horiz, all);
+        CollectBejeweledDirection(plant, 1, 0, seenH, horiz, all);
+        CollectBejeweledDirection(plant, 0, -1, seenV, vert, all);
+        CollectBejeweledDirection(plant, 0, 1, seenV, vert, all);
+
+        if (horiz.Count >= 3 && vert.Count >= 3) return all;
+        if (horiz.Count >= 3) return horiz;
+        if (vert.Count >= 3) return vert;
+        return new List<Plant>();
+    }
+
+    private static void CollectBejeweledDirection(Plant origin, int dc, int dr, HashSet<Plant> seen, List<Plant> axis, List<Plant> all)
+    {
+        int col = origin.thePlantColumn + dc;
+        int row = origin.thePlantRow + dr;
+        while (true)
+        {
+            Plant match = null;
+            foreach (var candidate in Get1x1Plants(col, row))
+            {
+                if (candidate != null && candidate.thePlantHealth > 0 && candidate.thePlantType == origin.thePlantType)
+                {
+                    match = candidate;
+                    break;
+                }
+            }
+            if (match == null || !seen.Add(match)) break;
+            axis.Add(match);
+            if (!all.Contains(match)) all.Add(match);
+            col += dc;
+            row += dr;
+        }
     }
 
     public static void ResetGlow(GameObject go)

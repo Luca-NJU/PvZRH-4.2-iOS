@@ -31,8 +31,8 @@ namespace GameLevel.EventNodes
     public class WaveEventNode : EventNodeBase
     {
         public int waveValue;
-        public string trigger_PortName;
-        public string wave_PortName;
+        public string trigger_PortName = "触发";
+        public string wave_PortName = "波次";
 
         public WaveEventNode()
         {
@@ -46,16 +46,23 @@ namespace GameLevel.EventNodes
                 return;
             }
             waveValue = board.theWave;
-            TriggerConnectedNodes("完成");
+            TriggerConnectedNodes(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName);
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(wave_PortName) ? "wave" : wave_PortName, PortType.Trigger, PortDirection.Input) };
+            return Array.Empty<PortDefinition>();
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort("完成"), OutputPort("波次", PortType.Int) };
+            return new[]
+            {
+                OutputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName,
+                    legacyName: "完成", alternateName: "trigger"),
+                OutputPort(string.IsNullOrEmpty(wave_PortName) ? "波次" : wave_PortName, PortType.Int, legacyName: "wave")
+            };
         }
-        public override T GetPortValue<T>(string portName, T defaultValue) => ConvertValue(waveValue, defaultValue);
+        public override T GetPortValue<T>(string portName, T defaultValue) =>
+            portName == (string.IsNullOrEmpty(wave_PortName) ? "波次" : wave_PortName)
+                ? ConvertValue(waveValue, defaultValue) : defaultValue;
     }
 }

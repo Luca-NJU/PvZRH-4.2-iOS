@@ -101,7 +101,7 @@ public class FumeSquash : FumeShroom
         SetSquashPositions();
         ApplySquashPositions();
         float rad = squashRadius > 0f ? squashRadius : 2.0f;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 220);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 220);
         if (board != null)
         {
             foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
@@ -194,7 +194,7 @@ public class FumeSquash : FumeShroom
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(169, transform.position, thePlantRow);
         GameAPP.PlaySound(58, 0.5f, 1f);
         SetSquashesActive();
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 90);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 90);
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
         {
             if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 5f)

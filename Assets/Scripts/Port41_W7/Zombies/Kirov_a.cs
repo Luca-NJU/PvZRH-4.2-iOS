@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class Kirov_a : Zombie, IAirCrashable
 {
+    [SerializeField] private List<Transform> changeSprites = new List<Transform>();
     private GameObject standardBomb;
     private float crashCount;
 
@@ -29,17 +31,20 @@ public class Kirov_a : Zombie, IAirCrashable
 
     public virtual void AnimShoot()
     {
-        DropStandardBomb();
-    }
-
-    private void DropStandardBomb()
-    {
         if (GameAPP.theGameStatus != 0 || theStatus == 1 || beforeDying || shoot == null || board == null) return;
         if (standardBomb == null)
             standardBomb = Resources.Load<GameObject>("items/KirovBomb");
         if (standardBomb == null) return;
         anim?.SetTrigger("shoot");
-        DropBomb(standardBomb, shoot, 500, DamageType.JackboxExplode);
+        var instance = Instantiate(standardBomb, shoot.position, Quaternion.identity, board.transform);
+        if (!instance.TryGetComponent<KirovBomb>(out var bomb))
+            bomb = instance.AddComponent<KirovBomb>();
+        bomb.bombRow = theZombieRow;
+        bomb.bombDamage = 500;
+        bomb.fromHypno = isMindControlled;
+        bomb.damageType = DamageType.JackboxExplode;
+        if (instance.TryGetComponent<Renderer>(out var sprite))
+            sprite.sortingLayerName = $"bullet{board.VisualRow(theZombieRow)}";
     }
 
     protected void DropBomb(GameObject prefab, Transform muzzle, int damage, DamageType type)
@@ -71,7 +76,7 @@ public class Kirov_a : Zombie, IAirCrashable
                 hasTarget = contact.TryGetComponent<Plant>(out var plant) && plant.thePlantRow == theZombieRow
                     && !TypeMgr.IsPickaxeStar(plant.thePlantType);
             if (!hasTarget) continue;
-            DropStandardBomb();
+            AnimShoot();
             GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
             break;
         }
@@ -118,12 +123,20 @@ public class Kirov_a : Zombie, IAirCrashable
     protected override void BodyTakeDamage(int theDamage)
     {
         theHealth -= theDamage;
-        Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        if (changeSprites != null && changeSprites.Count > 0)
+        {
+            foreach (var obj in changeSprites)
+                if (obj != null) Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), obj.gameObject);
+        }
+        else
+        {
+            Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        }
     }
 
     protected override void DieEvent()
     {
         GameAPP.PlaySound(43, 0.5f, 1f);
-        ParticleManager.Instance?.SetParticle(34, Position + Vector2.up * 1.5f, theZombieRow);
+        ParticleManager.Instance?.Spawn((ParticleType)34, Position + Vector2.up * 1.5f, 11);
     }
 }

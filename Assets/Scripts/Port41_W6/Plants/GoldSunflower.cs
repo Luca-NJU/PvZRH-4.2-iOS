@@ -32,6 +32,12 @@ public class GoldSunflower : Plant
         solarCharge = Mathf.Min(MaxSolarCharge, solarCharge + 1);
     }
 
+    public void AddExcessSunCharge(int count)
+    {
+        if (count > 0)
+            solarCharge = Mathf.Clamp(solarCharge + count, 0, MaxSolarCharge);
+    }
+
     public virtual void ContinueProduce()
     {
         if (solarChain == null && solarCharge > 0 && board != null && GameAPP.theGameStatus == 0

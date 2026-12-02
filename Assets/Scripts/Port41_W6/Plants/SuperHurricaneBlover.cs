@@ -24,6 +24,22 @@ public class SuperHurricaneBlover : HurricaneBlover
             && Mathf.Abs(z.theZombieRow - thePlantRow) <= 1 && z.Position.x >= shadow.transform.position.x)
             .OrderBy(z => z.Position.x).Take(15);
 
+    public override void AnimStartBlow()
+    {
+        base.AnimStartBlow();
+        if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0) return;
+
+        float step = Lawnf.TravelAdvanced(42) ? 0.4f : 0.2f;
+        foreach (Zombie target in Candidates())
+        {
+            if (target.HasBuff(EffectType.Launch) && target.TryGetComponent<Rigidbody2D>(out var body))
+                body.velocity += new Vector2(Time.fixedDeltaTime, 0f);
+            if (target is IAirCrashable crashable)
+                crashable.OnAirCrash();
+            target.KnockBack(step, 1);
+        }
+    }
+
     public override void BlowUpdate()
     {
         foreach (Zombie target in Candidates())

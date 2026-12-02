@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class ComparePlantTypeNode : EventNodeBase
     {
-        public string plantTypeA_PortName;
-        public string plantTypeB_PortName;
-        public string equal_PortName;
+        public string plantTypeA_PortName = "植物类型A";
+        public string plantTypeB_PortName = "植物类型B";
+        public string equal_PortName = "相同";
         private EventNodeBase plantTypeASourceNode;
         private string plantTypeASourcePort;
         private EventNodeBase plantTypeBSourceNode;
@@ -44,18 +44,18 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(plantTypeA_PortName) ? "plantTypeA" : plantTypeA_PortName, PortType.PlantType),
-                InputPort(string.IsNullOrEmpty(plantTypeB_PortName) ? "plantTypeB" : plantTypeB_PortName, PortType.PlantType)
+                InputPort(string.IsNullOrEmpty(plantTypeA_PortName) ? "植物类型A" : plantTypeA_PortName, PortType.PlantType, legacyName: "plantTypeA"),
+                InputPort(string.IsNullOrEmpty(plantTypeB_PortName) ? "植物类型B" : plantTypeB_PortName, PortType.PlantType, legacyName: "plantTypeB")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(equal_PortName) ? "equal" : equal_PortName, PortType.Bool) };
+            return new[] { OutputPort(string.IsNullOrEmpty(equal_PortName) ? "相同" : equal_PortName, PortType.Bool, legacyName: "equal") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            var a = plantTypeASourceNode != null ? plantTypeASourceNode.ReadPortValue(plantTypeASourcePort, (PlantType)0) : ReadInput(string.IsNullOrEmpty(plantTypeA_PortName) ? "plantTypeA" : plantTypeA_PortName, (PlantType)0);
-            var b = plantTypeBSourceNode != null ? plantTypeBSourceNode.ReadPortValue(plantTypeBSourcePort, (PlantType)0) : ReadInput(string.IsNullOrEmpty(plantTypeB_PortName) ? "plantTypeB" : plantTypeB_PortName, (PlantType)0);
+            var a = plantTypeASourceNode != null ? plantTypeASourceNode.ReadPortValue(plantTypeASourcePort, (PlantType)0) : ReadInput(string.IsNullOrEmpty(plantTypeA_PortName) ? "植物类型A" : plantTypeA_PortName, (PlantType)0);
+            var b = plantTypeBSourceNode != null ? plantTypeBSourceNode.ReadPortValue(plantTypeBSourcePort, (PlantType)0) : ReadInput(string.IsNullOrEmpty(plantTypeB_PortName) ? "植物类型B" : plantTypeB_PortName, (PlantType)0);
             return ConvertValue(a == b, defaultValue);
         }
         public override void InitializeConnections(EventNodeGraph graph)

@@ -30,25 +30,7 @@ public class JacksonDriver : SuperDriverZombie
 		base.TakeDamage(theDamageType, theDamage);
 	}
 
-	protected override void DriverPositionUpdate()
-	{
-		float x = base.transform.GetChild(4).position.x;
-		if (board.iceRoadX[theZombieRow] > x)
-		{
-			if (board.isEveStarted)
-			{
-				base.transform.Translate(-0.1f * Time.deltaTime, 0f, 0f);
-			}
-			else
-			{
-				base.transform.Translate(-0.5f * Time.deltaTime, 0f, 0f);
-			}
-		}
-		else
-		{
-			base.transform.Translate((0f - currentSpeed) * Time.deltaTime, 0f, 0f);
-		}
-	}
+	protected override void DriverPositionUpdate() => PositionUpdate(Time.deltaTime);
 
 	protected override void BodyTakeDamage(int theDamage)
 	{
@@ -126,14 +108,23 @@ public class JacksonDriver : SuperDriverZombie
         CreateZombie.Instance.SetZombie(0, theZombieRow, 10, pos.x);
     }
 
-    protected override void PositionUpdate()
+    protected override void PositionUpdate(float dt)
     {
+        if (beforeDying || theMaxHealth <= 0)
+        {
+            if (TryGetComponent<Rigidbody2D>(out var body)) body.velocity = Vector2.zero;
+            return;
+        }
         float wheelX = transform.childCount > 4 ? transform.GetChild(4).position.x : transform.position.x;
-        float speed = -currentSpeed;
-        if (Lawnf.EveBalaced()) speed = -0.1f;
-        else if (Lawnf.TravelDebuff(TravelDebuff.黑车加速)) speed = -1.4f;
-        else if (board != null && board.iceRoadX != null && theZombieRow >= 0 && theZombieRow < board.iceRoadX.Length && board.iceRoadX[theZombieRow] > wheelX)
-            speed = -0.5f;
-        SetGroundedDriverVelocity(speed);
+        float dir = isMindControlled ? 1f : -1f;
+        float speed = currentSpeed;
+        float iceSpeed = Lawnf.EveBalaced() ? 0.1f : 0.5f;
+        if (Lawnf.TravelDebuff(TravelDebuff.黑车加速)) iceSpeed *= 5f;
+        if ((board != null && board.iceRoadX != null && theZombieRow >= 0 && theZombieRow < board.iceRoadX.Length && board.iceRoadX[theZombieRow] > wheelX) ||
+            Lawnf.TravelDebuff(TravelDebuff.黑车加速))
+        {
+            speed = iceSpeed;
+        }
+        SetGroundedDriverVelocity(dir * speed);
     }
 }

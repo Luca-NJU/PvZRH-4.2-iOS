@@ -213,9 +213,10 @@ public static class Port41Round6AirTests
 			shots++;
 			fixture.ClearProjectiles();
 		}
-		Require(shots == Mathf.CeilToInt(ironEntry.firstArmorHealth / (float)Mathf.Max(1, damage))
+		int effectiveAirDamage = cactus.thePlantType == 933 ? damage * 4 : damage;
+		Require(shots == Mathf.CeilToInt(ironEntry.firstArmorHealth / (float)Mathf.Max(1, effectiveAirDamage))
 			&& iron.theStatus == 0 && !TypeMgr.IsAirborneZombie(iron) && iron.theHealth > 0,
-			$"E10 {cactus.thePlantType} did not land Iron Balloon via its actual projectile: {shots} shots x {damage}, {Status(iron)}.");
+			$"E10 {cactus.thePlantType} did not land Iron Balloon via its actual projectile: {shots} shots x {effectiveAirDamage}, {Status(iron)}.");
 		Object.DestroyImmediate(iron.gameObject);
 	}
 

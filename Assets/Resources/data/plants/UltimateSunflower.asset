@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 90
-    cost: 350
+    cost: 400
   notes: 究极向日葵
   layer: Default
   categories:

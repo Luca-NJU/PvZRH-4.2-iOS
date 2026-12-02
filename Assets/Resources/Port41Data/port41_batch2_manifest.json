@@ -147,7 +147,7 @@
       "attackInterval": 1.5,
       "produceInterval": 0.0,
       "attackDamage": 20,
-      "cost": 125,
+      "cost": 175,
       "cd": 30.0,
       "isNut": false,
       "isPotatoMine": false
@@ -162,7 +162,7 @@
       "attackInterval": 2.25,
       "produceInterval": 0.0,
       "attackDamage": 80,
-      "cost": 125,
+      "cost": 50,
       "cd": 7.5,
       "isNut": false,
       "isPotatoMine": false
@@ -174,10 +174,10 @@
       "prefabResPath": "Port41/Plants_B2/SplitPuff/SplitPuffPrefab",
       "previewResPath": "Port41/Plants_B2/SplitPuff/SplitPuffPreview",
       "maxHealth": 300,
-      "attackInterval": 2.25,
+      "attackInterval": 1.5,
       "produceInterval": 0.0,
       "attackDamage": 20,
-      "cost": 75,
+      "cost": 100,
       "cd": 7.5,
       "isNut": false,
       "isPotatoMine": false
@@ -432,7 +432,7 @@
       "attackInterval": 0.0,
       "produceInterval": 0.0,
       "attackDamage": 1800,
-      "cost": 250,
+      "cost": 175,
       "cd": 50.0,
       "isNut": false,
       "isPotatoMine": false
@@ -522,7 +522,7 @@
       "attackInterval": 0.0,
       "produceInterval": 0.0,
       "attackDamage": 0,
-      "cost": 200,
+      "cost": 250,
       "cd": 7.5,
       "isNut": false,
       "isPotatoMine": false

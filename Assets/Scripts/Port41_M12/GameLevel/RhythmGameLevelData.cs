@@ -1,35 +1,13 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
+using RhythmGame;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using RhythmLevelData = RhythmGame.RhythmLevelData;
-using EvolutionConfig = PlantEvolution.PlantEvolutionConfigLoader.EvolutionConfig;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.EventNodes;
-using GameLevel.OnLine;
 
 namespace GameLevel
 {
     public class RhythmGameLevelData : ChallengeLevelData
     {
-        protected override ChallengeLevel Level => (ChallengeLevel)187;
+        protected override ChallengeLevel Level => ChallengeLevel.RhythmGame;
         public override int MaxWave => 100;
         public override string Name => "节 奏 大 师";
         public override SceneType SceneType => SceneType.LongMap_rhy;
@@ -79,7 +57,9 @@ namespace GameLevel
             var manager = GetOrMountManager(board);
             if (manager == null) return;
 
-            manager.StartRhythmGame(LoadChart());
+            var chart = LoadChart();
+            if (chart == null) return;
+            manager.StartRhythmGame(chart);
             foreach (var track in manager.tracks)
             {
                 if (track == null) continue;
@@ -106,22 +86,38 @@ namespace GameLevel
         public static RhythmLevelData LoadChart()
         {
             var chart = Resources.Load<TextAsset>("audio/music/Loon");
-            var parsed = chart != null ? JsonUtility.FromJson<RhythmLevelData>(chart.text.TrimStart('\uFEFF')) : null;
-            var level = parsed ?? new RhythmLevelData();
-            level.musicName = "music/loon";
-            level.musicType = global::MusicType.Loon;
-            if (level.fallTime <= 0f) level.fallTime = 1f;
-            return level;
+            if (chart == null)
+            {
+                Debug.LogError("Rhythm chart resource audio/music/Loon is missing.");
+                return null;
+            }
+            try
+            {
+                var level = JsonUtility.FromJson<RhythmLevelData>(chart.text.TrimStart('\uFEFF'));
+                if (level?.notes != null && level.notes.Count > 0)
+                {
+                    level.musicType = MusicType.Loon;
+                    level.musicName = "music/loon";
+                    level.fallTime = 1f;
+                    return level;
+                }
+                Debug.LogError("Rhythm chart contains no notes.");
+            }
+            catch (ArgumentException ex)
+            {
+                Debug.LogError(ex.Message);
+            }
+            return null;
         }
 
-        private static RhythmGame.RhythmGameManager GetOrMountManager(Board board)
+        private static RhythmGameManager GetOrMountManager(Board board)
         {
-            var manager = board.GetComponentInChildren<RhythmGame.RhythmGameManager>(true);
+            var manager = board.GetComponentInChildren<RhythmGameManager>(true);
             if (manager == null)
             {
                 var prefab = Resources.Load<GameObject>("board/game/rhyhm/RhyhmManager");
                 if (prefab != null) manager = UnityEngine.Object.Instantiate(prefab, board.transform)
-                    .GetComponent<RhythmGame.RhythmGameManager>();
+                    .GetComponent<RhythmGameManager>();
             }
             if (manager != null) manager.board = board;
             return manager;

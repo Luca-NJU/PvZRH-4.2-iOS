@@ -12,7 +12,7 @@
       "attackInterval": 0.0,
       "produceInterval": 0.0,
       "attackDamage": 0,
-      "cost": 400,
+      "cost": 525,
       "cd": 50.0,
       "isNut": false,
       "isPotatoMine": false
@@ -297,7 +297,7 @@
       "attackInterval": 0.0,
       "produceInterval": 0.0,
       "attackDamage": 0,
-      "cost": 450,
+      "cost": 575,
       "cd": 50.0,
       "isNut": true,
       "isPotatoMine": false

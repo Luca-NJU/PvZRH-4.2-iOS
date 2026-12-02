@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 
 public class SnowMap : MonoBehaviour
@@ -79,10 +80,10 @@ public class SnowMap : MonoBehaviour
 
         for (int r = 0; r < b.roadNum; r++)
         {
-            foreach (var p in Lawnf.GetPlantsByRow(r))
+            foreach (var plant in Lawnf.GetPlantsByRow(r)
+                .Where(p => p != null && p.board == b).OrderByDescending(p => p.thePlantColumn))
             {
-                if (p != null && UnityEngine.Random.value < 0.25f)
-                    FreezedPlant.FreezePlant(p);
+                if (FreezedPlant.FreezePlant(plant) != null) break;
             }
         }
     }

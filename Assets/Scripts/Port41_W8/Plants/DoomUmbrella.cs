@@ -48,7 +48,7 @@ public class DoomUmbrella : CornUmbrella
         var rowZ = Lawnf.GetZombiesByRow(thePlantRow);
         if (rowZ != null)
         {
-            int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300);
+            int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 300);
             foreach (var z in rowZ)
             {
                 if (z != null && z.theStatus != 1 && !z.isMindControlled && Lawnf.ThrowLandStatus(z.theStatus))

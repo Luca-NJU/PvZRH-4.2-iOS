@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 300
     cd: 7.5
-    cost: 600
+    cost: 725
   notes: 超级曾哥射手
   layer: Default
   categories: []

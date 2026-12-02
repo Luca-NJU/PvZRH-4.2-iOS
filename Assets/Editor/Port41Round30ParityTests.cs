@@ -74,8 +74,11 @@ public static class Port41Round30ParityTests
     {
         var prefab = Resources.Load<GameObject>("ui/prefabs/MainMenu");
         Require(prefab != null, "E33 the authored main menu asset resolves.");
-        var title = Object.Instantiate(prefab);
+        string directory = Port41VerificationPaths.Scratch("e33-adventure-labels-" + Guid.NewGuid().ToString("N"));
+        using var profile = EvolutionSaveProfiles.UseTestDirectory(directory);
         var original = GameAPP.advLevelCompleted;
+        int originalRun = GameAPP.advantureZhouMu;
+        var title = Object.Instantiate(prefab);
         var rgb = new Color(.23f, .42f, .61f, .25f);
         try
         {
@@ -86,9 +89,13 @@ public static class Port41Round30ParityTests
             for (int i = 1; i < 19; i++) GameAPP.advLevelCompleted[i] = true;
             SetLabel("BigLevel", "3");
             SetLabel("SmallLevel", "1");
-            for (int i = 19; i < 46; i++) GameAPP.advLevelCompleted[i] = true;
+            for (int i = 19; i < 45; i++) GameAPP.advLevelCompleted[i] = true;
             SetLabel("BigLevel", "5");
             SetLabel("SmallLevel", "9");
+            GameAPP.advLevelCompleted[45] = true;
+            SetLabel("BigLevel", "1");
+            SetLabel("SmallLevel", "1");
+            Require(GameAPP.advantureZhouMu == 2, "E33 a fully cleared legacy campaign displays stage 1-1 of the second run.");
 
             void SetLabel(string name, string expected)
             {
@@ -107,6 +114,8 @@ public static class Port41Round30ParityTests
         {
             GameAPP.advLevelCompleted = original;
             Object.DestroyImmediate(title);
+            GameAPP.advantureZhouMu = originalRun;
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
     }
 
@@ -435,6 +444,11 @@ public static class Port41Round30ParityTests
             yield return Tap(input, camera, GraphicOn(Named(almanac.gameObject, "PlantButton")));
             var plants = Object.FindObjectOfType<AlmanacPlantMenu>();
             Require(plants != null && UIModalInput.CanReceive(plants), "E33 the native plant Almanac still opens.");
+            yield return WaitFor(() => !plants.TryGetComponent<Animator>(out var anim)
+                || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null
+                || (!anim.IsInTransition(0) && anim.GetCurrentAnimatorStateInfo(0).normalizedTime >= 1f),
+                "AlmanacPlantMenu entrance settles");
+            yield return null;
             AssertClean(plants.gameObject);
             capture("r30-almanac-plant-clean");
         }

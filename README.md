@@ -1,9 +1,9 @@
 <div align="center">
 
-<img src="Assets/AppIcon1024.png" width="128" height="128" alt="PvZRH 4.1 iOS Icon" />
+<img src="Assets/AppIcon1024.png" width="128" height="128" alt="PvZRH 4.2 iOS Icon" />
 
-# 🌻 植物大战僵尸融合版 4.1 · iOS / iPadOS 完整移植版
-### Plants vs. Zombies Fusion (PvZRH) 4.1 — iOS / iPadOS Port
+# 🌻 植物大战僵尸融合版 4.2 · iOS / iPadOS 完整移植版
+### Plants vs. Zombies Fusion (PvZRH) 4.2 — iOS / iPadOS Port
 
 <p>
   <img src="https://img.shields.io/badge/Unity-2022.3.62f1-000000?style=for-the-badge&logo=unity&logoColor=white" alt="Unity 2022.3.62f1" />
@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Display-120Hz%20ProMotion-FF6F00?style=for-the-badge" alt="120Hz ProMotion" />
   <img src="https://img.shields.io/badge/Offline%20AI-CoreML%20ViT--B%2F32-8E24AA?style=for-the-badge" alt="CoreML ViT-B/32" />
   <img src="https://img.shields.io/badge/Git%20LFS-167.6%20MB-F05032?style=for-the-badge&logo=git&logoColor=white" alt="Git LFS" />
-  <a href="https://github.com/Wuchangchangchang/PvZRH-4.1-iOS/releases/tag/v4.1-ios"><img src="https://img.shields.io/badge/Tag-v4.1--ios-2E7D32?style=for-the-badge" alt="Tag v4.1-ios" /></a>
+  <a href="https://github.com/Wuchangchangchang/PvZRH-4.2-iOS/tree/v4.2-ios"><img src="https://img.shields.io/badge/Tag-v4.2--ios-2E7D32?style=for-the-badge" alt="Tag v4.2-ios" /></a>
 </p>
 
 <p>
@@ -36,17 +36,17 @@
 ## 🇨🇳 中文文档
 
 > [!NOTE]
-> 本仓库为基于 **Unity `2022.3.62f1`** 构建的《植物大战僵尸融合版》（PvZRH）**4.1** iOS / iPadOS 原生移植工程，包含完整的游戏逻辑、资源与 iOS 端专属适配。
+> 本仓库为基于 **Unity `2022.3.62f1`** 构建的《植物大战僵尸融合版》（PvZRH）**4.2** iOS / iPadOS 原生移植工程（`bundleVersion 4.2.0`），包含完整的 4.2 游戏逻辑、平行时空独立场景（`level1.unity`）、资源与 iOS 端专属触控/渲染适配。
 
-### ✨ 项目亮点与 4.1 内容总览
+### ✨ 项目亮点与 4.2 内容总览
 
 | 维度 | 完整内容与 iOS 专属适配详情 |
 | :--- | :--- |
-| **核心内容体量** | **633** 种植物、**231** 种子弹、**199** 种僵尸、**926** 条激活融合配方，完整还原 4.1 全量机制 |
-| **全游戏模式** | 经典冒险 45 关（支持零存档自由选关）、旅行、深渊、塔防、生存、无尽、射击与神枪手、悬空花园、水果忍者 1 & 2、祖玛、节奏游戏、拼图、刮刮乐、我是僵尸 |
-| **iOS 性能与渲染** | 原生 **Metal** 着色器适配、**120Hz ProMotion** 高刷支持（可在游戏内切换 60 / 120 FPS）、iPadOS 全屏窗口生命周期桥接 |
+| **核心内容体量** | **784** 种植物（`762` 项图鉴词条）、**244** 种僵尸（含舞台巡演车 Boss 及 4.2 全新首领）、**231+** 种子弹、**970+** 条激活配方（含 `1,079` 条有向融合 + `29` 条装备合成），完整还原 PC 4.2 全量机制 |
+| **全游戏模式** | **平行时空 (`NewPVZ` / `level1.unity` 35 关 + 独立战斗/解锁树/图鉴)**、**89** 关冒险模式（经典/二周目 NG+/雪地/夜间雪地/星辰/皮肤，支持零存档自由选关）、旅行/炼狱/诅咒/投资/旅行肉鸽（Travel Rogue）、深渊、经典塔防（进化/天赋树）、**41** 关生存与无尽、神枪手与**双人成行肉鸽射击（`203`）**、**诸神切瓜（`202`）** & 水果忍者 1/2、**核桃俄罗斯方块（`204`）**、自走棋（20 轮日程）、小/大/悬空/禅境花园、92 关我是僵尸（IZ）、EVE（斗蛐蛐 / 事不过三）、纯触控音游与制谱器、观星、抽卡、僵尸大战、我是僵王、向量战、祖玛、2048、宝石迷阵、拼图、刮刮乐、扫雷、台球/弹珠、象棋 |
+| **iOS 性能与渲染** | 原生 **Metal** 着色器适配、**120Hz ProMotion** 高刷支持（可在游戏内切换 60 / 120 FPS）、iPadOS `UIScene` 全屏窗口生命周期桥接 |
 | **离线神笔马良 AI** | 内置本地 **CoreML (`ViT_B32_Visual.mlmodelc`) + Vision** 图像识别管道，**无需连接任何 PC 后端即可离线手绘召唤植物** |
-| **移动端操控与体验** | 完整适配 iPhone / iPad 触控手势、暂停菜单「保存关卡」、图鉴僵尸全身立绘、选卡界面支持同种植物二次半暗 `2×` 阳光选卡 |
+| **移动端操控与体验** | 完整适配 iPhone / iPad 触控手势、暂停菜单「保存关卡」、图鉴僵尸全身立绘、选卡界面支持同种植物二次半暗 `2×` 阳光选卡、多存档独立隔离 |
 
 ---
 
@@ -82,11 +82,11 @@ brew install git-lfs
 git lfs install
 ```
 
-2. 克隆仓库（或拉取指定基线标签 `v4.1-ios`）：
+2. 克隆仓库（或拉取指定版本标签 `v4.2-ios`）：
 
 ```bash
-git clone https://github.com/Wuchangchangchang/PvZRH-4.1-iOS.git
-cd PvZRH-4.1-iOS
+git clone https://github.com/Wuchangchangchang/PvZRH-4.2-iOS.git
+cd PvZRH-4.2-iOS
 ```
 
 3. 校验 LFS 大文件是否下载完整：
@@ -105,11 +105,11 @@ ls -lh Assets/StreamingAssets/MaLiang/ViT_B32_Visual.mlmodelc/weights/weight.bin
 
 ##### 方式 A：Unity 图形界面导出（推荐新手）
 
-1. 打开 **Unity Hub** → 点击 **Add → Add project from disk**，选择克隆下来的 `PvZRH-4.1-iOS` 目录，并用 **`Unity 2022.3.62f1`** 打开。
-   > 首次打开时因 `Library/` 未提交至仓库，Unity 需要几分钟重新导入约 7.4 万个资源文件，请耐心等待导入完成。
+1. 打开 **Unity Hub** → 点击 **Add → Add project from disk**，选择克隆下来的 `PvZRH-4.2-iOS` 目录，并用 **`Unity 2022.3.62f1`** 打开。
+   > 首次打开时因 `Library/` 未提交至仓库，Unity 需要几分钟重新导入约 **8.23 万个**工程文件（含 4.2 全量资产），请耐心等待导入完成。
 2. 打开菜单 `File → Build Settings...`：
    - 在 `Platform` 列表中选中 **iOS**，如右下角不是当前平台，点击 **Switch Platform**。
-   - 确认 `Scenes In Build` 中已包含 **`Assets/Scenes/level0.unity`**。
+   - 确认 `Scenes In Build` 中**同时已勾选 `Assets/Scenes/level0.unity`（主玩法）与 `Assets/Scenes/level1.unity`（平行时空 `NewPVZ`）**。
 3. 点击左下角 **Player Settings...** → 展开 `iOS` 设置面板 → `Other Settings`：
    - 修改 **Bundle Identifier**：将占位符 `com.example.pvzrh` 改为你自己的全球唯一标识（例如 `com.yourname.pvzrh`）。
    - 找到 **Identification → Signing Team ID**：填入你自己的 Apple Team ID，或直接留空并在下一步 Xcode 中勾选自动签名。
@@ -117,7 +117,7 @@ ls -lh Assets/StreamingAssets/MaLiang/ViT_B32_Visual.mlmodelc/weights/weight.bin
 
 ##### 方式 B：命令行自动化导出（推荐进阶 / CI）
 
-仓库内置一键导出脚本 [IOSPortBuilder.cs](Assets/Editor/IOSPortBuilder.cs)，可自动完成中文字体动态回退、AppIcon 生成、120Hz ProMotion 开关与 `Vision.framework` / `CoreML.framework` 链接。
+仓库内置一键导出脚本 [IOSPortBuilder.cs](Assets/Editor/IOSPortBuilder.cs)，可自动打包 `level0.unity` + `level1.unity` 双场景，完成中文字体动态回退、AppIcon 生成、120Hz ProMotion 开关与 `Vision.framework` / `CoreML.framework` 链接。
 
 通过环境变量传入你自己的参数并执行导出：
 
@@ -163,7 +163,7 @@ export PORT41_IOS_EXPORT_PATH="$PWD/../XcodeExport_Evolution"
 
 - **高帧率调节**：工程默认启用 iOS ProMotion 120Hz，可在游戏内设置界面在 **60 FPS / 120 FPS** 间自由切换。
 - **神笔马良离线识图**：直接手绘召唤植物，所有推理完全在设备端 CoreML + Metal 上本地运行，无联网依赖。
-- **关卡进度与存档**：暂停菜单支持「保存关卡」；游戏进度保存在 App 沙盒的 `Documents/` 目录中（如 `playerData.json`、`poolEndless.json`），重签或更新前建议顺手备份。
+- **关卡进度与存档**：暂停菜单支持「保存关卡」；游戏进度保存在 App 沙盒的 `Documents/` 目录中（如 `playerData.json`、`poolEndless.json`），支持多存档隔离，重签或更新前建议顺手备份。
 
 ---
 
@@ -201,14 +201,14 @@ ls -lh Assets/StreamingAssets/MaLiang/ViT_B32_Visual.mlmodelc/weights/weight.bin
 <details>
 <summary><b>4. 为什么首次用 Unity 打开项目会卡在导入资源界面几分钟？</b></summary>
 
-为了保持仓库轻量，`.gitignore` 已按 Unity 标准排除了 `Library/`（约 8.3 GB）。首次打开时 Unity 需要本地重新生成缓存与 Shader 变体，等待几分钟完成后，后续每次打开和增量编译都会非常快。
+为了保持仓库轻量，`.gitignore` 已按 Unity 标准排除了 `Library/`。首次打开时 Unity 需要本地重新导入约 8.23 万个工程文件并生成缓存与 Shader 变体，等待几分钟完成后，后续每次打开和增量编译都会非常快。
 
 </details>
 
 <details>
-<summary><b>5. 后续如何基于本仓库同步官方新版本？</b></summary>
+<summary><b>5. 如何对比 4.1 与 4.2 差异，或回溯 4.1 历史版本？</b></summary>
 
-本仓库已打好基线标签 `v4.1-ios`。未来合入新版本资产与脚本后，可直接使用 `git diff v4.1-ios` 对照检查对 iOS 适配层（触控、Metal、ProMotion、CoreML）的影响，随时定位改动或回滚。
+本仓库已完整保留 `v4.1-ios` 与 `v4.2-ios` 两个里程碑标签。可随时使用 `git diff v4.1-ios..v4.2-ios` 查看从 4.1 升级到 4.2 的全部变动，或通过 `git checkout v4.1-ios` 检出原 4.1 基线版本；原 `PvZRH-4.1-iOS` 地址亦由 GitHub 自动重定向至当前仓库。
 
 </details>
 
@@ -219,17 +219,17 @@ ls -lh Assets/StreamingAssets/MaLiang/ViT_B32_Visual.mlmodelc/weights/weight.bin
 ## 🇬🇧 English Documentation
 
 > [!NOTE]
-> This repository is a complete **Unity `2022.3.62f1`** iOS / iPadOS port of **Plants vs. Zombies Fusion (PvZRH) 4.1**, including full gameplay parity assets, scripts, and native Apple platform adaptations.
+> This repository is a complete **Unity `2022.3.62f1`** iOS / iPadOS port of **Plants vs. Zombies Fusion (PvZRH) 4.2** (`bundleVersion 4.2.0`), featuring full 4.2 gameplay parity, the standalone Parallel Universe scene (`level1.unity`), assets, and native Apple platform adaptations.
 
-### ✨ Highlights & 4.1 Feature Overview
+### ✨ Highlights & 4.2 Feature Overview
 
 | Category | Details |
 | :--- | :--- |
-| **Complete 4.1 Content** | **633** Plants, **231** Bullets, **199** Zombies, and **926** active Fusion Recipes with full 4.1 parity |
-| **All Game Modes** | 45 Classic Adventure stages (free stage select enabled), Travel, Abyss, Tower Defense, Survival, Endless, Shooting & GodShooting, Hover Garden, Fruit Ninja 1 & 2, Zuma, Rhythm, Jigsaw, ScratchOff, and I, Zombie |
+| **Complete 4.2 Content** | **784** Plants (`762` Almanac entries), **244** Zombies (including Stage Tour Car Boss & v4.2 bosses), **231+** Bullets, and **970+** active manifest Fusion Recipes (`1,079` directed fusion + `29` equipment recipes) with full PC 4.2 parity |
+| **All Game Modes** | **Parallel Universe (`NewPVZ` / `level1.unity` 35 stages + custom combat/unlock tree/Almanac)**, **89** Adventure stages (Classic, NG+, Snow, Night Snow, Star, Skin, free stage select enabled), Travel / Odyssey / Purgatory / Cursed / Investment / Travel Rogue, Abyss, Classic Tower Defense (Evolution/Talent trees), **41** Survival stages, Endless, Gods Shooting & **Rogue Shooting Duo (`203`)**, **God Fruit Ninja (`202`)** & Fruit Ninja 1/2, **Walnut Tetris (`204`)**, AutoChess (20-round schedule), Small/Big/Hover/Zen Gardens, 92 I, Zombie stages, EVE (`NewEveData` / `recoverTimes`), Pure-Touch Rhythm + Chart Editor, Stargazing, DrawCards, Zombie Wars, I Am Zomboss, Vector War, Zuma, 2048, Bejeweled, Jigsaw, ScratchOff, Minesweeper, Billiards/Pinball, and Chess |
 | **iOS Performance & Graphics** | Native **Metal** shader compatibility, **120Hz ProMotion** support (toggleable 60 / 120 FPS in-game), and iPadOS `UIScene` full-screen lifecycle bridge |
 | **Offline MaLiang AI** | On-device **CoreML (`ViT_B32_Visual.mlmodelc`) + Vision** recognition pipeline — draw to summon plants completely offline with zero PC backend required |
-| **Touch & UX Enhancements** | Full touch gesture support, mid-level Save in pause menu, full-body Zombie Almanac portraits, and double-selection (`2×` sun cost) plant cards |
+| **Touch & UX Enhancements** | Full touch gesture support, mid-level Save in pause menu, full-body Zombie Almanac portraits, double-selection (`2×` sun cost) plant cards, and isolated multi-profile saves |
 
 ---
 
@@ -262,8 +262,8 @@ brew install git-lfs
 git lfs install
 
 # 2. Clone the repository
-git clone https://github.com/Wuchangchangchang/PvZRH-4.1-iOS.git
-cd PvZRH-4.1-iOS
+git clone https://github.com/Wuchangchangchang/PvZRH-4.2-iOS.git
+cd PvZRH-4.2-iOS
 
 # 3. Verify the CoreML weights downloaded properly (should show ~168M)
 ls -lh Assets/StreamingAssets/MaLiang/ViT_B32_Visual.mlmodelc/weights/weight.bin
@@ -279,11 +279,11 @@ Personal identifiers have been sanitized to generic placeholders (`com.example.p
 
 ##### Option A: Unity Editor GUI (Recommended for Beginners)
 
-1. Open **Unity Hub** → **Add → Add project from disk**, select `PvZRH-4.1-iOS`, and open it with **`Unity 2022.3.62f1`**.
-   > First-time import takes a few minutes because `Library/` is excluded by `.gitignore`.
+1. Open **Unity Hub** → **Add → Add project from disk**, select `PvZRH-4.2-iOS`, and open it with **`Unity 2022.3.62f1`**.
+   > First-time import takes a few minutes because `Library/` is excluded by `.gitignore` (~82,300 files).
 2. Go to `File → Build Settings...`:
    - Select **iOS** under Platform and click **Switch Platform** if needed.
-   - Verify **`Assets/Scenes/level0.unity`** is in `Scenes In Build`.
+   - Verify **both `Assets/Scenes/level0.unity` and `Assets/Scenes/level1.unity` (Parallel Universe `NewPVZ`)** are checked in `Scenes In Build`.
 3. Open **Player Settings... → iOS → Other Settings**:
    - Change **Bundle Identifier** from `com.example.pvzrh` to your own unique identifier (e.g., `com.yourname.pvzrh`).
    - Update **Signing Team ID** from `YOUR_APPLE_TEAM_ID` to your own Apple Team ID (or clear it and use Xcode automatic signing in Step 3).
@@ -291,7 +291,7 @@ Personal identifiers have been sanitized to generic placeholders (`com.example.p
 
 ##### Option B: Headless CLI Export (Recommended for Automation)
 
-The built-in [IOSPortBuilder.cs](Assets/Editor/IOSPortBuilder.cs) script configures dynamic CJK font fallbacks, AppIcon, `CADisableMinimumFrameDurationOnPhone` (120Hz ProMotion), and links `Vision.framework` + `CoreML.framework` automatically:
+The built-in [IOSPortBuilder.cs](Assets/Editor/IOSPortBuilder.cs) script exports both `level0.unity` and `level1.unity`, configures dynamic CJK font fallbacks, AppIcon, `CADisableMinimumFrameDurationOnPhone` (120Hz ProMotion), and links `Vision.framework` + `CoreML.framework` automatically:
 
 ```bash
 export PORT41_IOS_BUNDLE_ID="com.yourname.pvzrh"
@@ -333,7 +333,7 @@ export PORT41_IOS_EXPORT_PATH="$PWD/../XcodeExport_Evolution"
 
 - **Refresh Rate**: ProMotion 120Hz is enabled by default on supported displays and can be toggled between **60 FPS / 120 FPS** in settings.
 - **Offline MaLiang**: Draw gestures directly on-screen; CoreML + Vision runs locally on-device with no external server.
-- **Saves**: Game progress (`playerData.json`, `poolEndless.json`, etc.) lives in the app container's `Documents/` folder.
+- **Saves**: Game progress (`playerData.json`, `poolEndless.json`, etc.) lives in the app container's `Documents/` folder with multi-profile isolation.
 
 ---
 
@@ -368,7 +368,14 @@ In Xcode Build Settings for `Unity-iPhone`, set **User Script Sandboxing** (`ENA
 <details>
 <summary><b>4. Why does Unity take several minutes the first time I open the project?</b></summary>
 
-`Library/` (~8.3 GB) is intentionally excluded by `.gitignore`. Unity only needs to re-import all ~74,700 assets once on initial open; subsequent opens and incremental builds are fast.
+`Library/` is intentionally excluded by `.gitignore`. Unity only needs to re-import all ~82,300 files once on initial open; subsequent opens and incremental builds are fast.
+
+</details>
+
+<details>
+<summary><b>5. How can I inspect changes from 4.1 to 4.2 or check out the 4.1 release?</b></summary>
+
+Both `v4.1-ios` and `v4.2-ios` tags are preserved in this repository. Run `git diff v4.1-ios..v4.2-ios` to inspect the upgrade diff or `git checkout v4.1-ios` to access the 4.1 baseline. GitHub automatically redirects the legacy `PvZRH-4.1-iOS` URL here.
 
 </details>
 

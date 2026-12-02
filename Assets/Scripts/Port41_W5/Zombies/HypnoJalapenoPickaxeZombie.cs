@@ -13,11 +13,11 @@ public class HypnoJalapenoPickaxeZombie : Pickaxe_b
         this.GetExtraState().digSpeed = 10f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        _portActionTimer -= Time.deltaTime;
+        _portActionTimer -= dt;
         if (_portActionTimer <= 0f && theFreezeCountDown <= 0f)
         {
             _portActionTimer = 3.2f;
@@ -48,36 +48,10 @@ public class HypnoJalapenoPickaxeZombie : Pickaxe_b
         transform.rotation = Quaternion.Euler(0f, isMindControlled ? 180f : 0f, 0f);
         AdjustPosition();
     }
-    public virtual void ZombieUpdate()
+    protected override void ZombieUpdate(float dt)
     {
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
         if (board != null && Random.Range(0, 100) < 1)
             new BoardAction(board).CreateFireLine(theZombieRow, 300, !isMindControlled);
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
     }
 }

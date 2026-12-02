@@ -204,18 +204,19 @@ public class TowerData
         }
         return Towards.right;
     }
+    private static readonly int[] MixedCampaignRows = { 1, 5, 2, 6 };
+
     public static int GetRow(int level, int wave, ZombieType zombieType)
     {
         if (GameAPP.theBoardType == 3)
         {
             if (level == 31)
             {
-                if (wave <= 10) return 4;
                 return UnityEngine.Random.Range(0, 2) == 0 ? 2 : 4;
             }
             if (level == 32)
             {
-                return UnityEngine.Random.Range(0, 2) == 0 ? 1 : 4;
+                return UnityEngine.Random.Range(0, 2) == 0 ? 0 : 5;
             }
         }
         switch (level)
@@ -249,21 +250,15 @@ public class TowerData
                 return UnityEngine.Random.Range(0, 2) == 0 ? 0 : 5;
             case 19:
             case 20:
-                if (wave == 0 || wave == 2 || wave == 4)
-                    return TypeMgr.WaterZombie(zombieType) ? 3 : 1;
-                return UnityEngine.Random.Range(0, 2) == 0 ? 1 : 3;
+                if ((int)zombieType == 0 || (int)zombieType == 2 || (int)zombieType == 4)
+                    return UnityEngine.Random.Range(0, 2) == 0 ? 1 : 3;
+                return TypeMgr.WaterZombie(zombieType) ? 3 : 1;
             case 21:
             case 22:
-            {
-                var waterRows = new List<int> { 2, 6 };
-                var landRows = new List<int> { 1, 5 };
-                if (wave == 0 || wave == 2 || wave == 4)
-                    return TypeMgr.WaterZombie(zombieType) ? waterRows.GetRandom() : landRows.GetRandom();
-                var merged = new List<int>(landRows.Count + waterRows.Count);
-                merged.AddRange(landRows);
-                merged.AddRange(waterRows);
-                return merged.GetRandom();
-            }
+                if ((int)zombieType == 0 || (int)zombieType == 2 || (int)zombieType == 4)
+                    return MixedCampaignRows[UnityEngine.Random.Range(0, MixedCampaignRows.Length)];
+                if (TypeMgr.WaterZombie(zombieType)) return UnityEngine.Random.Range(0, 2) == 0 ? 2 : 6;
+                return UnityEngine.Random.Range(0, 2) == 0 ? 1 : 5;
             default:
                 return 0;
         }

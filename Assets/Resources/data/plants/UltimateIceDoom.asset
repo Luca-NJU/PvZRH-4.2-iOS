@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 3600
     maxHealth: 300
     cd: 90
-    cost: 875
+    cost: 700
   notes: 究极冰神毁灭菇
   layer: Default
   categories:

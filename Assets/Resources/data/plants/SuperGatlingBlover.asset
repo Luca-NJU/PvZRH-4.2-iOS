@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 20
     maxHealth: 300
     cd: 50
-    cost: 600
+    cost: 700
   notes: 浮空超级机枪射手
   layer: Fly
   categories:

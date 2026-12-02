@@ -30,16 +30,16 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class AddMultipleChoiceOptionNode : EventNodeBase
     {
-        public string title;
-        public string description;
-        public PlantType plantType;
-        public ZombieType zombieType;
-        public string list_PortName;
-        public string title_PortName;
-        public string description_PortName;
-        public string plantType_PortName;
-        public string zombieType_PortName;
-        public string optionSelected_PortName;
+        public string title = "选项";
+        public string description = "选项描述";
+        public PlantType plantType = (PlantType)254;
+        public ZombieType zombieType = (ZombieType)(-1);
+        public string list_PortName = "选项列表";
+        public string title_PortName = "标题";
+        public string description_PortName = "描述";
+        public string plantType_PortName = "植物类型";
+        public string zombieType_PortName = "僵尸类型";
+        public string optionSelected_PortName = "选项被点击";
 
         public AddMultipleChoiceOptionNode()
         {
@@ -48,31 +48,31 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, PortType.GameObject),
-                InputPort(string.IsNullOrEmpty(title_PortName) ? "title" : title_PortName, PortType.String),
-                InputPort(string.IsNullOrEmpty(description_PortName) ? "description" : description_PortName, PortType.String),
-                InputPort(string.IsNullOrEmpty(plantType_PortName) ? "plantType" : plantType_PortName, PortType.PlantType),
-                InputPort(string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName, PortType.ZombieType)
+                InputPort(string.IsNullOrEmpty(list_PortName) ? "选项列表" : list_PortName, PortType.GameObject, legacyName: "list"),
+                InputPort(string.IsNullOrEmpty(title_PortName) ? "标题" : title_PortName, PortType.String, legacyName: "title"),
+                InputPort(string.IsNullOrEmpty(description_PortName) ? "描述" : description_PortName, PortType.String, legacyName: "description"),
+                InputPort(string.IsNullOrEmpty(plantType_PortName) ? "植物类型" : plantType_PortName, PortType.PlantType, legacyName: "plantType"),
+                InputPort(string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName, PortType.ZombieType, legacyName: "zombieType")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, PortType.GameObject),
-                OutputPort(string.IsNullOrEmpty(optionSelected_PortName) ? "optionSelected" : optionSelected_PortName)
+                OutputPort(string.IsNullOrEmpty(list_PortName) ? "选项列表" : list_PortName, PortType.GameObject, legacyName: "list"),
+                OutputPort(string.IsNullOrEmpty(optionSelected_PortName) ? "选项被点击" : optionSelected_PortName, legacyName: "optionSelected")
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue = default)
         {
-            if (portName != (string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName) && portName != "完成") return defaultValue;
+            if (portName != (string.IsNullOrEmpty(list_PortName) ? "选项列表" : list_PortName) && portName != "完成") return defaultValue;
 
-            var received = ReadInput<List<MultipleChoiceOptionData>>(string.IsNullOrEmpty(list_PortName) ? "list" : list_PortName, null);
+            var received = ReadInput<List<MultipleChoiceOptionData>>(string.IsNullOrEmpty(list_PortName) ? "选项列表" : list_PortName, null);
             var options = received == null ? new List<MultipleChoiceOptionData>() : new List<MultipleChoiceOptionData>(received);
-            string optionTitle = ReadInput(string.IsNullOrEmpty(title_PortName) ? "title" : title_PortName, title);
-            string optionDescription = ReadInput(string.IsNullOrEmpty(description_PortName) ? "description" : description_PortName, description);
-            var optionPlant = ReadInput(string.IsNullOrEmpty(plantType_PortName) ? "plantType" : plantType_PortName, plantType);
-            var optionZombie = ReadInput(string.IsNullOrEmpty(zombieType_PortName) ? "zombieType" : zombieType_PortName, zombieType);
+            string optionTitle = ReadInput(string.IsNullOrEmpty(title_PortName) ? "标题" : title_PortName, title);
+            string optionDescription = ReadInput(string.IsNullOrEmpty(description_PortName) ? "描述" : description_PortName, description);
+            var optionPlant = ReadInput(string.IsNullOrEmpty(plantType_PortName) ? "植物类型" : plantType_PortName, plantType);
+            var optionZombie = ReadInput(string.IsNullOrEmpty(zombieType_PortName) ? "僵尸类型" : zombieType_PortName, zombieType);
             var selected = BindAction(OnOptionClicked);
             UnityAction callback = selected == null ? null : () => selected();
             options.Add(new MultipleChoiceOptionData(optionTitle, optionDescription, callback, optionPlant, optionZombie));
@@ -84,7 +84,7 @@ namespace GameLevel.EventNodes
         }
         private void OnOptionClicked()
         {
-            TriggerConnectedNodes(string.IsNullOrEmpty(optionSelected_PortName) ? "optionSelected" : optionSelected_PortName);
+            TriggerConnectedNodes(string.IsNullOrEmpty(optionSelected_PortName) ? "选项被点击" : optionSelected_PortName);
         }
     }
 }

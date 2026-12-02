@@ -9,11 +9,11 @@ public class PeaDolphinriderZombie : SnowDolphinrider
         attributeCountDown = 0.75f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == (int)ZombieStatus.Dying || beforeDying) return;
-        attributeCountDown -= Time.deltaTime;
+        attributeCountDown -= dt;
         if (attributeCountDown <= 0f) AttributeEvent();
     }
 

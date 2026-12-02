@@ -36,9 +36,9 @@ public class Gargantuar : Zombie
 
     protected virtual bool UsesLegacyImpThrow => true;
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
         if (!IsClassicGargantuar && UsesLegacyImpThrow && !_threwImp && theHealth < theMaxHealth * 0.5f && transform.position.x > -2f)
         {
@@ -186,14 +186,14 @@ public class Gargantuar : Zombie
         else plant.TakeDamage(IsClassicGargantuar ? 500 : Mathf.Max(300, theAttackDamage));
     }
 
-    protected virtual void OnFixedUpdate()
+    protected override void OnFixedUpdate()
     {
         if (this == null) return;
         if (theZombieRow < 0) theZombieRow = 0;
         theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
         if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        base.FixedUpdate();
+        base.OnFixedUpdate();
     }
 
     protected override void BodyTakeDamage(int theDamage)

@@ -24,7 +24,7 @@ public class UltimateHolyStar : StarFruit
 
     public override void AttributeEvent()
     {
-        attributeCountdown = 6f;
+        this.SetAttributeCountdown(6f);
         anim?.SetTrigger("skill");
         this.SetPlantStatus(PlantStatus.Raised);
         hitCount = 0;
@@ -48,6 +48,7 @@ public class UltimateHolyStar : StarFruit
         ParticleManager.Instance?.SetParticle(131, pos, thePlantRow);
         GameAPP.PlaySound(40);
         Strike(pos, 2f, (int)(attackDamage * .3f) * hitCount, false);
+        this.SetPlantStatus(PlantStatus.Default);
     }
 
     private int Strike(Vector2 pos, float radius, int damage, bool push)
@@ -68,10 +69,13 @@ public class UltimateHolyStar : StarFruit
     private IEnumerator Scatter(Vector2 pos)
     {
         yield return null;
+        if (board == null || GameAPP.theGameStatus != 0 || thePlantHealth <= 0) yield break;
         for (int i = 0; i < 5; i++)
         {
-            Vector2 direction = Quaternion.Euler(0f, 0f, 72f * i) * Vector3.right;
-            SetBullet(pos, direction, GetBulletType(), attackDamage);
+            Quaternion angle = Quaternion.Euler(0f, 0f, 72f * i);
+            Vector2 direction = angle * Vector3.right;
+            GameObject shot = SetBullet(pos, direction, GetBulletType(), attackDamage);
+            if (shot != null) shot.transform.rotation = angle;
         }
     }
 }

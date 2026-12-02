@@ -5,16 +5,19 @@ public class CherrySubmarine : Zombie
 {
     public GameObject body1;
     public GameObject body2;
+    [SerializeField] private new List<Transform> changeSprites = new List<Transform>();
+    private int kelpHits;
+
+    protected override void Start()
+    {
+        base.Start();
+        theOriginSpeed /= 3f;
+        inWater = true;
+    }
 
     protected override void OnTriggerStay2D(Collider2D collision)
     {
-        if (GameAPP.theGameStatus != 0 || board == null || theStatus == 1 || isMindControlled || collision == null ||
-            !collision.TryGetComponent<Plant>(out var plant) || TypeMgr.IsCaltrop(plant.thePlantType))
-        {
-            return;
-        }
-
-        CrashEntity(collision, inWater: true, knockBack: 0.3f);
+        Submarine_a.CrushContact(this, collision, 0.3f);
     }
 
     public override bool CanAttack(IDamageable target)
@@ -29,8 +32,17 @@ public class CherrySubmarine : Zombie
 
     public override void SetKelped(float time = 4f, bool land = false)
     {
+        if (theStatus == (int)ZombieStatus.Dying || time <= 0f || HasBuff(EffectType.Immune)) return;
         base.SetKelped(time, land);
-        if (attributeCount > 15) attributeCount = 15;
+        if (kelpHits > 5)
+        {
+            int health = Lawnf.ToInt((long)theMaxHealth + theFirstArmorMaxHealth);
+            if (land) health /= 3;
+            TakeDamage((int)DamageType.NormalAll, Lawnf.MultiplyPercent(health, 1f));
+        }
+        kelpHits = Mathf.Min(15, kelpHits + 1);
+        if (theHealth <= 0 && !land && board != null && Column >= 0 && Column < board.columnNum)
+            CreatePlant.Instance?.SetPlant(Column, theZombieRow, (int)MixData.PlantType.KelpPuff, isFreeSet: true);
     }
 
     public virtual void SetKelped()
@@ -38,49 +50,12 @@ public class CherrySubmarine : Zombie
         SetKelped(4f, false);
     }
 
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
     protected override void BodyTakeDamage(int theDamage)
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
-        base.BodyTakeDamage(theDamage);
-        Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        theHealth -= theDamage;
+        foreach (Transform part in changeSprites)
+            if (part != null) Lawnf.ChangeSprite(theHealth, theMaxHealth, part.gameObject);
     }
 
-    protected override void DieEvent()
-    {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
-        GameAPP.PlaySound(43, 0.5f, 1f);
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(11, transform.position, theZombieRow);
-    }
+    protected override void DieEvent() => Submarine_a.ShowExplosion(this);
 }

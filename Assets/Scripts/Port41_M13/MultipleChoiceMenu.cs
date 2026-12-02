@@ -80,7 +80,15 @@ public class MultipleChoiceMenu : BaseMenu
         button.theEvent.AddListener(action);
     }
 
-    public override void OnExit() => actionOnExit?.Invoke();
+    public override void OnExit()
+    {
+        if (GameAPP.board != null && GameAPP.theGameStatus == (int)GameAPP.GameStatus.Pause)
+        {
+            Time.timeScale = GameSpeedMgr.Normalize(GameAPP.gameSpeed);
+            GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+        }
+        actionOnExit?.Invoke();
+    }
 
     public void ClearOptions()
     {
@@ -93,7 +101,11 @@ public class MultipleChoiceMenu : BaseMenu
     private void Confirm()
     {
         if (currentSelect != null && windowOptionPairs.TryGetValue(currentSelect, out var option) && option.interactable)
+        {
             option.call?.Invoke();
+            if (this != null && gameObject != null && gameObject.activeInHierarchy)
+                PopMenu();
+        }
     }
 
     private void Refresh()
@@ -124,7 +136,7 @@ public class MultipleChoiceMenu : BaseMenu
         return button;
     }
 
-    public void RegisterOption(string title, string text, UnityAction call, PlantType plantType = (PlantType)254,
+    public void RegisterOption(string title, string text, UnityAction call, PlantType plantType = PlantType.Nothing,
         ZombieType zombieType = (ZombieType)(-1), Quality frameType = 0, bool interactable = true,
         Sprite previewSprite = null)
     {
@@ -162,6 +174,8 @@ public class MultipleChoiceMenu : BaseMenu
     private void SelectWindow(BaseWindow window)
     {
         if (!windowOptionPairs.TryGetValue(window, out var option) || !option.interactable) return;
+        foreach (var w in windows)
+            if (w != null && w != window) w.OnDisSelect();
         currentSelect = window;
         if (confirmMode && confirmButton != null)
         {
@@ -205,14 +219,25 @@ public class MultipleChoiceMenu : BaseMenu
             var window = windows[i];
             int index = page * pageSize + i;
             window.gameObject.SetActive(i < pageSize && index < optionDatas.Count);
-            if (!window.gameObject.activeSelf) continue;
+            if (!window.gameObject.activeSelf)
+            {
+                window.SetPreviewSprite(null);
+                continue;
+            }
             var option = optionDatas[index];
             windowOptionPairs.Add(window, option);
             window.Interactable = option.interactable;
             if (window.title != null) window.title.text = option.title;
             if (window.introduce != null) window.introduce.text = option.text;
-            if (option.previewSprite != null || window.axis?.Find("Almanac portrait") != null)
+            window.SetImage(option.quality);
+            if (option.previewSprite != null)
                 window.SetPreviewSprite(option.previewSprite);
+            else if ((int)option.theZombieType >= 0)
+                window.SetZombie(option.theZombieType);
+            else if ((int)option.thePlantType >= 0)
+                window.SetPlant(option.thePlantType);
+            else
+                window.SetPreviewSprite(null);
             if (window.selectedLight != null) window.selectedLight.SetActive(false);
 
             var rect = (RectTransform)window.transform;

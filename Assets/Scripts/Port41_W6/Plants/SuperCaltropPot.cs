@@ -40,7 +40,7 @@ public class SuperCaltropPot : Pot
                 var nz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 2.5f);
                 if (nz != null)
                 {
-                    nz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 160));
+                    nz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 160));
                     nz.SetFreeze(2f);
                 }
             }

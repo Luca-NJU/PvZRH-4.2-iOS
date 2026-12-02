@@ -74,7 +74,15 @@ namespace GameLevel.Abyss
         private Nullable<Quality> mixedPoolQuality;
         private readonly List<SceneType> mixedScenes = new List<SceneType>();
         private readonly Dictionary<Quality, TheButton> mixedPoolButtons = new Dictionary<Quality, TheButton>();
-        private readonly Dictionary<CardLevel, int> CardWeights = new Dictionary<CardLevel, int>();
+        private readonly Dictionary<CardLevel, int> CardWeights = new Dictionary<CardLevel, int>
+        {
+            { CardLevel.White, 100 },
+            { CardLevel.Green, 80 },
+            { CardLevel.Blue, 60 },
+            { CardLevel.Purple, 40 },
+            { CardLevel.Gold, 20 },
+            { CardLevel.Red, 10 },
+        };
 
         public AbyssLotteryMenu()
         {
@@ -227,29 +235,26 @@ namespace GameLevel.Abyss
         var pool = mixedPoolQuality.HasValue && mixedScenes.Count > 0
             ? mixedScenes.SelectMany(GetSceneCards).Distinct().ToList()
             : GetSceneCards(targetScene);
-        if (pool.Count == 0) pool.Add(PlantType.Peashooter);
+        CardLevel ceiling = (mixedPoolQuality ?? quality) switch
+        {
+            Quality.Default => CardLevel.Green,
+            Quality.silver => CardLevel.Blue,
+            Quality.gold => CardLevel.Purple,
+            _ => CardLevel.Red
+        };
+        pool.RemoveAll(plant => TreasureData.GetCardLevel(plant) > ceiling);
         return pool;
     }
     private PlantType GetRandomCard(IReadOnlyList<PlantType> pool)
     {
-        if (CardWeights != null && CardWeights.Count > 0)
+        var tiers = pool.GroupBy(TreasureData.GetCardLevel).ToArray();
+        int roll = UnityEngine.Random.Range(0, tiers.Sum(tier => CardWeights[tier.Key]));
+        foreach (var tier in tiers)
         {
-            int total = 0;
-            foreach (var p in pool)
-            {
-                var lv = TreasureData.GetCardLevel(p);
-                total += CardWeights.TryGetValue(lv, out int w) ? Math.Max(1, w) : 1;
-            }
-            int roll = UnityEngine.Random.Range(0, Math.Max(1, total));
-            int acc = 0;
-            foreach (var p in pool)
-            {
-                var lv = TreasureData.GetCardLevel(p);
-                acc += CardWeights.TryGetValue(lv, out int w) ? Math.Max(1, w) : 1;
-                if (roll < acc) return p;
-            }
+            roll -= CardWeights[tier.Key];
+            if (roll < 0) return tier.ElementAt(UnityEngine.Random.Range(0, tier.Count()));
         }
-        return pool[UnityEngine.Random.Range(0, pool.Count)];
+        throw new InvalidOperationException("The Abyss draw requires an eligible plant.");
     }
     private List<PlantType> GetSceneCards(SceneType sceneType)
     {
@@ -305,13 +310,19 @@ namespace GameLevel.Abyss
             .OrderBy(p => (int)TreasureData.GetCardLevel(p))
             .ThenBy(p => (int)p)
             .ToList();
-        foreach (var pt in pool.Take(24))
+        foreach (var pt in pool)
         {
             var card = Instantiate(cardPrefab, plantContainer, false);
             card.gameObject.SetActive(true);
             card.thePlantType = pt;
             card.SetIcon(pt);
             card.SetBg();
+            card.clickEvent = new UnityEvent<TheCard>();
+            card.clickEvent.AddListener(selected =>
+            {
+                if (UIResourcesLoader.Push(UIType.AlmanacPlantMenu, out AlmanacPlantMenu menu) != null)
+                    menu.window?.InitWindow(selected.thePlantType);
+            });
             cards.Add(card);
         }
     }
@@ -405,7 +416,9 @@ namespace GameLevel.Abyss
         {
             if (results != null || !UIModalInput.CanReceive(this) || animPrefab == null) return;
             var prefab = Resources.Load<GameObject>("ui/prefabs/AbyssLotteryAnimMenu")?.GetComponent<BaseMenu>();
-            if (prefab == null || !TryConsumeTickets(count)) return;
+            if (prefab == null) return;
+            var pool = GetPoolCards();
+            if (pool.Count == 0 || !TryConsumeTickets(count)) return;
             var data = AbyssManager.Data;
             var previousPlants = data.currentPlants?.ToList();
             var previousDiscovered = data.meetPlants?.ToList();
@@ -418,7 +431,6 @@ namespace GameLevel.Abyss
             reveals.Clear();
             resultsReady = closeQueued = false;
             revealDeadline = Time.realtimeSinceStartup + 5f;
-            var pool = GetPoolCards();
             for (int i = 0; i < count; i++)
             {
                 var position = count == 1
@@ -452,7 +464,7 @@ namespace GameLevel.Abyss
                         if (reveal != null && !reveal.opened) reveal.Opening();
                 if (reveals.Exists(reveal => reveal != null && !reveal.opened)) return;
                 resultsReady = true;
-                InGameText.EnsureToastHost()?.ShowText("已全部抽完，按任意键返回", 3f, -400f);
+                InGameText.EnsureToastHost()?.ShowText("已全部抽完，点击任意位置返回", 3f, -400f);
                 return;
             }
 

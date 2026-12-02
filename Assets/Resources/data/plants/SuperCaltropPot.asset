@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 7.5
-    cost: 350
+    cost: 375
   notes: 窝油帝盆
   layer: Pot
   categories:

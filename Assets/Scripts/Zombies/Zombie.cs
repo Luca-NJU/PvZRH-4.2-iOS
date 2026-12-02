@@ -58,6 +58,8 @@ public partial class Zombie : MonoBehaviour
 
 	public int freezeLevel;
 
+	private int freezeLevel2;
+
 	private int freezeMaxLevel = 100;
     internal void ReduceFreezeResistance(int amount)
     {
@@ -145,6 +147,10 @@ public partial class Zombie : MonoBehaviour
 	{
 		plantLayer = LayerMask.GetMask("Plant");
 		anim = GetComponent<Animator>();
+		if (anim != null)
+		{
+			anim.applyRootMotion = false;
+		}
 		if (base.transform.Find("Shadow") != null)
 		{
 			shadow = base.transform.Find("Shadow").gameObject;
@@ -153,15 +159,24 @@ public partial class Zombie : MonoBehaviour
 
 	protected virtual void Start()
 	{
-		if (GameAPP.difficulty == 5 && !board.isIZ)
+		if (board != null && !board.isIZ && !board.boardTag.isIZ)
 		{
-			theOriginSpeed += 0.1f;
+			if (GameAPP.difficulty == 4) theOriginSpeed += 0.1f;
+			else if (GameAPP.difficulty == 5) theOriginSpeed += 0.2f;
 		}
 	}
 
-	protected virtual void Update()
+	private int lastZombieTick = -1;
+
+	protected virtual void Update() => Tick(Time.deltaTime);
+
+	public virtual void Tick(float dt)
 	{
-		MoveUpdate();
+		if (Application.isPlaying && lastZombieTick == Time.frameCount) return;
+		lastZombieTick = Time.frameCount;
+		TickCompatTimers(dt);
+		MoveUpdate(dt);
+		ZombieUpdate(dt);
 		if (theHealth <= 0f)
 		{
 			Die();
@@ -170,11 +185,24 @@ public partial class Zombie : MonoBehaviour
 		{
 			theHealth -= 0.3f * (float)theMaxHealth / 270f;
 		}
+		OverRangeDie();
+	}
+
+	protected virtual void OverRangeDie()
+	{
 		if (GameAPP.theGameStatus == 0 && IsOutsideBoardBounds())
 		{
 			Die(2);
 		}
 	}
+
+	public virtual void PositionUpdate() { }
+
+	protected virtual void PositionUpdate(float dt) => PositionUpdate();
+
+	protected virtual void ZombieUpdate() { }
+
+	protected virtual void ZombieUpdate(float dt) => ZombieUpdate();
 
 	protected bool IsOutsideBoardBounds()
 	{
@@ -188,7 +216,9 @@ public partial class Zombie : MonoBehaviour
 
 	protected virtual void FixedUpdate()
 	{
+		OnFixedUpdate();
 		FlashUpdate();
+		UpdateGoldCaltropPull();
 	}
 
 	public virtual void ChangeRow(int targetRow)
@@ -271,9 +301,7 @@ public partial class Zombie : MonoBehaviour
 		if (!isMindControlled)
 		{
 			board.theCurrentNumOfZombieUncontroled--;
-		}
-		if (!isMindControlled)
-		{
+			if (isGold && board.boardTag.playerShooting) PlayerShootingManager.Instance?.Evolution();
 			DropItem();
 		}
 		switch (reason)
@@ -353,7 +381,9 @@ public partial class Zombie : MonoBehaviour
 	protected void TakeDamageCore(int theDamageType, int theDamage, bool damageAlreadyAdjusted)
 	{
 		var reportSource = damageReportSource;
+		bool fix = damageIsFixed;
 		damageReportSource = (MixData.PlantType)(-1);
+		damageIsFixed = false;
 		if (IsAwaitingVisibleEntrance) return;
 		if (damageCalculator != null && damageCalculator.Calculators.Count > 0 && theDamage > 0)
 		{
@@ -365,20 +395,14 @@ public partial class Zombie : MonoBehaviour
 			damageCalculator.CalculateDamage(ref dmgCtx);
 			theDamage = (int)System.Math.Min(int.MaxValue, System.Math.Max(0L, dmgCtx.Damage));
 		}
-		if (isJalaed)
-		{
-			theDamage = (int)(1.5f * (float)theDamage);
-		}
-		if (GameAPP.difficulty > 4 && !isMindControlled && theDamage > 0)
-		{
-			theDamage /= 2;
-		}
-		if (GameAPP.difficulty == 1 && !isMindControlled)
-		{
-			theDamage += 10;
-		}
 		if (!damageAlreadyAdjusted)
-			theDamage = AdjustIncomingDamage((DamageType)theDamageType, theDamage);
+		{
+			if (theDamage > 0 && theDamageType != (int)DamageType.RealDamage)
+			{
+				theDamage = Mathf.Max(1, Lawnf.ToInt(GetDamage(theDamage, (DamageType)theDamageType, fix, reportSource)));
+			}
+			theDamage = AdjustIncomingDamage((DamageType)theDamageType, theDamage, reportSource);
+		}
 		bool publishDamage = theDamage > 0 && !isDying;
 		if (publishDamage && reportSource != (MixData.PlantType)(-1))
 			sourcedDamageForEvent = theDamage;
@@ -394,11 +418,24 @@ public partial class Zombie : MonoBehaviour
 		ApplyDamage((DamageType)theDamageType, theDamage);
 	}
 
+	protected virtual void OnDodge() { }
+
 	protected virtual int AdjustIncomingDamage(DamageType type, int damage) => damage;
+	protected virtual int AdjustIncomingDamage(DamageType type, int damage, MixData.PlantType source) =>
+		AdjustIncomingDamage(type, damage);
 
 	public virtual void ApplyDamage(DamageType type, int theDamage, MixData.PlantType reportType = (MixData.PlantType)(-1))
 	{
-		if (IsAwaitingVisibleEntrance) return;
+		ApplyDamageCore(type, theDamage, reportType, bigDoomNutRollDamage.HasValue);
+	}
+
+	private long ApplyDamageCore(DamageType type, int theDamage, MixData.PlantType reportType, bool countRollDamage)
+	{
+		if (IsAwaitingVisibleEntrance) return 0L;
+		long healthBefore = CurrentAllHealth;
+		long bodyBefore = countRollDamage ? System.Math.Max(0L, (long)theHealth) : 0L;
+		int armor1Before = countRollDamage ? System.Math.Max(0, theFirstArmorHealth) : 0;
+		int armor2Before = countRollDamage ? System.Math.Max(0, theSecondArmorHealth) : 0;
 		int theDamageType = (int)type;
 		flashTime = 0.3f;
 		int num = theDamage;
@@ -426,7 +463,7 @@ public partial class Zombie : MonoBehaviour
 				num = SecondArmorTakeDamage(theDamage);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			if (theFirstArmor != null)
@@ -434,7 +471,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -450,7 +487,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -461,7 +498,7 @@ public partial class Zombie : MonoBehaviour
 				num = SecondArmorTakeDamage(theDamage);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			SetCold(10f);
@@ -470,7 +507,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -486,7 +523,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -497,7 +534,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -509,7 +546,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			BodyTakeDamage(num);
@@ -532,7 +569,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					if (lethalOverflow == 0) return;
+					if (lethalOverflow == 0) goto FinishDamage;
 					num = lethalOverflow;
 				}
 			}
@@ -548,7 +585,7 @@ public partial class Zombie : MonoBehaviour
 				num = FirstArmorTakeDamage(num);
 				if (num == 0)
 				{
-					return;
+					goto FinishDamage;
 				}
 			}
 			if (theHealth <= (float)num)
@@ -564,20 +601,29 @@ public partial class Zombie : MonoBehaviour
 			if (theSecondArmor != null)
 			{
 				num = SecondArmorTakeDamage(theDamage);
-				if (num == 0) return;
+				if (num == 0) goto FinishDamage;
 			}
 			if (theFirstArmor != null)
 			{
 				num = FirstArmorTakeDamage(num);
-				if (num == 0) return;
+				if (num == 0) goto FinishDamage;
 			}
 			BodyTakeDamage(num);
 			break;
 		}
+	FinishDamage:
 		if (theHealth < 0f)
 		{
 			theHealth = 0f;
 		}
+		if (countRollDamage)
+		{
+			long bodyLost = System.Math.Max(0L, bodyBefore - System.Math.Max(0L, (long)theHealth));
+			long a1Lost = System.Math.Max(0L, armor1Before - System.Math.Max(0, theFirstArmorHealth));
+			long a2Lost = System.Math.Max(0L, armor2Before - System.Math.Max(0, theSecondArmorHealth));
+			bigDoomNutRollDamage = (bigDoomNutRollDamage ?? 0L) + bodyLost + a1Lost + a2Lost;
+		}
+		return System.Math.Max(0L, healthBefore - CurrentAllHealth);
 	}
 
 	protected virtual int FirstArmorTakeDamage(int theDamage)
@@ -873,9 +919,14 @@ public partial class Zombie : MonoBehaviour
 		brain.FlashOnce();
 	}
 
-	private void AttackPlant(Plant plant)
+	protected virtual void AttackPlant(Plant plant)
 	{
 		if (plant.OnEat(this)) return;
+		if (plant is Garlic)
+		{
+			EatGarlic(plant);
+			return;
+		}
 		if (plant is ObsidianWallNut obsidian)
 		{
 			obsidian.RetaliateAgainstBite(this);
@@ -1002,7 +1053,8 @@ public partial class Zombie : MonoBehaviour
 
 	protected void DropItem()
 	{
-		if (board.isTowerDefense && !droppedSun)
+		if (board == null) return;
+		if (board.isTowerDefense && !droppedSun && CreateCoin.Instance != null && shadow != null)
 		{
 			switch (theZombieType)
 			{
@@ -1034,109 +1086,87 @@ public partial class Zombie : MonoBehaviour
 		{
 			return;
 		}
+		if (board.boardTag.isEndless && board.theCurrentSurvivalRound > 0)
+		{
+			DropWheat();
+		}
+		if (board.boardTag.randomTravel) DropCard();
+		if (board.boardTag.isTreasure && Random.Range(0, 10) == 0)
+			TreasureData.DropCard(Position + Vector2.up * 0.5f);
+		var tag = board.boardTag;
+		if (!droppedSun && !tag.rogueShooting
+			&& (tag.zombieDropSun || tag.isSingle || tag.isShooting || tag.isHammerZombie || tag.isHappyRandom))
+			ShootingDropSun();
 		// Standard Scary Pot finishes only after the last vase and hostile zombie.
 		if (ScaryPotLevel.TryHandleVictory(board)) return;
 		if (board.boardTag.billiardBall || board.boardTag.isBrick) return;
-		if (GameAPP.theBoardType == 3 || PoolEndlessStrategy.IsActive)
-		{
-			if (board.theWave < board.theMaxWave || board.theCurrentNumOfZombieUncontroled > 0)
-			{
-				return;
-			}
-			if (board.theCurrentSurvivalRound >= board.theSurvivalMaxRound)
-			{
-				board.droppedAwardOrOver = true;
-				GameObject gameObject = Resources.Load<GameObject>("board/award/TrophyPrefab");
-				GameObject gameObject2 = Object.Instantiate(gameObject, board.gameObject.transform);
-				gameObject2.name = gameObject.name;
-				gameObject2.transform.position = new Vector3(base.transform.position.x, base.transform.position.y + 1f, 0f);
-				Vector2 vector = Camera.main.WorldToViewportPoint(gameObject2.transform.position);
-				if (vector.x < 0.2f)
-				{
-					vector.x = 0.2f;
-				}
-				else if (vector.x > 0.8f)
-				{
-					vector.x = 0.8f;
-				}
-				if (vector.y < 0.2f)
-				{
-					vector.y = 0.2f;
-				}
-				else if (vector.y > 0.8f)
-				{
-					vector.y = 0.8f;
-				}
-				gameObject2.transform.position = Camera.main.ViewportToWorldPoint(vector);
-				gameObject2.transform.position = new Vector3(gameObject2.transform.position.x, gameObject2.transform.position.y, 0f);
-			}
-			else if (TravelRogueManager.IsLevel && TravelRogueManager.Instance != null)
-			{
-				board.droppedAwardOrOver = true;
-				TravelRogueManager.Instance.CompleteRound();
-			}
-			else
-			{
-				board.droppedAwardOrOver = true;
-				board.EnterNextRound();
-			}
-		}
-		else if (board.theWave >= board.theMaxWave && board.theCurrentNumOfZombieUncontroled <= 0 && TravelRogueManager.IsLevel && TravelRogueManager.Instance != null)
+		if (board.theWave < board.theMaxWave || board.theCurrentNumOfZombieUncontroled > 0) return;
+		if (TravelRogueManager.IsLevel && TravelRogueManager.Instance != null)
 		{
 			board.droppedAwardOrOver = true;
 			TravelRogueManager.Instance.CompleteRound();
+			return;
 		}
-		else if (board.theWave >= board.theMaxWave && board.theCurrentNumOfZombieUncontroled <= 0)
+		board.droppedAwardOrOver = true;
+		if ((GameAPP.theBoardType == (int)LevelType.Survival || PoolEndlessStrategy.IsActive)
+			&& board.theCurrentSurvivalRound < board.theSurvivalMaxRound)
 		{
-			board.droppedAwardOrOver = true;
-			GameObject gameObject3 = Resources.Load<GameObject>("board/award/TrophyPrefab");
-			GameObject gameObject4 = Object.Instantiate(gameObject3, board.gameObject.transform);
-			gameObject4.name = gameObject3.name;
-			gameObject4.transform.position = new Vector3(base.transform.position.x, base.transform.position.y + 1f, 0f);
-			Vector2 vector2 = Camera.main.WorldToViewportPoint(gameObject4.transform.position);
-			if (vector2.x < 0.2f)
-			{
-				vector2.x = 0.2f;
-			}
-			else if (vector2.x > 0.8f)
-			{
-				vector2.x = 0.8f;
-			}
-			if (vector2.y < 0.2f)
-			{
-				vector2.y = 0.2f;
-			}
-			else if (vector2.y > 0.8f)
-			{
-				vector2.y = 0.8f;
-			}
-			gameObject4.transform.position = Camera.main.ViewportToWorldPoint(vector2);
-			gameObject4.transform.position = new Vector3(gameObject4.transform.position.x, gameObject4.transform.position.y, 0f);
+			board.EnterNextRound();
+			return;
 		}
+		var trophyPrefab = Resources.Load<GameObject>("board/award/TrophyPrefab");
+		var trophy = Object.Instantiate(trophyPrefab, board.transform);
+		trophy.name = trophyPrefab.name;
+		var position = transform.position + Vector3.up;
+		var camera = Camera.main;
+		if (camera != null)
+		{
+			Vector3 viewport = camera.WorldToViewportPoint(position);
+			viewport.x = Mathf.Clamp(viewport.x, 0.2f, 0.8f);
+			viewport.y = Mathf.Clamp(viewport.y, 0.2f, 0.8f);
+			position = camera.ViewportToWorldPoint(viewport);
+		}
+		position.z = 0f;
+		trophy.transform.position = position;
 	}
 
-	public virtual void Charred()
+	public virtual void Charred() => Charred(1800);
+
+	public virtual void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+		bool fix = false, DamageType damageType = DamageType.Carred)
 	{
-		if (GameAPP.difficulty == 4 && theHealth + (float)theFirstArmorHealth > 1800f)
+		if (!Alive || IsAwaitingVisibleEntrance) return;
+		if (AdvantureData.GetResult(6, 1)) damage = Lawnf.ToInt((long)(damage * 1.1f));
+		bool survives = GameAPP.difficulty switch
 		{
-			TakeDamage(10, 1800);
+			4 => CurrentFirstHealth > damage * 0.7f,
+			5 => CurrentFirstHealth > damage * 0.4f,
+			_ => theHealth > damage
+		};
+		if (survives)
+		{
+			TakeSourcedDamage(damageType, damage, reportType, fix);
 			return;
 		}
-		if (GameAPP.difficulty == 5 && theHealth + (float)theFirstArmorHealth > 900f)
+		if (reportType != (MixData.PlantType)(-1) && board != null)
+			board.EnsureDamageReporter().Report(reportType, (long)CurrentFirstHealth, Position);
+		if (shadow != null && !inWater && ExistAnim())
 		{
-			TakeDamage(10, 1800);
-			return;
-		}
-		if (shadow != null && theStatus != 1 && !inWater && ExistAnim())
-		{
-			GameObject gameObject = Object.Instantiate(Resources.Load<GameObject>("zombies/charred/Zombie_Charred"), Vector2.zero, Quaternion.identity, board.transform);
-			Vector3 position = gameObject.transform.Find("Shadow").gameObject.transform.position;
-			Vector3 vector = shadow.transform.position - position;
-			gameObject.transform.position += vector;
-			SetLayer(theZombieRow, gameObject);
+			var prefab = Resources.Load<GameObject>("zombies/charred/Zombie_Charred");
+			if (prefab != null)
+			{
+				var charred = Object.Instantiate(prefab, Vector2.zero, Quaternion.identity, board != null ? board.transform : null);
+				var foot = charred.transform.Find("Shadow");
+				charred.transform.position += shadow.transform.position - (foot != null ? foot.position : charred.transform.position);
+				SetLayer(theZombieRow, charred);
+			}
 		}
 		Die(2);
+		AdvantureMission.TryAddCount((AdvantureLevel)18);
 	}
+
+	protected void TakeCharredDamage(int damage, MixData.PlantType reportType, bool fix, DamageType damageType) =>
+		TakeSourcedDamage(damageType == DamageType.MaxDamage ? DamageType.MaxDamage : DamageType.Explode, damage, reportType, fix);
 
 	private bool ExistAnim()
 	{
@@ -1160,11 +1190,24 @@ public partial class Zombie : MonoBehaviour
 
 	public virtual void SetMindControl(bool mustControl = false)
 	{
-		if (!isMindControlled && theStatus != 1 && (mustControl || GameAPP.difficulty != 5 || Random.Range(0, 2) != 1))
+		if (CanBeMindControlled)
 		{
 			SetLayerMask();
 			isJalaed = false;
-			board.theCurrentNumOfZombieUncontroled--;
+			RemoveBuff((int)EffectType.Jala);
+			RemoveBuff((int)EffectType.Ember);
+			ultiEmbered = false;
+			ResetArmorBonuses();
+			var data = ZombieDataManager.GetZombieData((ZombieType)theZombieType);
+			if (data != null && data.theAttackDamage > 0)
+			{
+				theAttackDamage = data.theAttackDamage;
+			}
+			if (board != null)
+			{
+				board.theCurrentNumOfZombieUncontroled--;
+			}
+			AdvantureMission.TryAddCount((AdvantureLevel)15);
 			Vector2 vector = Position;
 			isMindControlled = true;
 			base.transform.Rotate(0f, 180f, 0f);
@@ -1188,7 +1231,7 @@ public partial class Zombie : MonoBehaviour
 			GameAPP.PlaySound(62);
 			GameAPP.PlaySound(63);
 			GameObject effect = GameAPP.particlePrefab[20];
-			if (effect != null)
+			if (effect != null && board != null)
 			{
 				Object.Instantiate(effect, new Vector3(vector.x, vector.y + 1.5f), Quaternion.identity, board.transform);
 			}
@@ -1286,17 +1329,35 @@ public partial class Zombie : MonoBehaviour
 		UnitVisualEffectBridge.GetOrAdd(obj).SetTintColor(color2);
 	}
 
-	public void AddfreezeLevel(int level)
+	public void AddfreezeLevel(int level, int force = 0)
 	{
+		if (level > 0 && Lawnf.TravelAdvanced(AdvBuff.三尺之寒))
+		{
+			freezeLevel2 += level;
+			int procs = freezeLevel2 / 20;
+			freezeLevel2 %= 20;
+			if (procs > 0)
+			{
+				int iceDamage = Mathf.FloorToInt(TotalAllHealth * 0.001f * procs);
+				if (iceDamage > 0)
+				{
+					TakeDamage((int)DamageType.Shieldless, iceDamage);
+				}
+			}
+		}
+		else if (!Lawnf.TravelAdvanced(AdvBuff.三尺之寒))
+		{
+			freezeLevel2 = 0;
+		}
 		freezeLevel += level;
 		if (freezeLevel >= freezeMaxLevel && freezeSpeed != 0f)
 		{
 			freezeLevel = 0;
-			if (freezeMaxLevel < 400)
+			if (freezeMaxLevel < 1000)
 			{
 				freezeMaxLevel += 100;
 			}
-			SetFreeze(4f);
+			SetFreeze(4f, force);
 		}
 	}
 
@@ -1307,44 +1368,44 @@ public partial class Zombie : MonoBehaviour
 		Warm();
 	}
 
+	// Keep the single-argument virtual entry point used by the port's existing zombie overrides.
+	public virtual void SetFreeze(float time, int theFreezeLevel) => SetFreeze(time);
+
 	public virtual void SetFreeze(float time)
 	{
-		if (isDying || time <= 0f || HasBuff(EffectType.Immune))
+		if (!Alive || time <= 0f || HasBuff(EffectType.Immune) || HasNearbyColdProtection())
 		{
 			return;
 		}
-		isJalaed = false;
-		int num = theStatus;
-		if (num == 3 || num == 9)
+		switch ((ZombieStatus)theStatus)
 		{
+		case ZombieStatus.Pol_jump:
+		case ZombieStatus.Dolphinrider_jump:
+		case ZombieStatus.Flying:
+		case ZombieStatus.Imp_fly:
 			SetCold(10f);
+			return;
+		case ZombieStatus.Miner_digging:
+		case ZombieStatus.Miner_rising:
+			return;
 		}
-		else if (theFreezeCountDown > 0f && theFreezeCountDown < time)
+		if (Lawnf.TravelAdvanced(AdvBuff.极致之冰)) time *= 1.25f;
+		if (ultiEmbered) time *= 1.25f;
+		if (AdvantureData.GetResult(17, 1)) time *= 1.1f;
+
+		bool wasFrozen = isFrozen;
+		theFreezeCountDown = Mathf.Max(theFreezeCountDown, time);
+		freezeSpeed = 0f;
+		ApplyColdState(10f + time, ColdMovementMultiplier);
+		if (!wasFrozen && Alive && !inWater && theZombieType is not (44 or 46) && shadow != null)
 		{
-			theFreezeCountDown = time;
-		}
-		else if (theFreezeCountDown == 0f)
-		{
-			theFreezeCountDown = time;
-			theSlowCountDown = 10f + time;
-			coldSpeed = 0.5f;
-			SetColor(base.gameObject, 1);
-			freezeSpeed = 0f;
-			if (iceTrap != null)
+			GameObject original = Resources.Load<GameObject>("image/ice/icetrap");
+			if (original != null)
 			{
-				Object.Destroy(iceTrap);
-			}
-			if (!inWater && shadow != null)
-			{
-				GameObject original = Resources.Load<GameObject>("image/ice/icetrap");
-				if (original != null)
+				iceTrap = Object.Instantiate(original, shadow.transform.position, Quaternion.identity, transform);
+				if (iceTrap.TryGetComponent<SpriteRenderer>(out var renderer))
 				{
-					iceTrap = Object.Instantiate(original, shadow.transform.position, Quaternion.identity);
-					iceTrap.transform.SetParent(transform);
-					if (iceTrap.TryGetComponent<SpriteRenderer>(out var renderer))
-					{
-						renderer.sortingLayerName = $"particle{board?.VisualRow(theZombieRow) ?? theZombieRow}";
-					}
+					renderer.sortingLayerName = $"particle{board?.VisualRow(theZombieRow) ?? theZombieRow}";
 				}
 			}
 		}
@@ -1352,19 +1413,26 @@ public partial class Zombie : MonoBehaviour
 
 	internal void ClearFreeze()
 	{
-		if (theFreezeCountDown <= 0f && freezeSpeed != 0f && iceTrap == null)
+		bool wasFrozen = isFrozen;
+		if (!wasFrozen && iceTrap == null)
 		{
 			return;
 		}
 		theFreezeCountDown = 0f;
 		freezeSpeed = 1f;
 		freezeLevel = 0;
+		RemoveBuff((int)EffectType.Freeze);
 		if (iceTrap != null)
 		{
 			Object.Destroy(iceTrap);
 			iceTrap = null;
 		}
 		RefreshControlTint();
+		if (wasFrozen && Alive && Lawnf.TravelAdvanced(AdvBuff.三尺之寒))
+		{
+			int damage = Lawnf.ToInt((long)(TotalAllHealth * 0.1f));
+			if (damage > 0) TakeDamage((int)DamageType.Shieldless, damage);
+		}
 		if (shadow == null)
 		{
 			return;
@@ -1382,16 +1450,54 @@ public partial class Zombie : MonoBehaviour
 		}
 	}
 
-	public virtual void SetCold(float time)
+	private float ColdMovementMultiplier
 	{
-		if (isDying || time <= 0f || HasBuff(EffectType.Immune))
+		get
 		{
-			return;
+			float speed = Lawnf.TravelAdvanced(AdvBuff.极致之冰) ? 0.4f : 0.5f;
+			return HasBuff(EffectType.Ember) ? speed * 0.9f : speed;
 		}
+	}
+
+	public virtual void SetCold(float time) => ApplyCold(time, ColdMovementMultiplier);
+
+	internal void ApplyCold(float time, float speed)
+	{
+		if (!Alive || time <= 0f || HasBuff(EffectType.Immune) || HasNearbyColdProtection()) return;
+		ApplyColdState(time, speed);
+	}
+
+	private void ApplyColdState(float time, float speed)
+	{
+		bool removedWarmth = HasBuff(EffectType.Jala);
 		isJalaed = false;
-		theSlowCountDown = time;
-		coldSpeed = 0.5f;
-		SetColor(base.gameObject, 1);
+		RemoveBuff((int)EffectType.Jala);
+		if (removedWarmth && Lawnf.TravelAdvanced(3009)) AdvBuffData.元素反应.Explode(this);
+		if (!Alive) return;
+		if (theSlowCountDown <= 0f || removedWarmth) GameAPP.PlaySound((int)SoundType.Frozen, 0.5f, 1f);
+		theSlowCountDown = Mathf.Max(theSlowCountDown, time);
+		coldSpeed = Mathf.Min(coldSpeed, speed);
+		RefreshControlTint();
+	}
+
+	internal void ClearCold()
+	{
+		theSlowCountDown = 0f;
+		coldSpeed = 1f;
+		RefreshControlTint();
+	}
+
+	private bool HasNearbyColdProtection()
+	{
+		if (board?.zombieArray == null) return false;
+		foreach (var unit in board.zombieArray)
+		{
+			if (unit != null && unit.TryGetComponent<Zombie>(out var zombie) && zombie.Alive
+				&& zombie.theZombieType == (int)ZombieType.UltimateJacksonDriver && Mathf.Abs(zombie.theZombieRow - theZombieRow) <= 2
+				&& Vector2.Distance(zombie.Position, Position) < 4f)
+				return true;
+		}
+		return false;
 	}
 
 	public void SetGrap(float time)
@@ -1435,7 +1541,7 @@ public partial class Zombie : MonoBehaviour
 		freezeLevel = 0;
 		ClearFreeze();
 		RemoveBuff((int)EffectType.Freeze);
-		RemoveBuff((int)EffectType.IceDoomFreeze);
+		ClearIceDoomFreezeState();
 		RemoveBuff((int)EffectType.Cold);
 		RemoveBuff((int)EffectType.Poison);
 		if (warmType == 0 && grap == null)
@@ -1476,10 +1582,13 @@ public partial class Zombie : MonoBehaviour
 		}
 	}
 
-	protected void MoveUpdate()
+	protected void MoveUpdate() => MoveUpdate(Time.deltaTime);
+
+	protected virtual void MoveUpdate(float deltaTime)
 	{
-		float deltaTime = Time.deltaTime;
+		PositionUpdate(deltaTime);
 		UpdatePoison(deltaTime);
+		UpdateControlImmunity(deltaTime);
 		UpdatePortal(deltaTime);
 		if (theSlowCountDown > 0f)
 		{
@@ -1514,7 +1623,8 @@ public partial class Zombie : MonoBehaviour
 			ClearKelp();
 		}
 		float butterSpeed = theButterCountDown > 0f ? 0f : 1f;
-		theSpeed = theOriginSpeed * EffectiveFreezeSpeed * coldSpeed * grapSpeed * butterSpeed * maLiangSpeed;
+		float baseSpeed = theOriginSpeed * EffectiveFreezeSpeed * coldSpeed * grapSpeed * butterSpeed * maLiangSpeed * garlicSpeed * this.GetExtraState().uniqueSpeed;
+		theSpeed = HasBuff(EffectType.Immune) ? Mathf.Max(0.35f, baseSpeed) : baseSpeed;
 		if (isChangingRow) AdvanceRowChange(deltaTime);
 		UnitVisualEffectBridge.GetOrAdd(gameObject).SetPlaybackSpeed(theSpeed);
 	}

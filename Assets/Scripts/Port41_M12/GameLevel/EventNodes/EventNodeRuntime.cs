@@ -47,6 +47,8 @@ namespace GameLevel.EventNodes
         private int frameSteps;
         private int spawnFrame = -1;
         private int frameSpawns;
+        private int bulletSpawnFrame = -1;
+        private int frameBulletSpawns;
         public readonly Dictionary<string, int> executionCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         public int ErrorCount { get; private set; }
@@ -77,11 +79,34 @@ namespace GameLevel.EventNodes
             Enqueue(node, node.Execute, context ?? new Context());
         }
 
-        public void ExecuteEvent(EventNodeBase node) => Execute(node);
+        public void ExecuteEvent(EventNodeBase node) => ExecuteEvent(node, 0, 0, false);
+
+        internal void ExecuteEvent(EventNodeBase node, int row, int column, bool hasPosition, Action prepare = null)
+        {
+            if (!IsActive || node == null || node.OwnerGraph != graph) return;
+            Queue(node, () =>
+            {
+                prepare?.Invoke();
+                node.Execute();
+            }, new Context { eventRow = row, eventColumn = column, hasPosition = hasPosition }, false);
+            Pump();
+        }
+
+        internal void ExecuteOrdered(List<EventNodeBase> targets)
+        {
+            var scope = context ?? new Context();
+            for (int i = targets.Count - 1; i >= 0; i--)
+            {
+                var target = targets[i];
+                if (target != null && target.OwnerGraph == graph) Queue(target, target.Execute, scope, true);
+            }
+            Pump();
+        }
 
         public void Trigger(string nodeId, string port)
         {
             if (!IsActive || string.IsNullOrEmpty(nodeId) || string.IsNullOrEmpty(port)) return;
+            if (context != null) CaptureOutputs(graph.GetNodeById(nodeId), context);
             var targets = graph.GetConnectedNodes(nodeId, port);
             var scope = context ?? new Context();
             // Add all siblings before draining. Within a chain, execute downstream before its continuation.
@@ -153,7 +178,7 @@ namespace GameLevel.EventNodes
                     if (++item.Scope.steps > MaxSteps)
                     {
                         item.Scope.aborted = true;
-                        ReportError("The event chain exceeded its step budget.");
+                        ReportError("The event chain exceeded its step budget.", item.Node?.nodeId);
                         continue;
                     }
                     WithScope(item.Scope, () =>
@@ -162,13 +187,16 @@ namespace GameLevel.EventNodes
                         {
                             string id = item.Node?.nodeId;
                             if (!string.IsNullOrEmpty(id))
+                            {
                                 executionCounts[id] = executionCounts.TryGetValue(id, out int count) ? count + 1 : 1;
+                                EventNodeDiagnostics.Record(id, "执行", item.Node.nodeName, graphId: graph.graphId);
+                            }
                             item.Action();
                         }
                         catch (Exception ex)
                         {
                             item.Scope.aborted = true;
-                            ReportError(ex.Message);
+                            ReportError(ex.Message, item.Node?.nodeId);
                         }
                     });
                 }
@@ -188,7 +216,7 @@ namespace GameLevel.EventNodes
         public T Read<T>(EventNodeBase node, string port, T fallback)
         {
             if (!IsActive || node == null) return fallback;
-            var key = (node.nodeId, port);
+            var key = (node.nodeId, graph.InputPortName(node.nodeId, port));
             if (reading.Count >= MaxDepth || !reading.Add(key))
             {
                 ReportError("The graph contains a cyclic or excessively deep value input.");
@@ -200,6 +228,9 @@ namespace GameLevel.EventNodes
                 var sources = graph.GetSourceNodes(node.nodeId, port);
                 if (sources.Count == 0) return fallback;
                 var source = sources[0];
+                if (graph.executionVersion > 0 && context != null &&
+                    context.values.TryGetValue(source.sourceNode.nodeId + ":" + source.sourcePortName, out var saved))
+                    return EventNodeBase.ConvertValue(saved, fallback);
                 return source.sourceNode.ReadPortValue(source.sourcePortName, fallback);
             }
             finally { reading.Remove(key); }
@@ -226,7 +257,7 @@ namespace GameLevel.EventNodes
             CancellationToken external, List<EventNodeBase> targets)
         {
             if (!IsActive || float.IsInfinity(seconds) || float.IsNaN(seconds)) return;
-            Delay(nodeId, port, Math.Max(0f, seconds), repeat, external, context ?? new Context(), targets?.ToArray()).Forget();
+            Delay(nodeId, port, Math.Max(0f, seconds), repeat, external, Capture(), targets?.ToArray()).Forget();
         }
 
         private async UniTask Delay(string nodeId, string port, float seconds, bool repeat,
@@ -260,7 +291,7 @@ namespace GameLevel.EventNodes
         {
             if (!IsActive || condition == null || float.IsNaN(interval) || float.IsInfinity(interval)) return;
             PollCondition(node, Math.Max(0f, interval), Math.Max(1, checks),
-                condition, iteration, complete, timeout, external, context?.Copy() ?? new Context()).Forget();
+                condition, iteration, complete, timeout, external, Capture()).Forget();
         }
 
         private async UniTask PollCondition(EventNodeBase node, float interval, int checks, Func<bool> condition,
@@ -315,20 +346,22 @@ namespace GameLevel.EventNodes
         public Action BindCallback(Action action, EventNodeBase origin = null)
         {
             int boundRevision = revision;
+            var scope = Capture();
             return () =>
             {
                 if (IsActive && action != null && boundRevision == revision)
-                    Enqueue(origin, action, new Context());
+                    Enqueue(origin, action, scope.Copy());
             };
         }
 
         public Action<T> BindCallback<T>(Action<T> action, EventNodeBase origin = null)
         {
             int boundRevision = revision;
+            var scope = Capture();
             return value =>
             {
                 if (IsActive && action != null && boundRevision == revision)
-                    Enqueue(origin, () => action(value), new Context());
+                    Enqueue(origin, () => action(value), scope.Copy());
             };
         }
 
@@ -356,7 +389,21 @@ namespace GameLevel.EventNodes
             return ++frameSpawns <= 64;
         }
 
-        public bool TrySpawnBullet() => TrySpawnBudget();
+        public bool TrySpawnBullet()
+        {
+            if (!IsActive) return false;
+            if (eventBullets.Count >= 1024)
+            {
+                eventBullets.RemoveAll(handle => handle.Value == null);
+                if (eventBullets.Count >= 1024) return false;
+            }
+            if (bulletSpawnFrame != Time.frameCount)
+            {
+                bulletSpawnFrame = Time.frameCount;
+                frameBulletSpawns = 0;
+            }
+            return ++frameBulletSpawns <= 128;
+        }
 
         public EventBulletHandle TrackBullet(Bullet bullet)
         {
@@ -399,7 +446,12 @@ namespace GameLevel.EventNodes
             else UnityEngine.Object.DestroyImmediate(item);
         }
 
-        internal void ReportError(string error) { ErrorCount++; LastError = error; }
+        internal void ReportError(string error, string id = null)
+        {
+            ErrorCount++;
+            LastError = error;
+            EventNodeDiagnostics.Record(id, "错误", error, true, graph.graphId);
+        }
 
         public void Dispose()
         {
@@ -428,16 +480,24 @@ namespace GameLevel.EventNodes
     
         private Context Capture()
         {
-            CaptureParent();
-            return context != null ? context.Copy() : new Context();
+            return context?.Copy() ?? new Context();
         }
 
-        private void CaptureParent()
+        private void CaptureOutputs(EventNodeBase node, Context scope)
         {
-            if (context == null) context = new Context();
-            if (context.values == null) context.values = new Dictionary<string, object>();
-            if (!context.values.ContainsKey("stage"))
-                context.values["stage"] = Stage ?? string.Empty;
+            if (graph.executionVersion <= 0 || node == null) return;
+            foreach (var port in node.GetOutputPorts())
+            {
+                if (port == null || port.portType == PortType.Trigger) continue;
+                object value = node.ReadPortValue<object>(port.portName, null);
+                if (value is System.Collections.IList list && value.GetType().GetConstructor(Type.EmptyTypes) != null &&
+                    Activator.CreateInstance(value.GetType()) is System.Collections.IList copy)
+                {
+                    foreach (var item in list) copy.Add(item);
+                    value = copy;
+                }
+                scope.values[node.nodeId + ":" + port.portName] = value;
+            }
         }
 
         private void CheckBudget(string nodeId)

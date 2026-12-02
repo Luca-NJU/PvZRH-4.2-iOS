@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 300
     cd: 50
-    cost: 375
+    cost: 625
   notes: 海啸云杉弩炮
   layer: Default
   categories:

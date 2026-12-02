@@ -38,7 +38,8 @@ public class BigStar : MonoBehaviour
         }
         GameAPP.PlaySound(95, 1f, 1f);
         Transform child = transform.Find("Sprite");
-        if (child != null) child.gameObject.SetActive(true);
+        if (child != null)
+            child.gameObject.SetActive(GameAPP.config == null || !GameAPP.config.disableSolarStarEffect);
     }
     public virtual void Crash()
     {
@@ -62,13 +63,17 @@ public class BigStar : MonoBehaviour
         if (CreateItem.Instance != null)
             CreateItem.Instance.SetCoin(0, 0, 1, 0, transform.position);
         GameAPP.PlaySound(41, 1f, 1f);
-        CreateParticle.SetParticle(27, transform.position, 2);
-        ParticleManager.Instance?.SetParticle(49, transform.position, 2);
-        ParticleManager.Instance?.SetParticle(51, transform.position, 2);
-        ScreenShake.TriggerShake();
-        if (type == 6)
+        if (GameAPP.config == null || !GameAPP.config.disableSolarStarEffect)
         {
             CreateParticle.SetParticle(27, transform.position, 2);
+            ParticleManager.Instance?.SetParticle(49, transform.position, 2);
+            ParticleManager.Instance?.SetParticle(51, transform.position, 2);
+            ScreenShake.TriggerShake();
+        }
+        if (type == 6)
+        {
+            if (GameAPP.config == null || !GameAPP.config.disableSolarStarEffect)
+                CreateParticle.SetParticle(27, transform.position, 2);
             for (int ring = 1; ring <= 5; ring++)
                 for (int degrees = 0; degrees < 360; degrees += 10)
                 {

@@ -21,7 +21,9 @@ namespace PlaceRule
                 if (!item.BlocksPlanting) continue;
                 int t = item.itemType != 0 ? item.itemType : (int)item.theItemType;
                 if (t < 0 || t > 12) continue;
-                if (t == 2 || t == 3) continue; // Ladder (3) and unused slot 2 do not block
+                if (t == 2 || t == 3) continue;
+                if (t <= 1 && plantType is (int)MixData.PlantType.DoomCaltrop or (int)MixData.PlantType.LongDoomCaltrop)
+                    continue;
                 if (t == 7) // Grave: only Gravebuster(239) or Tower_gravebuster(361)
                 {
                     if (plantType == 239 || plantType == 361) continue;

@@ -237,6 +237,14 @@ public class CustomMenu_page3 : CustomMenu_page
     public override void LoadOriginalSettings()
     {
         tempZombieData.Clear();
+        tempPlantStats.Clear();
+        if (menu?.LevelData?.plantStatOverrides != null)
+            foreach (var saved in menu.LevelData.plantStatOverrides)
+            {
+                if (saved == null) continue;
+                tempPlantStats[saved.thePlantType] = saved.ApplyTo(PlantDataManager.GetPlantData((int)saved.thePlantType));
+                UpdateCardsText(saved.thePlantType);
+            }
         RemoveExcessCardSlots();
         LoadPreSelectCards();
     }
@@ -310,6 +318,22 @@ public class CustomMenu_page3 : CustomMenu_page
             AddNumber(fields, "最大生命", zd.theMaxHealth, true, v => zd.theMaxHealth = Math.Max(1, (int)v), () => UpdateZombieCardsText(zt), 1f);
             AddNumber(fields, "攻击伤害", zd.theAttackDamage, true, v => zd.theAttackDamage = Math.Max(0, (int)v), () => UpdateZombieCardsText(zt), 0f);
             AddNumber(fields, "移动倍率", zd.theSpeed, false, v => zd.theSpeed = Mathf.Max(0.1f, v), () => UpdateZombieCardsText(zt), 0.1f);
+            var level = menu?.LevelData;
+            if (level == null) return;
+            level.zombieStatOverrides ??= new List<CustomZombieStats>();
+            var stats = level.zombieStatOverrides.Find(entry => entry != null && entry.theZombieType == zt)
+                ?? new CustomZombieStats(zt, ZombieDataManager.GetZombieData(zt));
+            void SaveExtra()
+            {
+                if (!level.zombieStatOverrides.Contains(stats)) level.zombieStatOverrides.Add(stats);
+            }
+            AddNumber(fields, "第一饰品生命", stats.theFirstArmorMaxHealth, true, v => stats.theFirstArmorMaxHealth = (int)v, SaveExtra);
+            AddNumber(fields, "第二饰品生命", stats.theSecondArmorMaxHealth, true, v => stats.theSecondArmorMaxHealth = (int)v, SaveExtra);
+            AddNumber(fields, "阳光花费", stats.cost, true, v => stats.cost = (int)v, SaveExtra);
+            AddNumber(fields, "出怪等级", stats.summonLevel, true, v => stats.summonLevel = (int)v, SaveExtra);
+            AddNumber(fields, "出怪权重", stats.summonWeight, true, v => stats.summonWeight = (int)v, SaveExtra);
+            AddNumber(fields, "护甲", stats.armor, false, v => stats.armor = v, SaveExtra);
+            AddNumber(fields, "冷却时间", stats.cd, false, v => stats.cd = v, SaveExtra);
             EventDataEditorWindow.ShowNumbers(host, style, $"{TypeMgr.GetZombieName(zt)} 数值", fields);
         }
         else if (advancedCard != null)
@@ -318,9 +342,8 @@ public class CustomMenu_page3 : CustomMenu_page
             var pd = tempPlantStats.TryGetValue(pt, out var cur) ? cur : PlantDataManager.GetPlantData((int)pt);
             void SavePlant(global::PlantData.PlantData_ next)
             {
-                tempPlantStats[pt] = next;
-                if ((int)pt >= 0 && (int)pt < global::PlantData.plantData.Length)
-                    global::PlantData.plantData[(int)pt] = next;
+                StorePlantStats(pt, next);
+                UpdateAdvancedInfo(pt);
                 UpdateCardsText(pt);
             }
             AddNumber(fields, "阳光花费", pd.cardPrice, true, v => { var x = tempPlantStats.TryGetValue(pt, out var c) ? c : pd; x.cardPrice = Mathf.Max(0f, v); SavePlant(x); }, () => {}, 0f);
@@ -370,6 +393,8 @@ public class CustomMenu_page3 : CustomMenu_page
             menu.LevelData.preSelectCards?.Clear();
             menu.LevelData.preSelectCards_zombie?.Clear();
             menu.LevelData.zombieDatas?.Clear();
+            menu.LevelData.zombieStatOverrides?.Clear();
+            menu.LevelData.plantStatOverrides?.Clear();
         }
         RemoveExcessCardSlots();
     }
@@ -380,6 +405,7 @@ public class CustomMenu_page3 : CustomMenu_page
         {
             var zt = advancedCard.theZombieType;
             tempZombieData.Remove(zt);
+            menu?.LevelData?.zombieStatOverrides?.RemoveAll(item => item != null && item.theZombieType == zt);
             menu?.LevelData?.zombieDatas?.RemoveAll(z => z != null && z.theZombieType == zt);
             UpdateAdvancedInfoZombie(zt);
             UpdateZombieCardsText(zt);
@@ -388,6 +414,7 @@ public class CustomMenu_page3 : CustomMenu_page
         {
             var pt = advancedCard.thePlantType;
             tempPlantStats.Remove(pt);
+            menu?.LevelData?.plantStatOverrides?.RemoveAll(item => item != null && item.thePlantType == pt);
             UpdateAdvancedInfo(pt);
             UpdateCardsText(pt);
         }
@@ -409,13 +436,26 @@ public class CustomMenu_page3 : CustomMenu_page
             var pd = tempPlantStats.TryGetValue(pt, out var cur) ? cur : PlantDataManager.GetPlantData((int)pt);
             if (costInput != null && TryParseFinite(costInput.text, out float price)) pd.cardPrice = Math.Max(0f, price);
             if (cdInput != null && TryParseFinite(cdInput.text, out float cd)) pd.coolDownTime = Math.Max(0f, cd);
-            tempPlantStats[pt] = pd;
-            if ((int)pt >= 0 && (int)pt < global::PlantData.plantData.Length)
-                global::PlantData.plantData[(int)pt] = pd;
+            StorePlantStats(pt, pd);
             UpdateCardsText(pt);
         }
         dirty = false;
     }
+    private void StorePlantStats(PlantType type, global::PlantData.PlantData_ data)
+    {
+        var level = menu?.LevelData;
+        if (level == null) return;
+        tempPlantStats[type] = data;
+        level.plantStatOverrides ??= new List<CustomPlantStats>();
+        level.plantStatOverrides.RemoveAll(item => item != null && item.thePlantType == type);
+        level.plantStatOverrides.Add(new CustomPlantStats
+        {
+            thePlantType = type, maxHealth = (int)data.plantHealth, cost = (int)data.cardPrice,
+            cd = data.coolDownTime, attackDamage = (int)data.attackDamage,
+            attackInterval = data.attackInterval, produceInterval = data.produceInterval
+        });
+    }
+
     private static bool TryParseFinite(string text, out float value)
     {
         return float.TryParse(text, out value) && !float.IsNaN(value) && !float.IsInfinity(value);

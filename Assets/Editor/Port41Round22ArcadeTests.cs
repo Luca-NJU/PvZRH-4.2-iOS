@@ -25,7 +25,7 @@ public static class Port41Round22ArcadeTests
         Require(input != null, "E25 arcade uses the real scene's StandaloneInputModule with touch samples.");
         Require(camera == Camera.main && Mathf.Abs(camera.rect.height - .75f) < .01f,
             "E25 arcade uses the active letterboxed scene camera.");
-        var directory = Path.Combine(Path.GetTempPath(), $"e25-chess-{Guid.NewGuid():N}");
+        var directory = Port41VerificationPaths.Scratch($"e25-chess-{Guid.NewGuid():N}");
         using var saveScope = AutoChessSaveSystem.UseTestSaveDirectory(directory);
         try
         {
@@ -42,7 +42,7 @@ public static class Port41Round22ArcadeTests
                 Live("Billiards", VerifyBilliard(camera, input, capture), input),
                 Live("Rhythm Game", VerifyRhythm(input, capture), input),
                 Live("PVP Scary Pot", VerifyPot(camera, input, capture), input),
-                Live("Gameplay effects", VerifyGameplayHooks(), input));
+                Live("Gameplay effects", VerifyGameplayHooks(camera, input), input));
             Debug.Log("[E25 ARCADE PASS] AutoChess, eleven playable mini-games, and status/gameplay hooks exercised in the letterboxed level0 scene.");
         }
         finally
@@ -441,7 +441,7 @@ public static class Port41Round22ArcadeTests
             "E25 later mini-game entry returns to the real title.");
     }
 
-    private static IEnumerator VerifyGameplayHooks()
+    private static IEnumerator VerifyGameplayHooks(Camera camera, Port41Round20TouchInput input)
     {
         var board = OpenBoard(SceneType.Day, ChallengeLevel.BilliardBall);
         var target = board.createZombie.SetZombie(4, 2, 0)?.GetComponent<Zombie>();
@@ -482,7 +482,8 @@ public static class Port41Round22ArcadeTests
         Require(flyAsset != null && flyAsset.GetComponent<UltimateLittleFly>() != null
             && holeAsset != null && holeAsset.GetComponent<BlackHole_split>() != null,
             "E25 empowered fly and split portal are present on their real prefabs.");
-        var fly = Object.Instantiate(flyAsset, target.transform.position + Vector3.right, Quaternion.identity, board.transform);
+        var targetBounds = target.GetComponent<Collider2D>().bounds;
+        var fly = Object.Instantiate(flyAsset, new Vector3(targetBounds.center.x - targetBounds.extents.y, targetBounds.center.y + 0.5f, 0f), Quaternion.identity, board.transform);
         var hole = Object.Instantiate(holeAsset, target.transform.position, Quaternion.identity, board.transform)
             .GetComponent<BlackHole_split>();
         var hook = fly.GetComponent<UltimateLittleFly>();
@@ -495,14 +496,29 @@ public static class Port41Round22ArcadeTests
         Require(target.CurrentFirstHealth < before, "E25 BlackHole_split damages an actor at the collapse point.");
         Object.Destroy(fly);
         Object.Destroy(hole.gameObject);
-        var eve = Object.Instantiate(Resources.Load<GameObject>("ui/prefabs/EveBuffMenu"),
-            GameAPP.canvasUp.transform, false).GetComponent<EveBuffMenu>();
-        Require(eve != null, "E25 real Eve buff menu mounts.");
-        GameAPP.theGameStatus = (int)GameAPP.GameStatus.Pause;
-        Time.timeScale = 0f;
-        eve.PopMenu();
-        Require(GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame && Time.timeScale > 0f,
-            "E25 closing the real Eve menu resumes the board clock.");
+
+        yield return ReturnToTitle();
+        UIMgr.EnterGame((int)LevelType.IZ, 1);
+        yield return Port41Round23FullParityTests.WaitFor(() => Board.Instance?.isIZ == true
+            && IZBottomMenu.Instance != null && GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame,
+            "E25 starts a live IZ board for the Eve draft");
+        IZBottomMenu.Instance.NewEveMode();
+        var manager = EveManager.Instance;
+        Require(manager != null && manager.newEve, "E25 the authored IZ menu starts New Eve.");
+        manager.SelectTeam(0);
+        manager.SelectConfirm();
+        yield return null;
+        var draft = Object.FindObjectOfType<EveBuffMenu>();
+        Require(draft != null && Time.timeScale == 0f, "E25 the real Eve draft pauses the board clock.");
+        draft.PopMenu();
+        Require(UIModalInput.CanReceive(draft) && Time.timeScale == 0f,
+            "E25 the live Eve draft stays open until a buff is selected.");
+        var option = draft.windows.First(window => window != null && window.isActiveAndEnabled && window.Interactable);
+        var buff = option.buffType;
+        yield return Port41Round24RogueTreasureTests.Tap(camera, input, option.HitGraphic);
+        Require(manager.newEveData.CheckBuff(buff, 0) && manager.gameUpdate != null
+            && GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame && Time.timeScale > 0f,
+            "E25 selecting a live Eve buff resumes the board clock.");
         yield return ReturnToTitle();
     }
 

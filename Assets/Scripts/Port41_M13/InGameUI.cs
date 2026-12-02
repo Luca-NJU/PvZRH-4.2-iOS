@@ -124,6 +124,8 @@ public class InGameUI : BaseMenu
     private float timer;
     private UIButton nextWaveButton;
     private UIButton autoNextWaveButton;
+    internal UIButton BulletDamageButton { get; private set; }
+    internal UIButton TrackingButton { get; private set; }
     private TextMeshProUGUI autoNextWaveButtonText;
     private readonly Dictionary<int, string> levelDescriptions = new Dictionary<int, string>();
     private readonly Dictionary<SkinLevel, string> skinLevelDescription = new Dictionary<SkinLevel, string>();
@@ -276,12 +278,45 @@ public class InGameUI : BaseMenu
     }
     public void OnCameraScaleButtonClick()
     {
-        if (Camera.main != null)
-            Camera.main.orthographicSize = Mathf.Approximately(Camera.main.orthographicSize, IOSDisplayAdapter.BattleOrthoSize) ? 6f : IOSDisplayAdapter.BattleOrthoSize;
+        var view = Camera.main;
+        if (GameAPP.theGameStatus != 0 || board != Board.Instance
+            || !BoardViewportController.UsesStandardBattleFrame(board) || view == null) return;
+        view.orthographicSize = Mathf.Approximately(view.orthographicSize, IOSDisplayAdapter.BattleOrthoSize)
+            ? 6f : IOSDisplayAdapter.BattleOrthoSize;
     }
     public void OnChangeGloveButtonClick()
     {
+        if (GameAPP.theGameStatus != 0 || board == null || !board.boardTag.isGloveZombie
+            || board.theInGameUI != gameObject || GloveBank == null || !GloveBank.activeInHierarchy) return;
+        var mgr = GloveBank.GetComponentInChildren<GloveMgr>(true);
+        var held = Mouse.Instance?.theItemOnMouse;
+        if (mgr == null && held != null && held.TryGetComponent<GloveMgr>(out var heldGlove)
+            && heldGlove.defaultParent == GloveBank)
+            mgr = heldGlove;
+        if (mgr == null) return;
+        mgr.isZombie = !mgr.isZombie;
+        mgr.SwitchStatus();
         GameAPP.PlaySound(27);
+    }
+
+    internal void SetBulletDamageButtonVisible(bool visible)
+    {
+        if (visible && BulletDamageButton == null)
+            BulletDamageButton = CreateLeftButton("子弹伤害", _ => board?.ToggleBulletDamage());
+        if (BulletDamageButton != null) BulletDamageButton.gameObject.SetActive(visible);
+    }
+
+    internal UIButton CreateTrackingButton()
+    {
+        TrackingButton = CreateLeftButton("追踪僵尸", null);
+        GetComponent<InGameUIMgr>()?.RefreshLayoutImmediate();
+        return TrackingButton;
+    }
+
+    internal void CloseOpenBag()
+    {
+        if (ShowCardBank != null && ShowCardBank.TryGetComponent<InGame_openBag>(out var bag))
+            bag.CloseCards(true);
     }
     private void OnDestroy()
     {
@@ -324,14 +359,10 @@ public class InGameUI : BaseMenu
     public void OnStartBattleButtonClick()
     {
         if (GameAPP.theGameStatus != 3 || InitBoard.Instance == null) return;
-        GameAPP.lastCards.Clear();
         if (TryGetComponent<InGameUIMgr>(out var hud))
-            foreach (var packet in hud.cardOnBank)
-            {
-                if (packet == null || !packet.TryGetComponent<CardUI>(out var card) || card.theSeedType == 256)
-                    continue;
-                GameAPP.lastCards.Add(new GameAPP.LastCards { theSeedType = card.theSeedType, isExtra = card.isExtra });
-            }
+            hud.RememberSelectedDeck();
+        else
+            GameAPP.lastCards.Clear();
         InitBoard.Instance.RemoveUI();
     }
     public void PauseGame()

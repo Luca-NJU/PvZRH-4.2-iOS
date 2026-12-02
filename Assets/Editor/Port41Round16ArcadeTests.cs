@@ -89,9 +89,25 @@ public static class Port41Round16ArcadeTests
                 out active, out error), $"E19 Zuma launcher {error}");
             yield return null;
             var shooter = active.Shooter;
+            var zuma = shooter.GetComponentInParent<Zuma>();
+            var map = zuma.GetComponent<MapConfig>();
+            var firstBall = zuma.ballSegmentList.FirstOrDefault();
+            Require(map != null && firstBall != null && !zuma.gameOver && firstBall.progress < 1f
+                && Vector3.Distance(firstBall.transform.position, map.GetPosition(firstBall.progress)) < 0.01f,
+                "E19 the opening ball stays on the authored Zuma path.");
+            float inputDeadline = Time.realtimeSinceStartup + 3f;
+            while ((UIModalInput.BlocksWorldInput || shooter.AimPointer.HasValue
+                || EvolutionCardPanel.IsOpen || EvolutionModePanel.IsOpen
+                || GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame || Time.timeScale <= 0f)
+                && Time.realtimeSinceStartup < inputDeadline)
+                yield return null;
             Vector2 center = shooter.transform.position;
-            Require(shooter.BeginAim(43, center + Vector2.right * 2f) && shooter.AimVisible &&
-                !shooter.MoveAim(44, center + Vector2.up), "E19 real aim line owns its beginning pointer.");
+            bool beganAim = shooter.BeginAim(43, center + Vector2.right * 2f);
+            Require(beganAim && shooter.AimVisible && !shooter.MoveAim(44, center + Vector2.up),
+                $"E19 real aim line owns its beginning pointer. Began={beganAim}, visible={shooter.AimVisible}, "
+                + $"owner={shooter.AimPointer}, status={GameAPP.theGameStatus}, timeScale={Time.timeScale}, "
+                + $"modal={UIModalInput.BlocksWorldInput}, cardPanel={EvolutionCardPanel.IsOpen}, "
+                + $"modePanel={EvolutionModePanel.IsOpen}, gameOver={Zuma.Instance?.gameOver}.");
             Require(shooter.MoveAim(43, center + Vector2.down * 2f) &&
                 Vector2.Dot(shooter.AimDirection, Vector2.down) > 0.99f, "E19 drag rotates the real aim line.");
             Require(!shooter.ReleaseAim(44, center + Vector2.down) &&

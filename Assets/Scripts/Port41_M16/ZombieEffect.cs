@@ -54,12 +54,14 @@ public abstract class ZombieEffect : BaseEffect
 {
     public Zombie zombie;
     private bool rwkr;
+    private float _rwkrElapsed;
 
     public virtual bool HardControl => false;
     public virtual bool SoftControl => false;
 
     protected ZombieEffect()
     {
+        first = true;
     }
     protected void InheritFields<T>(T originalEffect)
     {
@@ -67,29 +69,49 @@ public abstract class ZombieEffect : BaseEffect
         {
             zombie = ze.zombie;
             rwkr = ze.rwkr;
+            _rwkrElapsed = ze._rwkrElapsed;
+            first = false;
             totalDuration = ze.totalDuration;
             Value = ze.Value;
         }
     }
     public override void OnRemove()
     {
+        _rwkrElapsed = 0f;
         base.OnRemove();
+        if (zombie != null)
+        {
+            zombie.RemoveBuff((int)EffectType);
+            if (zombie.GetEffects().TryGetValue(EffectType, out var current) && ReferenceEquals(current, this))
+                zombie.GetEffects().Remove(EffectType);
+        }
     }
     public override void OnStart()
     {
         base.OnStart();
-        rwkr = Lawnf.TravelDebuff(0);
-        if (zombie != null && zombie.theStatus != 1 && GameAPP.theGameStatus == 0)
-            zombie.theSpeed = Mathf.Max(0.1f, zombie.theSpeed);
+        if (first || !rwkr)
+        {
+            rwkr = Lawnf.TravelDebuff(5000);
+            if (first) _rwkrElapsed = 0f;
+        }
+        first = false;
     }
-    public override void OnUpdate()
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public virtual void OnUpdate(float dt)
     {
-        base.OnUpdate();
-        RwkrActive();
+        if (dt <= 0f) return;
+        RwkrActive(dt);
     }
-    private void RwkrActive()
+
+    private void RwkrActive(float dt)
     {
-        if (!rwkr || zombie == null || zombie.theStatus == 1) return;
-        zombie.theSpeed = Mathf.Max(0.1f, zombie.theSpeed * 0.99f);
+        if (!rwkr || !HardControl || zombie == null || zombie.theStatus == 1) return;
+        _rwkrElapsed += dt;
+        if (_rwkrElapsed > 5f)
+        {
+            _rwkrElapsed = 0f;
+            zombie.TriggerRwkrControlBreak();
+        }
     }
 }

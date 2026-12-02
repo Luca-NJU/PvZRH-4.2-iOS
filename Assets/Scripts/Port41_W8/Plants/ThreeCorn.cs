@@ -44,7 +44,7 @@ public class ThreeCorn : Cornpult
     }
     public virtual void LowerShoot()
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 28, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
+        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 28, 0, _portDmg, thePlantType); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } }
     }
     protected virtual Bullet Shoot1()
     {
@@ -62,7 +62,7 @@ public class ThreeCorn : Cornpult
             if (targets != null && targets.Count > 0)
             {
                 Zombie t = targets[0];
-                var go = Port41BulletHelper.SpawnLobbedBullet(transform.position.x, transform.position.y + 0.5f, r, t.gameObject, GetBulletType(), Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40), 1.5f, 0.85f);
+                var go = Port41BulletHelper.SpawnLobbedBullet(transform.position.x, transform.position.y + 0.5f, r, t.gameObject, GetBulletType(), Port41ContentBootstrap.GetPlantAttackDamage(this, 40), 1.5f, 0.85f, thePlantType);
                 if (first == null && go != null) first = go.GetComponent<Bullet>();
             }
         }
@@ -79,7 +79,7 @@ public class ThreeCorn : Cornpult
             var targets = Lawnf.GetZombiesByRow(r);
             if (targets != null && targets.Count > 0)
             {
-                var go = Port41BulletHelper.SpawnLobbedBullet(transform.position.x, transform.position.y + 0.5f, r, targets[0].gameObject, GetBulletType2(), Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60), 1.5f, 0.85f);
+                var go = Port41BulletHelper.SpawnLobbedBullet(transform.position.x, transform.position.y + 0.5f, r, targets[0].gameObject, GetBulletType2(), Port41ContentBootstrap.GetPlantAttackDamage(this, 60), 1.5f, 0.85f, thePlantType);
                 if (first == null && go != null) first = go.GetComponent<Bullet>();
             }
         }

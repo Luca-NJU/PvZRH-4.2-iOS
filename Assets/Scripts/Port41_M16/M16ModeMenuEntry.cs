@@ -98,6 +98,8 @@ public sealed class M16ModeMenuEntry : MonoBehaviour
                         var chessBoard = preview.GetComponent<Board>();
                         level.OnBoardAwake(chessBoard);
                         level.OnBoardStart(chessBoard);
+                        if (AutoChess.AutoChessSaveSystem.Instance != null && AutoChess.AutoChessSaveSystem.Instance.HasAutoSave())
+                            AutoChess.AutoChessSaveSystem.Instance.LoadAutoSave();
                         GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
                         close = () => { if (preview != null) preview.Close(); };
                     }

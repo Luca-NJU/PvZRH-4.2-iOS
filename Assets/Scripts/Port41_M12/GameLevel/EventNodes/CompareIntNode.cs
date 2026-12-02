@@ -6,12 +6,11 @@ namespace GameLevel.EventNodes
     [Serializable]
     public class CompareIntNode : EventNodeBase
     {
-        public string trigger_PortName = "trigger";
-        public string valueA_PortName = "a";
-        public string valueB_PortName = "b";
-        public string greater_PortName = "greater";
-        public string less_PortName = "less";
-        public string equal_PortName = "equal";
+        public string valueA_PortName = "值A";
+        public string valueB_PortName = "值B";
+        public string greater_PortName = "大于";
+        public string less_PortName = "小于";
+        public string equal_PortName = "等于";
 
         private int Compare()
         {
@@ -19,19 +18,16 @@ namespace GameLevel.EventNodes
             int b = ReadInput(valueB_PortName, 0);
             return a.CompareTo(b);
         }
-        public override void Execute()
-        {
-            int result = Compare();
-            TriggerConnectedNodes(result > 0 ? greater_PortName : result < 0 ? less_PortName : equal_PortName);
-        }
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(trigger_PortName), InputPort(valueA_PortName, PortType.Int), InputPort(valueB_PortName, PortType.Int)
+            InputPort(valueA_PortName, PortType.Int, legacyName: "a"),
+            InputPort(valueB_PortName, PortType.Int, legacyName: "b")
         };
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(greater_PortName, PortType.Bool), OutputPort(less_PortName, PortType.Bool), OutputPort(equal_PortName, PortType.Bool),
-            OutputPort("isGreater", PortType.Bool), OutputPort("isLess", PortType.Bool), OutputPort("isEqual", PortType.Bool)
+            OutputPort(greater_PortName, PortType.Bool, legacyName: "greater", alternateName: "isGreater"),
+            OutputPort(less_PortName, PortType.Bool, legacyName: "less", alternateName: "isLess"),
+            OutputPort(equal_PortName, PortType.Bool, legacyName: "equal", alternateName: "isEqual")
         };
         public override T GetPortValue<T>(string portName, T fallback)
         {

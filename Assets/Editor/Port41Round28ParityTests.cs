@@ -86,7 +86,7 @@ public static class Port41Round28ParityTests
         var previous = (GameAPP.canvas, GameAPP.canvasUp, GameAPP.board, Board.Instance,
             GameAPP.theBoardType, GameAPP.theBoardLevel, GameAPP.theGameStatus,
             GameAPP.gameSpeed, Time.timeScale, GameAPP.config);
-        string directory = Path.Combine(Application.temporaryCachePath, "Port41-E31-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("Port41-E31-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(directory);
         var canvas = new GameObject("E31 menu routing", typeof(Canvas));
         var prize = new GameObject("E31 detached prize", typeof(PrizeMgr));
@@ -253,8 +253,13 @@ public static class Port41Round28ParityTests
 
         yield return ReturnToTitle();
         UIMgr.EnterGame((int)LevelType.Challenge, (int)ChallengeLevel.DiamondRandom);
-        yield return WaitFor(IsSelecting, "Diamond Random reaches its real card-selection HUD");
-        yield return StartSelection(camera, input);
+        yield return WaitFor(() => Board.Instance != null && InGameUIMgr.Instance != null
+            && GameAPP.theBoardLevel == (int)ChallengeLevel.DiamondRandom
+            && GameAPP.theGameStatus == (int)GameAPP.GameStatus.InGame,
+            "Diamond Random starts battle with its authored fixed deck");
+        Require(Board.Instance.disableSelectCard && Board.Instance.boardTag.isSuperRandom
+            && Board.Instance.boardTag.enableAllTravelPlant,
+            "E31 Diamond Random skips free selection and enables all travel plants in Super Random mode.");
         hud = InGameUIMgr.Instance;
         var additions = hud.cardOnBank.Where(slot => slot != null).Select(slot => slot.GetComponent<CardUI>()).ToArray();
         Require(additions.Count(card => card.theSeedType == 227) == 13

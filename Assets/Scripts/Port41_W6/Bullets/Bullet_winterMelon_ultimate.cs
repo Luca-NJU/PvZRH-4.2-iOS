@@ -1,21 +1,63 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 public class Bullet_winterMelon_ultimate : Bullet_cabbage
 {
+    private sealed class FrostHitCounter
+    {
+        public int Count;
+    }
+
+    private static readonly ConditionalWeakTable<Zombie, FrostHitCounter> DirectHits = new();
     public bool existBlackHole;
     public GameObject holePrefab;
+    public BulletStatus theStatus;
+    private bool spawnedBlackHole;
+    private int spawnFrame;
+
+    private int ImpactDamage => theStatus == BulletStatus.Raised ? Damage * 6 : Damage;
+
+    protected override void Awake()
+    {
+        base.Awake();
+        spawnFrame = Time.frameCount;
+    }
+
+    protected override void Start()
+    {
+        base.Start();
+        if (theStatus != BulletStatus.Default || parentPlant == null || !Lawnf.TravelUltimate(UltiBuff.聚精会神)
+            || !parentPlant.TryGetComponent<UltimateWinterMelon>(out var source))
+            return;
+
+        // The plant uses the same launch method for its first shot and its extra shot.
+        if (source.board != null)
+        {
+            foreach (var shot in source.board.bulletArray)
+            {
+                if (shot == this) break;
+                if (shot is Bullet_winterMelon_ultimate melon && melon.parentPlant == parentPlant
+                    && melon.spawnFrame == spawnFrame)
+                    return;
+            }
+        }
+        theStatus = BulletStatus.Raised;
+    }
 
     public override void InitData()
     {
         base.InitData();
+        theStatus = BulletStatus.Default;
+        existBlackHole = false;
+        spawnedBlackHole = false;
         transform.localScale = Vector3.one * 0.9f;
     }
 
     public override void HitLand()
     {
         if (IsDestructionRequested) return;
-        SpawnBlackHole(theBulletRow, transform.position);
+        SpawnBlackHole(theBulletRow, transform.position, ImpactDamage);
         FinishImpact(theBulletRow);
     }
 
@@ -29,12 +71,12 @@ public class Bullet_winterMelon_ultimate : Bullet_cabbage
         }
 
         int row = direct.theZombieRow;
-        bool concentrated = Lawnf.TravelUltimate(41);
-        int damage = concentrated ? theBulletDamage * 6 : theBulletDamage;
-        float radius = concentrated ? 0.75f : 1.5f;
+        int damage = ImpactDamage;
+        float radius = theStatus == BulletStatus.Raised ? 0.75f : 1.5f;
+        TryFrostShockwave(direct);
         Vector3 feet = direct.shadow != null ? direct.shadow.transform.position : direct.transform.position;
         float ground = Mouse.Instance?.GetLandY(feet.x, row) ?? feet.y;
-        SpawnBlackHole(row, new Vector3(feet.x, ground + 0.35f, feet.z));
+        SpawnBlackHole(row, new Vector3(feet.x, ground + 0.3f, feet.z), damage);
 
         ApplyImpact(direct, damage, true);
         var hit = new HashSet<Zombie> { direct };
@@ -54,6 +96,26 @@ public class Bullet_winterMelon_ultimate : Bullet_cabbage
         FinishImpact(theBulletRow);
     }
 
+    private void TryFrostShockwave(Zombie direct)
+    {
+        if (!Lawnf.TravelAdvanced(AdvBuff.Shooting_冰神质变)) return;
+        var counter = DirectHits.GetOrCreateValue(direct);
+        if (++counter.Count < 10) return;
+        counter.Count = 0;
+
+        Vector2 center = direct.Position;
+        ParticleManager.Instance?.SetParticle(ParticleType.IceImpact, center, 11);
+        foreach (var contact in Physics2D.OverlapCircleAll(center, 3f, zombieLayer))
+        {
+            if (contact == null || !contact.TryGetComponent<Zombie>(out var target)
+                || !Lawnf.InPcLandStatus(target.theStatus))
+                continue;
+            target.TakeSourcedDamage(DamageType.NormalAll, Damage * 15, fromType);
+            target.SetCold(15f);
+        }
+        GameAPP.PlaySound(41, 0.2f, 1f);
+    }
+
     private void ApplyImpact(Zombie target, int damage, bool directHit)
     {
         target.SetCold(10f);
@@ -62,15 +124,18 @@ public class Bullet_winterMelon_ultimate : Bullet_cabbage
         target.TakeSourcedDamage(DamageType.IceAll, damage, fromType);
     }
 
-    private void SpawnBlackHole(int row, Vector3 position)
+    private void SpawnBlackHole(int row, Vector3 position, int damage)
     {
-        Board owner = Board.Instance;
-        if (existBlackHole || owner == null || holePrefab == null || !holePrefab.TryGetComponent<BlackHole>(out var prefab))
+        Board owner = GetComponentInParent<Board>() ?? Board.Instance;
+        if (!existBlackHole || spawnedBlackHole || owner == null || holePrefab == null
+            || !holePrefab.TryGetComponent<BlackHole>(out var prefab))
             return;
 
-        existBlackHole = true;
+        spawnedBlackHole = true;
         var hole = Instantiate(prefab, position, Quaternion.identity, owner.transform);
         hole.Row = row;
+        hole.theDamage = damage;
+        hole.fromType = fromType;
     }
 
     private void FinishImpact(int row)

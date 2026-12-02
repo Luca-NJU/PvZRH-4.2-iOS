@@ -9,6 +9,12 @@ public class UltimateEndoflameZombie : Zombie
     public List<SpriteRenderer> p;
     public List<Transform> stems;
 
+    private float budTimer = 15f;
+    private float zombieTimer = 30f;
+    private int blockCount;
+    private bool 渐变中;
+    private float x;
+
     protected override void Awake()
     {
         base.Awake();
@@ -17,28 +23,43 @@ public class UltimateEndoflameZombie : Zombie
     protected override void Update()
     {
         base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
+        ZombieUpdate(Time.deltaTime);
     }
 
-    public virtual void AnimOpenFire()
+    public virtual async void AnimOpenFire()
     {
         if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        Lawnf.ZombieExplode(transform.position, 2.5f, Mathf.Max(60, theAttackDamage), false, false);
-        CreateParticle.SetParticle((int)ParticleType.Fire, transform.position, Mathf.Clamp(theZombieRow, 0, 5));
+        Vector3 origin = (shoot != null ? shoot.position : transform.position) + new Vector3(0f, -0.5f, 0f);
+        ParticleManager.Instance?.SetParticle(159, origin, theZombieRow);
+        GameAPP.PlaySound(61, 0.5f, 1f);
+        if (await UniTask.Delay(100, cancellationToken: this.GetCancellationTokenOnDestroy()).SuppressCancellationThrow())
+            return;
+        if (this == null || board == null) return;
+        foreach (var col in Lawnf.GetBoxCollidersFromOrigin(origin, Vector2.one * 2.5f, 1.5f, 4f, LayerMask.GetMask("Plant", "TorchWood")))
+        {
+            if (col != null && col.TryGetComponent<Plant>(out var plant) && plant.thePlantRow == theZombieRow)
+                plant.TakeDamage(theAttackDamage);
+        }
     }
+
     public virtual void AnimOpenFire2()
     {
-        ParticleManager.Instance?.SetParticle(159, transform.position + Vector3.up * 0.4f, Mathf.Clamp(theZombieRow, 0, 11));
+        Vector3 origin = (shoot != null ? shoot.position : transform.position) + new Vector3(0f, -0.5f, 0f);
+        ParticleManager.Instance?.SetParticle(159, origin, theZombieRow);
         GameAPP.PlaySound(Random.Range(59, 61), 0.5f, 1f);
     }
+
     public virtual void AttributeEvent()
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
+        if (theStatus != 43 || board == null) return;
+        anim?.SetTrigger("openFire");
+        if (zombieFertilize != null)
+        {
+            Vector3 spawnPos = new Vector3(Lawnf.GetBoxXFromColumn(-1), Lawnf.GetBoxYFromRow(-1, 5), 0f);
+            Instantiate(zombieFertilize, spawnPos, Quaternion.identity, board.transform);
+        }
         GameAPP.PlaySound(66, 0.5f, 1f);
-        ParticleManager.Instance?.SetParticle(159, transform.position, Mathf.Clamp(theZombieRow, 0, 11));
+        attributeCountDown = 5f;
     }
     public override void Buttered(float time = 4f, bool sprite = true) { }
 
@@ -46,7 +67,8 @@ public class UltimateEndoflameZombie : Zombie
 
     public override void SetFreeze(float time) { }
 
-    public override void Charred() => TakeDamage((int)DamageType.Explode, 1800);
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
     public override bool CanAttack(IDamageable target) => false;
 
     public override void SetCold(float time) { }
@@ -56,8 +78,6 @@ public class UltimateEndoflameZombie : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage) =>
-        Lawnf.ToInt(GetDamage(damage, type));
 
     public virtual void GetDamage()
     {
@@ -81,65 +101,77 @@ public class UltimateEndoflameZombie : Zombie
         if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
         if (theHealth > 0f) theSpeed = Mathf.Max(0.35f, theSpeed);
     }
-    public virtual void ZombieUpdate()
+    public virtual void ZombieUpdate(float dt)
     {
         if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        if (theHealth > 0f) { theSpeed = Mathf.Max(0.35f, theSpeed); transform.position += Vector3.left * (theSpeed * Time.deltaTime); }
-    }
-
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
+        if (stems != null)
         {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
+            float sx = shadow != null ? shadow.transform.position.x : transform.position.x;
+            float scaleX = Mathf.Clamp((x - sx) / 20f, 0f, 1f) + 1f;
+            foreach (var stem in stems)
+                if (stem != null) stem.localScale = new Vector3(scaleX, 1f, 1f);
         }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
+        if (theStatus == 0)
+            花苞形态(dt);
+        else if (theStatus == 43)
+            僵尸形态(dt);
     }
 
     protected override void Start()
     {
         base.Start();
-        if (anim != null) anim.Play("walk");
+        if (anim != null) anim.Play("buded");
+        budTimer = 15f;
+        zombieTimer = 30f;
+        if (TryGetComponent<Collider2D>(out var col))
+            col.callbackLayers |= LayerMask.GetMask("Bullet");
+        x = shadow != null ? shadow.transform.position.x : transform.position.x;
     }
 
-    public virtual void 花苞形态() => 渐变到植物();
+    protected override void BodyTakeDamage(int theDamage) { }
 
-    public virtual void 僵尸形态() => 渐变到僵尸();
+    public override void Die(int reason = 0) => base.Die(reason);
 
-    public virtual async Cysharp.Threading.Tasks.UniTaskVoid 渐变到植物()
+    public virtual void 花苞形态(float dt = 0f)
     {
+        budTimer -= dt;
+        if (budTimer <= 0f && !渐变中)
+        {
+            budTimer = 15f;
+            渐变到植物().Forget();
+        }
+    }
+
+    public virtual void 僵尸形态(float dt = 0f)
+    {
+        zombieTimer -= dt;
+        if (zombieTimer <= 0f && !渐变中)
+        {
+            zombieTimer = 30f;
+            渐变到僵尸().Forget();
+        }
+    }
+
+    public virtual async UniTaskVoid 渐变到植物()
+    {
+        渐变中 = true;
         var token = this.GetCancellationTokenOnDestroy();
-        this.ChangeStatus(3);
+        this.ChangeStatus(43);
         float t = 0f;
         while (t < 0.6f && !token.IsCancellationRequested)
         {
             t += Time.deltaTime;
             float a = Mathf.Clamp01(t / 0.6f);
-            foreach (var sr in p) if (sr != null) sr.color = new Color(1f, 1f, 1f, a);
-            foreach (var sr in z) if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - a);
-            await Cysharp.Threading.Tasks.UniTask.Yield(Cysharp.Threading.Tasks.PlayerLoopTiming.Update, token);
+            if (p != null) foreach (var sr in p) if (sr != null) sr.color = new Color(1f, 1f, 1f, a);
+            if (z != null) foreach (var sr in z) if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - a);
+            if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) break;
         }
+        渐变中 = false;
     }
 
-    public virtual async Cysharp.Threading.Tasks.UniTaskVoid 渐变到僵尸()
+    public virtual async UniTaskVoid 渐变到僵尸()
     {
+        渐变中 = true;
         var token = this.GetCancellationTokenOnDestroy();
         this.ChangeStatus(0);
         float t = 0f;
@@ -147,31 +179,49 @@ public class UltimateEndoflameZombie : Zombie
         {
             t += Time.deltaTime;
             float a = Mathf.Clamp01(t / 0.6f);
-            foreach (var sr in z) if (sr != null) sr.color = new Color(1f, 1f, 1f, a);
-            foreach (var sr in p) if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - a);
-            await Cysharp.Threading.Tasks.UniTask.Yield(Cysharp.Threading.Tasks.PlayerLoopTiming.Update, token);
+            if (z != null) foreach (var sr in z) if (sr != null) sr.color = new Color(1f, 1f, 1f, a);
+            if (p != null) foreach (var sr in p) if (sr != null) sr.color = new Color(1f, 1f, 1f, 1f - a);
+            if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) break;
         }
+        渐变中 = false;
     }
 
     protected override void DieEvent()
     {
-        if (this == null) return;
-        if (theZombieRow < 0) theZombieRow = 0;
-        theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
-        if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
-        if (board != null && board.createPlant != null)
-        board.createPlant.SetPlant(this.GetColumn(), theZombieRow, 254, isFreeSet: true);
         base.DieEvent();
+        if (board != null && board.griditemArray != null)
+        {
+            foreach (var go in new List<GameObject>(board.griditemArray))
+            {
+                if (go != null && go.TryGetComponent<FreezedPlant>(out var fp) && fp.Team == Team.Player)
+                    fp.SetEntity(Team.Player);
+            }
+        }
     }
 
     protected virtual void OnTriggerEnter2D(Collider2D collision)
     {
-        if (collision != null && collision.TryGetComponent<Bullet>(out var b) && !b.isZombieBullet)
+        if (theStatus != 0 || 渐变中 || collision == null) return;
+        if (collision.TryGetComponent<Bullet>(out var b) && !b.isZombieBullet)
         {
-            ApplyDamage(DamageType.Normal, b.Damage);
-            ParticleManager.Instance?.SetParticle(33, b.transform.position, Mathf.Clamp(theZombieRow, 0, 11));
-            GameAPP.PlaySound(Random.Range(59, 61), 0.5f, 1f);
             b.Die();
+            blockCount++;
+            flashTime = 0.2f;
+            GameAPP.PlaySound(Random.Range(59, 61), 0.5f, 1f);
+            ParticleManager.Instance?.SetParticle(33, b.transform.position, Mathf.Clamp(b.theBulletRow, 0, 11));
+            int threshold = Mathf.RoundToInt(theMaxHealth * 0.33f) + 50;
+            if (blockCount >= threshold)
+            {
+                blockCount = 0;
+                if (board != null && board.createPlant != null)
+                {
+                    int col = Mathf.Clamp(this.GetColumn(), 0, Mathf.Max(0, board.columnNum - 1));
+                    var spawned = board.createPlant.SetPlant(col, theZombieRow, 254, isFreeSet: true);
+                    if (spawned != null && spawned.TryGetComponent<Plant>(out var pl))
+                        pl.Die(8);
+                }
+                ApplyDamage(DamageType.Normal, Lawnf.ToInt(Lawnf.Multiply(theMaxHealth, 0.03f)));
+            }
         }
     }
 }

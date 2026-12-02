@@ -2,6 +2,11 @@ using UnityEngine;
 
 public class Bullet_iceSpark : Bullet_pierce
 {
+    protected override int PenetrationLimit =>
+        Lawnf.TravelAdvanced(AdvBuff.势如破竹) ? int.MaxValue : base.PenetrationLimit;
+
+    protected override bool PierceLobbedImpact => true;
+
     protected override void Awake()
     {
         base.Awake();
@@ -24,9 +29,7 @@ public class Bullet_iceSpark : Bullet_pierce
             HitLand();
             return;
         }
-        z.TakeDamage(3, theBulletDamage);
-        z.SetCold(8f);
-        ParticleManager.Instance?.SetParticle(ParticleType.SnowPeaSplat, transform.position, Mathf.Clamp(theBulletRow, 0, 11));
+        IceSpark.ApplyIceSparkHit(this, z);
         PlaySound(z);
     }
 }

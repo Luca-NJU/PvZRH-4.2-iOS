@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 1000
     cd: 50
-    cost: 200
+    cost: 50
   notes: 小丑盒
   layer: Default
   categories: []

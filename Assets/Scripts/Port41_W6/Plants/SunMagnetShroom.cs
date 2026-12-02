@@ -29,7 +29,7 @@ public class SunMagnetShroom : Producer
     public virtual void AnimProduce()
     {
         if (board == null) return;
-        int sunAmt = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50);
+        int sunAmt = Port41ContentBootstrap.GetPlantAttackDamage(this, 50);
         if (CreateCoin.Instance != null)
             CreateCoin.Instance.SetCoin(thePlantColumn, thePlantRow, 0, 0, transform.position);
         else if (CreateItem.Instance != null)

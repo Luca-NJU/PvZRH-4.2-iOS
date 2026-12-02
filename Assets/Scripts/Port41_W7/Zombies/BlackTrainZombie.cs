@@ -31,7 +31,6 @@ public class BlackTrainZombie : Zombie
             return;
         }
 
-        theSpeed *= this.GetExtraState().uniqueSpeed;
         UnitVisualEffectBridge.GetOrAdd(gameObject).SetPlaybackSpeed(theSpeed);
     }
 

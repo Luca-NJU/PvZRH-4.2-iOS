@@ -4,6 +4,8 @@ public class UltiWaterGargantuar : DrownGargantuar
 {
     private const int WeaponCapacity = 7;
     private const int ArmedStatus = (int)ZombieStatus.Gargantuar_withImp;
+    private bool throwPending;
+    private float ThrowHealthThreshold => theMaxHealth;
 
     protected override bool UsesLegacyImpThrow => false;
     protected override bool UsesLegacyRangedAttack => false;
@@ -21,11 +23,13 @@ public class UltiWaterGargantuar : DrownGargantuar
         theStatus = ArmedStatus;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1 || attributeCountDown <= 0f) return;
-        attributeCountDown -= Time.deltaTime;
+        base.Tick(dt);
+        if (GameAPP.theGameStatus != 0 || theStatus == 1 || theSpeed == 0f ||
+            IsAwaitingVisibleEntrance || attributeCountDown <= 0f)
+            return;
+        attributeCountDown -= dt;
         if (attributeCountDown <= 0f) AttributeEvent();
     }
 
@@ -43,15 +47,16 @@ public class UltiWaterGargantuar : DrownGargantuar
                 if (weapons[i] != null && weapons[i].TryGetComponent<SpriteRenderer>(out var renderer))
                     renderer.enabled = true;
         }
-        if (attributeCount == WeaponCapacity) theStatus = ArmedStatus;
+        if (attributeCount == WeaponCapacity) ChangeStatus(ArmedStatus);
     }
 
     protected override void BodyTakeDamage(int theDamage)
     {
         base.BodyTakeDamage(theDamage);
-        if (theHealth <= 0f || theHealth >= theMaxHealth || theStatus != ArmedStatus || isMindControlled)
+        if (theHealth <= 0f || theHealth >= ThrowHealthThreshold || theStatus != ArmedStatus || isMindControlled || beforeDying)
             return;
-        theStatus = (int)ZombieStatus.Default;
+        ChangeStatus((int)ZombieStatus.Default);
+        throwPending = true;
         if (anim != null && anim.runtimeAnimatorController != null)
             anim.SetTrigger("throw");
         else
@@ -60,53 +65,31 @@ public class UltiWaterGargantuar : DrownGargantuar
     public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
         float damage = theDamage;
-        if (!fix && board != null)
+        if (!fix && board?.zombieArray != null)
         {
             foreach (var zombieObject in board.zombieArray)
             {
                 if (zombieObject != null && zombieObject.TryGetComponent<Zombie>(out var zombie)
-                    && zombie.theStatus != 1 && TypeMgr.IsGargantuar(zombie.theZombieType))
+                    && TypeMgr.IsGargantuar(zombie.theZombieType))
                     damage *= 0.9f;
             }
         }
-        return base.GetDamage((int)Mathf.Max(1f, damage), theDamageType, fix, fromType);
+        return base.GetDamage(System.Math.Max(1L, (long)damage), theDamageType, fix, fromType);
     }
-
-    protected override int AdjustIncomingDamage(DamageType type, int damage) =>
-        Lawnf.ToInt(GetDamage(damage, type));
-
-    public virtual void GetDamage()
-    {
-        GetDamage(0, (DamageType)0, false, (MixData.PlantType)(-1));
-    }
-
-    public virtual void Grab()
-    {
-        if (theStatus == 1 || board == null) return;
-        foreach (var p in Lawnf.Get1x1Plants(Lawnf.GetColumnFromX(transform.position.x), theZombieRow))
-        {
-            if (p != null) { p.TakeDamage(100); break; }
-        }
-    }
-
     public override Zombie AnimThrow()
     {
-        if (isMindControlled || theStatus == 1 || attributeCount <= 0) return null;
+        if (isMindControlled || theStatus == 1 || !throwPending) return null;
+        throwPending = false;
         if (Lawnf.TravelDebuff(27)) Recover(((long)theMaxHealth + theFirstArmorMaxHealth) / 10L);
 
-        var projectilePrefab = Resources.Load<GameObject>("zombies/zombie_drown/weapon");
-        if (projectilePrefab == null || board == null || weapons == null) return null;
-        foreach (var weapon in weapons)
+        if (weapons != null)
         {
-            if (weapon == null || !weapon.TryGetComponent<SpriteRenderer>(out var renderer)) continue;
-            renderer.enabled = false;
-            var projectileObject = Instantiate(projectilePrefab, (Vector2)weapon.transform.position, Quaternion.identity, board.transform);
-            if (!projectileObject.TryGetComponent<DrownProjectile>(out var projectile))
+            foreach (var weapon in weapons)
             {
-                projectile = projectileObject.AddComponent<DrownProjectile>();
-                projectile.damage = 0;
+                if (weapon == null) continue;
+                if (weapon.TryGetComponent<Renderer>(out var renderer)) renderer.enabled = false;
+                SetWeapon(weapon.transform.position);
             }
-            projectile.SetGargantuarWeapon(theZombieRow);
         }
         attributeCount = 0;
         attributeCountDown = 1f;

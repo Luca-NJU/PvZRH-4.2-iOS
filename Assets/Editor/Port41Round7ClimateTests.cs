@@ -36,7 +36,7 @@ public static class Port41Round7ClimateTests
         var lantern = world.Place<Plantern>(20, 7, 3);
         var spruce = world.Place<SpruceShooter>(36, 1, 1);
         var aloe = world.Place<WaterAloes>(38, 2, 4);
-        var cattail = world.Place<HypnoCattailGirl>(993, 2, 0);
+        var cattail = world.Place<HypnoCattailGirl>(993, 1, 4);
         var warmedPlant = world.Place<Plant>(3, 7, 1);
         var coldPlant = world.Place<Plant>(3, 4, 1);
         // Let the existing runtime coordinator populate light/warmth from the live board.
@@ -104,7 +104,7 @@ public static class Port41Round7ClimateTests
                     continue;
                 sawSpruceProjectile |= bullet.theBulletRow == 1 && bullet.theBulletType == 127;
                 sawAloeProjectile |= bullet.theBulletRow == 4 && bullet.TryGetComponent<Port41LobbedBulletMover>(out _);
-                sawCattailProjectile |= bullet.theBulletRow == 0 && bullet.theBulletType == 13;
+                sawCattailProjectile |= bullet.theBulletRow == 4 && bullet.theBulletType == 13;
             }
             if (spineAttacked && sawSpruceProjectile && sawAloeProjectile && sawCattailProjectile)
                 break;

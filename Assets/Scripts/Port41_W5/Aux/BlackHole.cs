@@ -1,6 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEngine.Rendering;
+using PlantType = MixData.PlantType;
+using Random = UnityEngine.Random;
 
 public class BlackHole : MonoBehaviour
 {
@@ -12,149 +16,401 @@ public class BlackHole : MonoBehaviour
     public SortingGroup g;
     public float timer;
     public int Row;
+    public PlantType fromType = (PlantType)(-1);
+    public Action<Bullet> onGetBullet;
 
-    private const float Lifetime = 4f;
-    private const float CollapseCleanupDelay = 1f;
-    private float _attackTickTimer;
-    private bool _collapseStarted;
-    private bool _collapseFinished;
-    private readonly List<Zombie> _pulledZombies = new List<Zombie>();
+    private const float CollapseDelay = 0.5f;
+    private const int WinterMelonShot = 176;
+    private const int ShadowPoisonShot = 210;
+
+    private sealed class SlowState
+    {
+        public readonly Dictionary<BlackHole, float> sources = new Dictionary<BlackHole, float>();
+        public float multiplier = 1f;
+    }
+
+    private sealed class PulledBullet
+    {
+        public int movement;
+        public float speed;
+        public bool freeAim;
+        public Port41DirectionalBulletMover mover;
+        public Vector2 velocity;
+    }
+
+    private static readonly ConditionalWeakTable<Zombie, SlowState> slowStates = new ConditionalWeakTable<Zombie, SlowState>();
+    private static readonly HashSet<BlackHole> activeHoles = new HashSet<BlackHole>();
+    private readonly HashSet<Zombie> affected = new HashSet<Zombie>();
+    private readonly HashSet<Zombie> contacts = new HashSet<Zombie>();
+    private readonly Dictionary<Bullet, PulledBullet> pulled = new Dictionary<Bullet, PulledBullet>();
+    private readonly HashSet<Bullet> bulletContacts = new HashSet<Bullet>();
+    private readonly List<Bullet> released = new List<Bullet>();
+    private readonly List<GameObject> zombiePreviews = new List<GameObject>();
+    private Board owner;
+    private float baseLifetime;
+    private float maximumLifetime;
+    private float absorptionMultiplier;
+    private float existTime;
+    private float closingTime;
+    private bool chainCollapse;
+    private bool garlic;
+    private bool closing;
+    private bool exploding;
+    private bool finished;
+    private int zombieLayer;
+    private int bulletLayer;
+
+    public bool Active => !finished && isActiveAndEnabled;
+
+    protected virtual void Awake()
+    {
+        g = g != null ? g : GetComponent<SortingGroup>();
+    }
 
     protected virtual void Start()
     {
-        if (g == null) g = GetComponent<UnityEngine.Rendering.SortingGroup>();
-        if (Lawnf.TravelUltimate(30) || Lawnf.TravelUltimate(31))
-            theDamage = Mathf.Max(200, theDamage * 2);
-        ParticleManager.Instance?.SetParticle(112, transform.position, 11);
-        if (GetType() == typeof(BlackHole))
-            Invoke(nameof(Die), Lifetime);
-        else if (transform.parent == null)
-            Destroy(gameObject, Lifetime);
+        owner = GetComponentInParent<Board>() ?? Board.Instance;
+        zombieLayer = LayerMask.GetMask("Zombie");
+        bulletLayer = LayerMask.GetMask("Bullet", "ZombieBullet", "Default");
+        if (GetType() != typeof(BlackHole))
+        {
+            if (transform.parent == null) Destroy(gameObject, 4f);
+            return;
+        }
+        activeHoles.Add(this);
+        Begin();
+    }
+
+    private void Begin()
+    {
+        GameAPP.PlaySound((int)SoundType.Portal, 0.5f, 1f);
+        chainCollapse = Lawnf.TravelAdvanced(AdvBuff.永寂新星);
+        baseLifetime = gold ? 3f : main ? 2f : 1f;
+        maximumLifetime = 7.5f;
+        absorptionMultiplier = owner != null && owner.boardTag.rogueShooting ? 0.3f : 0.6f;
+        if (Lawnf.TravelUltimate(UltiBuff.无尽贪婪)) absorptionMultiplier *= 1.33f;
+        if (Lawnf.TravelUltimate(UltiBuff.万劫不复))
+        {
+            baseLifetime *= 2f;
+            maximumLifetime *= 2f;
+        }
+        if (main) ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, transform.position, 11);
+    }
+
+    private void Update()
+    {
+        if (GetType() != typeof(BlackHole) || finished || owner == null || GameAPP.theGameStatus != 0) return;
+        float dt = Time.deltaTime;
+        existTime += dt;
+        timer += dt;
+        if (!closing && (timer > baseLifetime || existTime > maximumLifetime))
+            Die();
+        if (closing && (closingTime += dt) >= CollapseDelay)
+            AnimDesotry();
     }
 
     protected virtual void FixedUpdate()
     {
-        if (_collapseStarted || GameAPP.theGameStatus != 0) return;
-        AttrackUpdate();
-        AttackUpdate();
+        if (finished || owner == null || GameAPP.theGameStatus != 0) return;
+        if (main && gold)
+        {
+            AttrackUpdate();
+            if (Lawnf.TravelAdvanced(AdvBuff.Shooting_究玉质变)) AttackUpdate();
+        }
+        SlowContacts();
     }
 
-    public virtual void AnimDesotry()
+    private void SlowContacts()
     {
-        if (_collapseFinished) return;
-        _collapseStarted = true;
-        _collapseFinished = true;
-        CancelInvoke(nameof(Die));
-        int mult = Lawnf.TravelUltimate(31) ? 2 : 1;
-        CreateParticle.SetParticle(112, transform.position, Mathf.Clamp(Row, 0, 5));
-        ParticleManager.Instance?.SetParticle(88, transform.position, 11);
-        GameAPP.PlaySound(40, 0.3f, 1f);
-        CreateParticle.SetParticle(114, transform.position, Mathf.Clamp(Row, 0, 5));
-        GameAPP.PlaySound(41, 0.6f, 1f);
-        ScreenShake.TriggerShake();
-        var damaged = new HashSet<Zombie>();
-        Collider2D[] cols = Physics2D.OverlapCircleAll(transform.position, 3.5f, LayerMask.GetMask("Zombie"));
-        foreach (var col in cols)
+        contacts.Clear();
+        float scale = Mathf.Abs(transform.localScale.x);
+        Vector2 size = new Vector2(3f, 2f);
+        foreach (Collider2D hit in Physics2D.OverlapBoxAll(transform.position, size * scale, 0f, zombieLayer))
         {
-            if (BulletHitFilter.TryResolveZombie(col, out var z) && z.theStatus != 1 && !z.isMindControlled && damaged.Add(z))
-                z.TakeDamage(0, Mathf.Max(300, theDamage) * mult);
+            if (BulletHitFilter.TryResolveZombie(hit, out var zombie) && !contacts.Contains(zombie)
+                && AffectZombie(zombie, scale)) contacts.Add(zombie);
         }
-        AttrackUpdate();
-        Destroy(gameObject);
+
+        foreach (Zombie zombie in affected)
+            if (!contacts.Contains(zombie)) ReleaseSlow(zombie);
+        affected.Clear();
+        affected.UnionWith(contacts);
+    }
+
+    private bool AffectZombie(Zombie zombie, float scale)
+    {
+        if (!zombie.Alive || zombie.isMindControlled || (!gold && zombie.theZombieRow != Row)) return false;
+        if ((ZombieStatus)zombie.theStatus is ZombieStatus.Snokle_inWater or ZombieStatus.Flying or ZombieStatus.Miner_digging
+            or ZombieStatus.Imp_fly or ZombieStatus.Imp_Land or ZombieStatus.Polo_bigJump or ZombieStatus.Boss
+            or ZombieStatus.Bungi_wating or ZombieStatus.Bungi_down or ZombieStatus.Bungi_up or ZombieStatus.Bungi_awake)
+            return false;
+
+        float distance = Mathf.Abs(zombie.Position.x - transform.position.x);
+        float blend = Mathf.Clamp01(distance / (1.5f * (gold ? Mathf.Max(0.01f, scale) : 1f)));
+        float multiplier = gold ? 0.2f + 0.55f * blend : 0.33f + 0.67f * blend;
+        var state = slowStates.GetOrCreateValue(zombie);
+        state.sources[this] = multiplier;
+        ApplySlow(zombie, state);
+        if (shootLevel > 0 && theDamage > 0)
+        {
+            int damage = Mathf.Max(1, (int)(theDamage * (float)shootLevel * 0.05f * Time.fixedDeltaTime));
+            zombie.TakeSourcedDamage(DamageType.NormalAll, damage, fromType);
+        }
+        return true;
+    }
+
+    private static void ApplySlow(Zombie zombie, SlowState state)
+    {
+        float multiplier = 1f;
+        foreach (float slow in state.sources.Values) multiplier = Mathf.Min(multiplier, slow);
+        zombie.theOriginSpeed *= multiplier / state.multiplier;
+        state.multiplier = multiplier;
+    }
+
+    private void ReleaseSlow(Zombie zombie)
+    {
+        if (zombie == null || !slowStates.TryGetValue(zombie, out var state)) return;
+        state.sources.Remove(this);
+        ApplySlow(zombie, state);
+        if (state.sources.Count == 0) slowStates.Remove(zombie);
     }
 
     public virtual void AttackUpdate()
     {
-        if (Board.Instance == null || GameAPP.theGameStatus != 0) return;
-        _attackTickTimer += Time.fixedDeltaTime;
-        float radius = nut ? 3.8f : (gold ? 3.5f : 3.0f);
-        float pullSpeed = main ? 2.6f : 1.8f;
-        _pulledZombies.Clear();
-        foreach (var z in Lawnf.GetAllZombies(Board.Instance))
+        var targets = new List<Zombie>();
+        foreach (Zombie zombie in Lawnf.GetAllZombies(owner))
         {
-            if (z == null || z.theStatus == 1 || z.isMindControlled) continue;
-            float dist = Vector2.Distance(z.transform.position, transform.position);
-            if (dist <= radius)
+            if (zombie != null && zombie.Alive && !zombie.isMindControlled && !TypeMgr.IsBossZombie(zombie.theZombieType)
+                && zombie.CurrentAllHealth < zombie.TotalAllHealth / 2)
+                targets.Add(zombie);
+        }
+        if (targets.Count > 0)
+        {
+            Zombie target = targets[Random.Range(0, targets.Count)];
+            Vector2 position = target.Position;
+            ZombieType type = (ZombieType)target.theZombieType;
+            target.Die(1);
+            GameObject preview = CreateZombie.CreateZombiePreview(type, Color.white, transform, position);
+            if (preview != null)
             {
-                _pulledZombies.Add(z);
-                Vector3 dir = (transform.position - z.transform.position);
-                dir.z = 0f;
-                if (dir.sqrMagnitude > 0.01f)
-                    z.transform.position += dir.normalized * (pullSpeed * Time.fixedDeltaTime);
+                UnitVisualEffectBridge.GetOrAdd(preview).SetSortingLayerAndOrder($"particle{owner.VisualRow(Row)}", 0);
+                zombiePreviews.Add(preview);
             }
         }
-        if (_attackTickTimer >= 0.25f)
+
+        foreach (GameObject preview in zombiePreviews)
         {
-            _attackTickTimer = 0f;
-            int dmg = Mathf.Max(20, theDamage > 0 ? theDamage : 120);
-            foreach (var z in _pulledZombies)
-                if (z != null && z.theStatus != 1) z.TakeDamage(0, dmg);
-            if (_pulledZombies.Count > 0)
-                CreateParticle.SetParticle((int)ParticleType.RandomCloud, transform.position, 2);
+            if (preview == null) continue;
+            Transform visual = preview.transform;
+            Vector3 offset = visual.position - transform.position;
+            Vector3 toward = Vector3.MoveTowards(offset, Vector3.zero, 0.024f);
+            visual.position = transform.position + Quaternion.Euler(0f, 0f, 2.88f) * toward;
+            visual.localScale *= 0.95f;
+            visual.Rotate(0f, 0f, 2.88f);
         }
     }
 
     public virtual void AttrackUpdate()
     {
-        if (Board.Instance != null && GameAPP.theGameStatus == 0)
+        if (owner == null || finished || GameAPP.theGameStatus != 0) return;
+        Vector2 center = (Vector2)transform.position + Vector2.up * 0.5f;
+        float dt = Time.fixedDeltaTime;
+        bulletContacts.Clear();
+        foreach (Collider2D hit in Physics2D.OverlapCircleAll(center, 3f, bulletLayer))
         {
-            var target = Lawnf.GetNearestZombie(transform.position, -1, 3.0f);
-            if (target != null) target.TakeDamage(0, Mathf.Max(15, theDamage > 0 ? theDamage / 4 : 60));
+            Bullet bullet = hit.GetComponentInParent<Bullet>();
+            if (bullet == null || !bullet.isActiveAndEnabled || bullet.hasHitTarget ||
+                (bullet.orbitOwner != null && bullet.orbitOwner != this) ||
+                (chainCollapse && bullet.theBulletType == WinterMelonShot) || !bulletContacts.Add(bullet)) continue;
+
+            if (!pulled.TryGetValue(bullet, out var motion))
+            {
+                var mover = bullet.GetComponent<Port41DirectionalBulletMover>();
+                var body = bullet.GetComponent<Rigidbody2D>();
+                motion = new PulledBullet
+                {
+                    movement = bullet.theMovingWay,
+                    speed = bullet.StraightSpeed,
+                    freeAim = bullet.FreeAim,
+                    mover = mover != null && mover.enabled ? mover : null,
+                    velocity = body != null ? body.velocity : new Vector2(bullet.Vx, bullet.Vy)
+                };
+                pulled.Add(bullet, motion);
+                bullet.orbitOwner = this;
+                if (motion.mover != null) motion.mover.enabled = false;
+                if (body != null) body.velocity = Vector2.zero;
+                bullet.theMovingWay = -1;
+                bullet.StraightSpeed = 0f;
+                bullet.FreeAim = true;
+            }
+
+            Vector2 offset = center - (Vector2)bullet.transform.position;
+            float distance = offset.magnitude;
+            Vector2 direction = offset.normalized;
+            bool shadowPoison = bullet.theBulletType == ShadowPoisonShot;
+            garlic |= shadowPoison;
+            if (distance < 0.5f * (Mathf.Abs(transform.localScale.x) + 1f))
+            {
+                if (shadowPoison)
+                {
+                    Vector2 tangent = new Vector2(-direction.y, direction.x);
+                    motion.velocity = tangent * 8f + direction * (21f * dt);
+                }
+                else
+                {
+                    timer = 0f;
+                    theDamage = Lawnf.ToInt((long)theDamage + (int)(bullet.Damage * absorptionMultiplier));
+                    float growth = 1.1f * Mathf.Exp(-2f * Mathf.Abs(transform.localScale.x));
+                    transform.localScale += Vector3.one * growth;
+                    onGetBullet?.Invoke(bullet);
+                    bullet.Die();
+                    pulled.Remove(bullet);
+                    continue;
+                }
+            }
+            else
+            {
+                motion.velocity += direction * (Physics2D.gravity.magnitude * 24f * dt / Mathf.Max(0.0001f, offset.sqrMagnitude));
+            }
+            bullet.transform.position += (Vector3)(motion.velocity * dt);
         }
+
+        foreach (var entry in pulled)
+            if (!bulletContacts.Contains(entry.Key)) released.Add(entry.Key);
+        foreach (Bullet bullet in released)
+        {
+            ReleaseBullet(bullet, pulled[bullet]);
+            pulled.Remove(bullet);
+        }
+        released.Clear();
+    }
+
+    private static void ReleaseBullet(Bullet bullet, PulledBullet motion)
+    {
+        if (bullet == null) return;
+        bullet.orbitOwner = null;
+        if (bullet.hasHitTarget) return;
+        if (bullet.theMovingWay == -1)
+        {
+            bullet.theMovingWay = motion.movement;
+            bullet.FreeAim = motion.freeAim;
+        }
+        bullet.StraightSpeed = motion.speed;
+        if (motion.mover != null) motion.mover.enabled = true;
+        if (bullet.TryGetComponent<Rigidbody2D>(out var body)) body.velocity = motion.velocity;
     }
 
     public virtual void Die()
     {
-        if (_collapseStarted) return;
-        _collapseStarted = true;
-        CancelInvoke(nameof(Die));
-        _pulledZombies.Clear();
-        CreateParticle.SetParticle(11, transform.position, 0);
-        if (GetType() != typeof(BlackHole)) return;
+        if (closing || finished) return;
+        closing = true;
+        if (TryGetComponent<Particle_blackhole>(out var particle)) particle.PlayClosing();
+        else if (TryGetComponent<Animator>(out var animator) && animator.runtimeAnimatorController != null)
+            animator.SetTrigger("die");
+    }
 
-        if (TryGetComponent<Animator>(out var animator) && animator.isActiveAndEnabled && animator.runtimeAnimatorController != null)
+    public virtual void AnimDesotry()
+    {
+        if (finished || exploding) return;
+        exploding = true;
+        try
         {
-            foreach (var parameter in animator.parameters)
+            if (GameAPP.theGameStatus == 0 && owner != null) Explode();
+        }
+        finally
+        {
+            Finish();
+        }
+    }
+
+    private void Explode()
+    {
+        if (Lawnf.TravelUltimate(UltiBuff.万劫不复))
+            theDamage = (int)Mathf.Lerp(theDamage, Lawnf.Multiply(theDamage, 1.3f), existTime / maximumLifetime);
+
+        float radius = 2f;
+        var particles = ParticleManager.Instance;
+        if (!gold)
+        {
+            particles?.Spawn(ParticleType.BombCloud_vision_hole, transform.position, Row, setLayer: false);
+            GameAPP.PlaySound(40, 0.2f, 1f);
+            ScreenShake.TriggerShake(0.05f);
+        }
+        else if (existTime <= 5f || GameAPP.config?.distablexplodeFlash == true)
+        {
+            ShowCloud();
+            if (existTime > 5f) radius = 10f;
+        }
+        else
+        {
+            particles?.Spawn(ParticleType.Doom_yellow, transform.position, Row, setLayer: false);
+            GameAPP.PlaySound(41, 1f, 1f);
+            ScreenShake.TriggerShake(0.15f);
+            radius = 10f;
+        }
+
+        if (nut) return;
+        if (gold && main && chainCollapse)
+        {
+            foreach (BlackHole other in new List<BlackHole>(activeHoles))
             {
-                if (parameter.name != "die" || parameter.type != AnimatorControllerParameterType.Trigger) continue;
-                animator.SetTrigger(parameter.nameHash);
-                Destroy(gameObject, CollapseCleanupDelay);
-                return;
+                if (other == null || other == this || other.owner != owner || other.main || !other.Active) continue;
+                other.AnimDesotry();
+                theDamage = Lawnf.ToInt((long)theDamage + other.theDamage);
             }
         }
-        Destroy(gameObject);
-    }
 
-    public virtual void OnTriggerExit2D()
-    {
-        for (int i = _pulledZombies.Count - 1; i >= 0; i--)
+        var struck = new HashSet<Zombie>();
+        foreach (Collider2D hit in Physics2D.OverlapCircleAll(transform.position, radius, zombieLayer))
         {
-            var z = _pulledZombies[i];
-            if (z == null || Vector2.Distance(z.transform.position, transform.position) > 4.2f)
-                _pulledZombies.RemoveAt(i);
+            if (!BulletHitFilter.TryResolveZombie(hit, out var zombie) || zombie.isMindControlled || !struck.Add(zombie)) continue;
+            if (gold)
+            {
+                zombie.TakeSourcedDamage(DamageType.Carred, theDamage, fromType);
+                if (garlic)
+                {
+                    zombie.PoisonLevel += 29;
+                    zombie.SetPoison(10f);
+                }
+            }
+            else if (zombie.theStatus != (int)ZombieStatus.Miner_digging)
+            {
+                zombie.TakeSourcedDamage(DamageType.NormalAll, theDamage, fromType);
+                if (zombie.HasBuff(EffectType.Portal)) zombie.AddPortaled(30f);
+            }
         }
+        if (gold && main) AttrackUpdate();
     }
 
-    protected virtual void Awake()
+    private void ShowCloud()
     {
-        if (this == null) return;
-        if (Time.timeScale < -1f) return;
-        if (Time.deltaTime < -1f) return;
-        if (gameObject == null && Board.Instance == null) return;
-        GameAPP.PlaySound(95, 0.5f, 1f);
-        if (g == null) g = GetComponent<UnityEngine.Rendering.SortingGroup>();
-        if (Lawnf.TravelAdvanced(3004)) timer += 2f;
+        ParticleManager.Instance?.SetParticle(ParticleType.LanternCloud, transform.position, 11);
+        GameAPP.PlaySound(40, 0.2f, 1f);
+        ScreenShake.TriggerShake(0.05f);
     }
 
-    protected virtual void OnTriggerStay2D(Collider2D collision)
+    private void Finish()
     {
-        if (_collapseStarted || GameAPP.theGameStatus != 0 || collision == null) return;
-        if (collision.TryGetComponent<Zombie>(out var z) && z.theStatus != 1 && !z.isMindControlled)
-        {
-            Vector3 dir = transform.position - z.transform.position;
-            dir.z = 0f;
-            if (dir.sqrMagnitude > 0.01f)
-                z.transform.position += dir.normalized * (2f * Time.fixedDeltaTime);
-        }
+        if (finished) return;
+        Cleanup();
+        var particle = GetComponent<Particle>();
+        if (particle != null && particle.Lease.IsValid) particle.Lease.Release();
+        else Destroy(gameObject);
     }
+
+    private void Cleanup()
+    {
+        if (finished) return;
+        finished = true;
+        activeHoles.Remove(this);
+        foreach (Zombie zombie in affected) ReleaseSlow(zombie);
+        affected.Clear();
+        foreach (var entry in pulled) ReleaseBullet(entry.Key, entry.Value);
+        pulled.Clear();
+        foreach (GameObject preview in zombiePreviews)
+            if (preview != null) Destroy(preview);
+        zombiePreviews.Clear();
+    }
+
+    private void OnDisable() => Cleanup();
 }

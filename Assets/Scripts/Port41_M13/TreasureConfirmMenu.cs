@@ -92,9 +92,13 @@ public class TreasureConfirmMenu : BaseMenu
                 card?.Sell();
                 break;
             case ConfirmType.Reset:
-                TreasureData.ResetLevel();
+                if (!TreasureData.ResetLevel())
+                {
+                    SetText("秘境进度未能重置，请重试。");
+                    GameAPP.PlaySound(26);
+                    return;
+                }
                 SaveInfo.Instance?.SavePlayerData();
-                TreasureData.SaveLocalProgress();
                 break;
             case ConfirmType.Custom:
                 customAction?.Invoke();

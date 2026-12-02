@@ -4,17 +4,26 @@ public class TorchWood : Plant
 {
 	private void OnTriggerEnter2D(Collider2D collision)
 	{
-		if (board == null || collision == null || !collision.TryGetComponent<Bullet>(out var bullet)
-			|| bullet.torchWood == gameObject || bullet.isZombieBullet
-			|| (bullet.theMovingWay != 2 && bullet.theBulletRow != thePlantRow))
-			return;
+		if (!TryGetIncomingBullet(collision, out var bullet)) return;
 
-		bool standardPea = bullet.theBulletType == (int)CreateBullet.BulletType.Pea;
-		if (!standardPea && bullet.theBulletType != (int)CreateBullet.BulletType.Potato)
-			return;
+		switch (JalaTorch.TorchBulletType(bullet))
+		{
+			case 0:
+				JalaTorch.ConvertBullet(bullet, this, 25, 20);
+				break;
+			case 15:
+				JalaTorch.ConvertBullet(bullet, this, 0, 0);
+				break;
+		}
+	}
 
-		int incomingDamage = bullet.Damage;
-		if (board.YellowFirePea(bullet, this) && standardPea)
-			bullet.Damage = incomingDamage + 20;
+	protected bool TryGetIncomingBullet(Collider2D collision, out Bullet bullet)
+	{
+		bullet = null;
+		return board != null && board == Board.Instance && collision != null && collision.enabled
+			&& collision.TryGetComponent(out bullet) && !bullet.hasHitTarget
+			&& bullet.torchWood != gameObject && !bullet.isZombieBullet
+			&& (bullet.theBulletRow == thePlantRow || bullet.HitMoveWay is
+				BulletMoveWay.Track or BulletMoveWay.Free or BulletMoveWay.SmoothTrack or BulletMoveWay.SuperGatling);
 	}
 }

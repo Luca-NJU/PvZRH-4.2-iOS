@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_光棱Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13041;
+        public override AdvBuff BuffType => AdvBuff.Shooting_光棱Max;
         public override string Description => "光棱-一枪穿雲：光凌改为无限穿透，且折射可重复命中同一目标";
 
         public Shooting_光棱Max()

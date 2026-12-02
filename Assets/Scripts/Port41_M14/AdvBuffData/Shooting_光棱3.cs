@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_光棱3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13040;
+        public override AdvBuff BuffType => AdvBuff.Shooting_光棱3;
         public override string Description => "支援-光棱：机械飞船的折射次数+2";
 
         public Shooting_光棱3()

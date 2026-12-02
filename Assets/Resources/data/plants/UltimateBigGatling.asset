@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 8000
     cd: 90
-    cost: 1000
+    cost: 925
   notes: 究极机枪炮台
   layer: Default
   categories:

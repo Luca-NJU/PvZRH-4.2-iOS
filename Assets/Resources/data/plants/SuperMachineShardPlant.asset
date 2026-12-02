@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 1000
     cd: 90
-    cost: 300
+    cost: 550
   notes: 超级机械碎片
   layer: Default
   categories: []

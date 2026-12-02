@@ -44,7 +44,18 @@ public class GatlingPaperZombie_a : ArmorZombie
 
     public virtual void AnimShoot()
     {
-        if (theStatus == (int)ZombieStatus.Paper_angry) ShootCherry(300);
+        if (theStatus != (int)ZombieStatus.Paper_angry) return;
+        if (GameAPP.theGameStatus != 0 || CreateBullet.Instance == null || board == null ||
+            theStatus == (int)ZombieStatus.Dying || beforeDying || isChangingRow || theHealth <= 0f)
+            return;
+
+        Vector3 position = Port41BulletHelper.GetShootOrigin(transform, muzzle, new Vector3(-0.5f, 0.4f, 0f));
+        var spawned = CreateBullet.Instance.SetBullet(position.x, position.y, theZombieRow,
+            (int)CreateBullet.BulletType.SuperCherry, 0);
+        if (spawned == null || !spawned.TryGetComponent<Bullet>(out var bullet)) return;
+        bullet.isZombieBullet = !isMindControlled;
+        bullet.Damage = 300;
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
     }
 
     public virtual void AttributeEvent()

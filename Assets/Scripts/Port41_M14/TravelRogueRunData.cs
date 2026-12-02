@@ -80,6 +80,7 @@ public class TravelRogueRunData
     public List<HexType> hexChoices = new List<HexType>();
     public List<HexType> hexRefreshedChoices = new List<HexType>();
     public TravelRogueHexState hexState;
+    public int draftStage;
     public List<int> stagesWithHex = new List<int>();
     public List<TravelRogueGiftData> gifts = new List<TravelRogueGiftData>();
     public int giftDropNode;
@@ -93,11 +94,11 @@ public class TravelRogueRunData
     public List<string> inventorySources = new List<string>();
 
     public IEnumerable<TravelRogueCardData> ActiveCards => cards != null ? cards.Where(c => c != null && !c.reserve && c.slot >= 0 && c.slot < CardLimit).OrderBy(c => c.slot) : Enumerable.Empty<TravelRogueCardData>();
-    public IEnumerable<TravelRogueCardData> BenchCards => cards != null ? cards.Where(c => c != null && c.reserve).OrderBy(c => c.slot) : Enumerable.Empty<TravelRogueCardData>();
+    public IEnumerable<TravelRogueCardData> BenchCards => cards != null ? cards.Where(c => c != null && c.reserve && c.slot >= 0 && c.slot < BenchLimit).OrderBy(c => c.slot) : Enumerable.Empty<TravelRogueCardData>();
     public int BenchLimit => investmentState != null ? investmentState.BenchLimit : 9;
     public int CardLimit => Math.Min(14, shopLevel + 5);
     public bool HasOverflowCards => OverflowCards.Any();
-    public IEnumerable<TravelRogueCardData> OverflowCards => cards != null ? cards.Where(c => c != null && !c.reserve && c.slot >= CardLimit).OrderBy(c => c.slot) : Enumerable.Empty<TravelRogueCardData>();
+    public IEnumerable<TravelRogueCardData> OverflowCards => cards != null ? cards.Where(c => c != null && c.slot >= (c.reserve ? BenchLimit : CardLimit)).OrderBy(c => c.slot) : Enumerable.Empty<TravelRogueCardData>();
 
     public TravelRogueRunData()
     {

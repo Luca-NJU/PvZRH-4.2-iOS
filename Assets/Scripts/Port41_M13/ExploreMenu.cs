@@ -98,15 +98,16 @@ public class ExploreMenu : BaseMenu
     }
     protected override void Awake()
     {
-        base.Awake();
         if (sampleWindow != null) sampleWindow.gameObject.SetActive(false);
+        transform.Find("Levels/SampleLevel")?.gameObject.SetActive(false);
+        base.Awake();
         for (int i = 0; i < transform.childCount; i++)
         {
             if (transform.GetChild(i) is RectTransform childRt && childRt.anchoredPosition.y < -400f)
             {
                 bool hasHint = childRt.name == "RandomLevel" || childRt.name == "EditMode";
-                childRt.anchoredPosition = new Vector2(childRt.anchoredPosition.x, hasHint ? -428f : -462f);
-                childRt.sizeDelta = new Vector2(childRt.sizeDelta.x, hasHint ? 50f : 52f);
+                childRt.anchoredPosition = new Vector2(childRt.anchoredPosition.x, hasHint ? -426f : -462f);
+                childRt.sizeDelta = new Vector2(childRt.sizeDelta.x, hasHint ? 48f : 52f);
             }
         }
         foreach (string hintPath in new[] { "RandomLevel/Text (TMP)", "EditMode/Text (TMP)" })
@@ -114,7 +115,7 @@ public class ExploreMenu : BaseMenu
             var hint = transform.Find(hintPath) as RectTransform;
             if (hint != null)
             {
-                hint.anchoredPosition = new Vector2(0f, -44f);
+                hint.anchoredPosition = new Vector2(0f, -46f);
                 hint.sizeDelta = new Vector2(440f, 30f);
                 foreach (var tmp in hint.GetComponentsInChildren<TextMeshProUGUI>(true))
                 {
@@ -138,6 +139,7 @@ public class ExploreMenu : BaseMenu
         UpdateTrophyText();
         UpdateTitleText();
         UpdateWindows();
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
     }
     private void UpdateTrophyText()
     {
@@ -166,10 +168,7 @@ public class ExploreMenu : BaseMenu
         if (window.basicPlant)
         {
             int a = window.selfType;
-            bool unlocked = (a >= 0 && a <= 5)
-                || GameAPP.developerMode
-                || EvolutionCardIndex.IsUnlocked(a)
-                || PlantDataManager.IsUnlocked(a);
+            bool unlocked = GameAPP.developerMode || PlantDataManager.IsUnlocked(a);
             if (!unlocked)
             {
                 InGameText.Instance?.ShowText("该植物尚未解锁", 2.5f, -400f);
@@ -258,7 +257,7 @@ public class ExploreMenu : BaseMenu
         if (!UIModalInput.CanReceive(this)) return;
         if (ExploreDataManager.levelDataDic == null || ExploreDataManager.levelDataDic.Count == 0)
             ExploreDataManager.LoadData();
-        var keys = ExploreDataManager.levelDataDic?.Keys.ToList();
+        var keys = ExploreDataManager.levelDataDic?.Keys.Where(type => !ExploreEnterWindow.IsCompleted(type)).ToList();
         while (keys != null && keys.Count > 0)
         {
             int index = UnityEngine.Random.Range(0, keys.Count);
@@ -371,6 +370,9 @@ public class ExploreMenu : BaseMenu
             foreach (var pt in list)
             {
                 var win = Instantiate(sampleWindow, head, false);
+                // The safe-area fit can run before the grid places the new windows.
+                if (win.transform is RectTransform windowRect)
+                    windowRect.anchoredPosition = Vector2.zero;
                 win.gameObject.SetActive(true);
                 win.basicPlant = true;
                 win.selfType = (int)pt;
@@ -384,8 +386,11 @@ public class ExploreMenu : BaseMenu
                 win.clickEvent.AddListener(() => ClickWindow(captured));
                 pool.Add(win);
             }
+            if (head is RectTransform headRt)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(headRt);
         }
         Populate(upperHead, upperWindows, UpperScene);
         Populate(lowerHead, lowerWindows, LowerScene);
+        GetComponent<UISafeAreaAdapter>()?.InvalidateLayout();
     }
 }

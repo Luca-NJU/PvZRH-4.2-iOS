@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 90
-    cost: 500
+    cost: 550
   notes: 究极爆焱猫尾草
   layer: Default
   categories:

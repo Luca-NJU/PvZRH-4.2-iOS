@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 8000
     cd: 30
-    cost: 100
+    cost: 125
   notes: 金坚果
   layer: Default
   categories:

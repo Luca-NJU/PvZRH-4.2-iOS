@@ -1,30 +1,16 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 public class CherryUltimatePumpkin : UltimatePumpkin
 {
-    protected override void Awake()
+    public override void AttributeEvent()
     {
-        base.Awake();
-        isPumpkin = true;
-        isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
+        if (board == null || GameAPP.theGameStatus != 0) return;
+        this.SetAttributeCountdown(GetGenerationInterval());
     }
 
     public override GameObject GetFly()
     {
         GameObject res = Resources.Load<GameObject>("plants/pumpkin/cherryultimatepumpkin/CherryFly");
-        return res != null ? res : base.GetFly();
+        return res != null ? res : fly != null && fly.TryGetComponent<CherryLittleFly>(out _) ? fly : null;
     }
 }

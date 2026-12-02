@@ -52,13 +52,8 @@ public class PlantDevelopData
 
 public class PlantDataManager
 {
-    public static PlantData.PlantData_ GetPlantData(int plantType)
-    {
-        if (!_initialized) Init();
-        if (PlantData.plantData != null && plantType >= 0 && plantType < PlantData.plantData.Length)
-            return PlantData.plantData[plantType];
-        return default;
-    }
+    public static PlantData.PlantData_ GetPlantData(int plantType) => GetPlantData((PlantType)plantType);
+
     public static PlantDataAsset GetPlantAsset(int plantType)
     {
         return TypeConfiguration.TryGetPlantAsset(plantType, out var a) ? a : null;
@@ -67,7 +62,12 @@ public class PlantDataManager
     private static readonly Dictionary<PlantType, PlantData.PlantData_> PlantData_Default = new Dictionary<PlantType, PlantData.PlantData_>();
     private static readonly Dictionary<PlantType, PlantData.PlantData_> PlantData_Modified = new Dictionary<PlantType, PlantData.PlantData_>();
     private static readonly Dictionary<PlantType, bool> unlocked = new Dictionary<PlantType, bool>();
-    private static readonly HashSet<PlantType> profileOverrides = new HashSet<PlantType>();
+    // Index is the seed packet ID. Values are the classic Adventure clear required by that packet.
+    private static readonly int[] classicUnlockStages =
+    {
+        0, 0, 1, 2, 4, 5, 9, 10, 11, 13, 14, 15, 18, 19, 20, 21, 22,
+        23, 24, 27, 28, 29, 31, 32, 33, 34, 36, 37, 38, 39, 40, 41, 42
+    };
     private static bool _initialized;
 
     public static void Init()
@@ -84,7 +84,6 @@ public class PlantDataManager
             {
                 var pt = (PlantType)i;
                 PlantData_Default[pt] = pd;
-                PlantData_Modified[pt] = pd;
             }
         }
         UpdateUnlockStatus();
@@ -94,6 +93,33 @@ public class PlantDataManager
     private static bool CheckIfPlantUnlock(PlantType thePlantType)
     {
         int id = (int)thePlantType;
+        if (id >= 0 && id < classicUnlockStages.Length)
+        {
+            int stage = classicUnlockStages[id];
+            return stage == 0 || LevelCompletionData.IsCompleted(LevelType.Advanture, stage);
+        }
+        int snowStage = thePlantType switch
+        {
+            PlantType.SpruceShooter => 1,
+            PlantType.Shulkflower => 2,
+            PlantType.IceLotus => 3,
+            PlantType.WaterAloes => 4,
+            PlantType.Bamboo => 5,
+            PlantType.Thorns => 6,
+            PlantType.TumbleSnow => 9,
+            _ => 0
+        };
+        if (snowStage > 0) return GameLevel.SnowAdvantureLevelData.ArrivedStage > snowStage;
+        int classicStage = thePlantType switch
+        {
+            PlantType.PineFurnace or PlantType.ElectricOnion => 45,
+            PlantType.TallNut => 8,
+            PlantType.SpikeRock => 25,
+            PlantType.GloomShroom => 17,
+            PlantType.CattailPlant => 35,
+            _ => 0
+        };
+        if (classicStage > 0) return LevelCompletionData.IsCompleted(LevelType.Advanture, classicStage);
         if (id >= 0 && id < 260) return true;
         if (id >= 0 && GameAPP.unlockMixPlant[id]) return true;
         return Lawnf.IsBasicPlant(thePlantType);
@@ -118,10 +144,22 @@ public class PlantDataManager
 
     public static PlantData.PlantData_ GetPlantData(PlantType plantType)
     {
+        return TryGetActiveOverride(plantType, out var modified) ? modified : GetPlantOriginalData(plantType);
+    }
+
+    internal static bool TryGetActiveOverride(PlantType plantType, out PlantData.PlantData_ stats)
+    {
         if (!_initialized) Init();
-        if (PlantData_Modified.TryGetValue(plantType, out var mod)) return mod;
-        int idx = (int)plantType;
-        return (idx >= 0 && idx < PlantData.plantData.Length) ? PlantData.plantData[idx] : default;
+        stats = default;
+        if (Board.Instance == null) return false;
+        if (GameAPP.theBoardType == (int)LevelType.CustomLevel
+            && GameLevel.LevelManager.TryGetLevelData(out var level) && level is GameLevel.CustomLevelData custom
+            && custom.SerializedLevelData != null && custom.SerializedLevelData.TryGetPlantStats((int)plantType, out var entry))
+        {
+            stats = entry.ApplyTo(GetPlantOriginalData(plantType));
+            return true;
+        }
+        return GameAPP.theBoardType == (int)LevelType.StarAdvanture && PlantData_Modified.TryGetValue(plantType, out stats);
     }
 
     public static PlantData.PlantData_ GetPlantOriginalData(PlantType plantType)
@@ -139,20 +177,7 @@ public class PlantDataManager
             if (PlantDevelopData.Instance?.plants.Count > 0) Init();
             return;
         }
-        foreach (var type in profileOverrides)
-        {
-            int id = (int)type;
-            if (PlantData_Default.TryGetValue(type, out var original))
-            {
-                PlantData_Modified[type] = original;
-                if (id >= 0 && id < PlantData.plantData.Length) PlantData.plantData[id] = original;
-            }
-            else
-            {
-                PlantData_Modified.Remove(type);
-            }
-        }
-        profileOverrides.Clear();
+        PlantData_Modified.Clear();
         UpdateUnlockStatus();
         ApplyModify();
     }
@@ -175,9 +200,6 @@ public class PlantDataManager
         if (plant.cost > 0) d.cardPrice = plant.cost;
         if (plant.cd > 0f) d.coolDownTime = plant.cd;
         PlantData_Modified[plant.thePlantType] = d;
-        profileOverrides.Add(plant.thePlantType);
-        int idx = (int)plant.thePlantType;
-        if (idx >= 0 && idx < PlantData.plantData.Length) PlantData.plantData[idx] = d;
     }
 
     public static void SyncManifestDefaults()
@@ -194,8 +216,6 @@ public class PlantDataManager
             {
                 var pt = (PlantType)i;
                 PlantData_Default[pt] = pd;
-                if (!profileOverrides.Contains(pt))
-                    PlantData_Modified[pt] = pd;
             }
         }
         UpdateUnlockStatus();

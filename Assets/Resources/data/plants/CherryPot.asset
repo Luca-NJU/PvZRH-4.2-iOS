@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 30
-    cost: 175
+    cost: 150
   notes: 樱桃花盆
   layer: Pot
   categories:

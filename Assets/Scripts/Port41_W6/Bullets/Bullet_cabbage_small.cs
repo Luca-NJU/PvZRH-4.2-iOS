@@ -2,6 +2,10 @@ using UnityEngine;
 
 public class Bullet_cabbage_small : Bullet_sunCabbage
 {
+    private bool smallEffect;
+    protected override bool PierceLobbedImpact => true;
+    protected override int InitialPenetrationLimit => 3;
+
     protected override void HitZombie(GameObject zombie)
     {
         if (zombie == null || !zombie.TryGetComponent<Zombie>(out var target))
@@ -10,10 +14,12 @@ public class Bullet_cabbage_small : Bullet_sunCabbage
             return;
         }
 
-        target.TakeSourcedDamage(DamageType.Shieldless, theBulletDamage, fromType);
+        if (target.isSmall) smallEffect = true;
+        else if (smallEffect) target.BeSmall(0.7f);
+        target.TakeSourcedDamage(DamageType.Shieldless, Damage, fromType);
         PlaySound(target);
         CreateParticle.SetParticle(0, transform.position, theBulletRow);
-        Die();
+        BounceAfterHit();
     }
 
     public override void HitLand()

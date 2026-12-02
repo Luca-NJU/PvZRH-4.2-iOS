@@ -46,11 +46,9 @@ namespace GameLevel
                 int round = Board.Instance != null ? Board.Instance.theCurrentSurvivalRound : 1;
                 if (round <= 1)
                     return new List<ZombieType> { (ZombieType)0, (ZombieType)2, (ZombieType)4 };
-                // Legacy checkpoints store the round without an RNG state.
-                var random = new System.Random(round);
                 if (round == 2)
                 {
-                    return random.Next(2) == 0
+                    return UnityEngine.Random.Range(0, 2) == 0
                         ? new List<ZombieType> { (ZombieType)0, (ZombieType)2, (ZombieType)5 }
                         : new List<ZombieType> { (ZombieType)0, (ZombieType)8, (ZombieType)3 };
                 }
@@ -64,7 +62,7 @@ namespace GameLevel
                 };
                 for (int i = pool.Count - 1; i > 0; i--)
                 {
-                    int pick = random.Next(i + 1);
+                    int pick = UnityEngine.Random.Range(0, i + 1);
                     (pool[i], pool[pick]) = (pool[pick], pool[i]);
                 }
                 int count = round switch { 3 => 5, 4 => 7, 5 => 9, _ => 11 };

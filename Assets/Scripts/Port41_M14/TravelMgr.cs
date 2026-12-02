@@ -52,6 +52,9 @@ public class TravelMgr : MonoBehaviour
 
     private EvolutionModeSaves saves;
     private Board activeBoard;
+    private int startedInvestRound;
+    internal const string RoundSaveVersion = "travel-round-1";
+    internal int EntryRound { get; private set; } = 1;
     private readonly List<BaseSynergyData> boardSynergies = new List<BaseSynergyData>();
     public TravelData data = new TravelData();
     public List<PlantType> ulockedPlants_temp = new List<PlantType>();
@@ -207,7 +210,8 @@ public class TravelMgr : MonoBehaviour
             travelDifficulty = config.travelDifficulty,
             travelProcess = config.travelProcess
         };
-        data.temp_round = Mathf.Max(1, checkpoint?.boardData?.theCurrentSurvivalRound ?? 1);
+        EntryRound = Mathf.Max(1, checkpoint?.boardData?.theCurrentSurvivalRound ?? 1);
+        if (checkpoint?.version != RoundSaveVersion) data.temp_round = 0;
         if (!TravelDictionary.travelPackages.TryGetValue(data.routeBossType, out var route))
         {
             data.routeBossType = ZombieType.UltimateGargantuar;
@@ -215,6 +219,49 @@ public class TravelMgr : MonoBehaviour
         }
         TravelPackage = (TravelPackage)Activator.CreateInstance(route.GetType());
         TravelPackage.Init();
+    }
+
+    internal static bool IsLegacyPreset(int level) => level == 8 || level == 12 || level == 16
+        || level == 21 || level == 24 || level == 25 || level == 26 || (level >= 34 && level <= 38);
+
+    internal static SceneType LegacyScene(int level, int round, SaveMgr.RoundCheckpoint checkpoint)
+    {
+        if (level == (int)SurvivalLevel.Travel2) return SceneType.Day;
+        if (level == 25 || level == 26)
+            return checkpoint?.formatVersion == 1 ? checkpoint.entryScene : MapData_cs.GetRandomTravelSceneType();
+        var scene = MapData_cs.GetTravelSceneType(level == 24 ? Mathf.Min(round, 7) * 3 : round);
+        return level == 35 || level == 36 || level == 38 ? MapData_cs.GetNewSceneTypeFromOld(scene) : scene;
+    }
+
+    internal void PrepareLegacyPreset(Board board, int level, SaveMgr.RoundCheckpoint checkpoint)
+    {
+        Clear();
+        _instance = this;
+        int round = checkpoint?.boardData?.Length >= 3 && checkpoint.boardData[0] == 1
+            ? Mathf.Max(1, checkpoint.boardData[2]) : 1;
+        var saved = checkpoint?.state?.travelData;
+        data = saved ?? new TravelData();
+        EntryRound = round;
+        if (checkpoint?.state?.version != RoundSaveVersion) data.temp_round = 0;
+        data.routeBossType = (ZombieType)(level == 35 || level == 36 || level == 38 ? 234 : 212);
+        data.travelProcess = level == 24 ? TravelProcess.Fast : level == 21 ? TravelProcess.Round
+            : level == 26 ? TravelProcess.Endless : TravelProcess.Normal;
+        data.travelDifficulty = level == 37 || level == 38 ? TravelDifficulty.Invest
+            : level == 34 || level == 36 ? TravelDifficulty.Curse
+            : level == 16 || level == 35 ? TravelDifficulty.Hell : TravelDifficulty.Normal;
+        if (data.travelDifficulty == TravelDifficulty.Curse)
+        {
+            data.curseMode = true;
+            board.lockedDifficulty = 5;
+            GameAPP.difficulty = 5;
+        }
+        if (saved == null && data.Invest && round == 1) board.thePoints = 5000f;
+        if (level == 12 && saved == null) GetNormalBuff(1006);
+        if (TravelDictionary.travelPackages.TryGetValue(data.routeBossType, out var route))
+        {
+            TravelPackage = (TravelPackage)Activator.CreateInstance(route.GetType());
+            TravelPackage.Init();
+        }
     }
 
     public bool SaveProgress() => TravelPackage != null && saves != null && saves == EvolutionModeSaves.Current
@@ -402,7 +449,12 @@ public class TravelMgr : MonoBehaviour
         int id = (int)buff;
         if (id == 1018)
         {
-            board?.AddLightLevel(1);
+            board?.AddLightLevel(4);
+        }
+        else if (id == 1012 && board != null)
+        {
+            board.GetSun(3000f, true);
+            board.GetSun(board.theSun, true);
         }
         else if (id == 4008)
         {
@@ -415,7 +467,7 @@ public class TravelMgr : MonoBehaviour
                 EvoCompatExtensions.ModifyDamage(plant, PlantDamageAdder.TravelNormalBuff, 0.2f);
         }
 
-        if (id >= 13022 && id <= 13025)
+        if (id >= (int)AdvBuff.Shooting_硬化1 && id <= (int)AdvBuff.Shooting_硬化Max)
             RefreshHardening();
         UpdateSynergies();
     }
@@ -501,19 +553,18 @@ public class TravelMgr : MonoBehaviour
             data.ultiBuffs.Add(buff);
             if ((int)buff == 16 && Board.Instance != null)
             {
-                float baseHp = PlantDataManager.GetPlantData(913).plantHealth;
-                if (baseHp <= 0f) baseHp = 4000f;
-                int targetHp = Mathf.RoundToInt(baseHp * 3f);
-                foreach (var p in Lawnf.GetAllPlants(Board.Instance))
-                {
-                    if (p != null && (p.thePlantType == 913 || p.thePlantType == 925))
-                    {
-                        p.thePlantHealth = targetHp;
-                        p.thePlantMaxHealth = targetHp;
-                    }
-                }
+                foreach (var plant in Lawnf.GetAllPlants(Board.Instance))
+                    if (plant != null && plant.thePlantHealth > 0 && (plant.thePlantType == 913 || plant.thePlantType == 925))
+                        plant.ModifyHealth(PlantHealthAdder.世纪之盾, 2f);
             }
         }
+        if (buff == UltiBuff.三位一体 && Board.Instance != null)
+            foreach (var plant in Lawnf.GetAllPlants(Board.Instance))
+                if (plant is UltimatePumpkin up && plant.thePlantHealth > 0)
+                    up.Supplement();
+        if (buff is UltiBuff.樱击长空 or UltiBuff.镭射激光 && Board.Instance != null)
+            foreach (var plant in Lawnf.GetAllPlants(Board.Instance))
+                plant.RefreshUltimateAttackBuff();
         UpdateSynergies();
     }
 
@@ -562,6 +613,7 @@ public class TravelMgr : MonoBehaviour
     public void OnBoardEnd(Board board)
     {
         if (ReferenceEquals(board, null) || !ReferenceEquals(activeBoard, board)) return;
+        EventManager.RemoveListener(GameEvent.OnPlantCreate, OnTravelPlantCreated);
         activeBoard = null;
         if (AdvBuffData != null && data != null && data.advBuffs != null)
         {
@@ -591,6 +643,8 @@ public class TravelMgr : MonoBehaviour
         if (board == null || ReferenceEquals(activeBoard, board)) return;
         if (!ReferenceEquals(activeBoard, null)) OnBoardEnd(activeBoard);
         activeBoard = board;
+        startedInvestRound = 0;
+        EventManager.AddListener_obj(GameEvent.OnPlantCreate, OnTravelPlantCreated, board);
         plantZeroHealth = false;
         _instance = this;
         saves = EvolutionModeSaves.Current;
@@ -598,6 +652,11 @@ public class TravelMgr : MonoBehaviour
         if (data == null) data = new TravelData();
         UpdateSynergies();
         RefreshHardening();
+        // A mid-round checkpoint already includes the investment income and refreshes.
+        bool resumedInvest = data.Invest && data.temp_round == board.theCurrentSurvivalRound;
+        var savedPoints = board.thePoints;
+        var savedRefreshes = data.extraRefreshCount;
+        var savedStrike = data.moreLuckyStrike;
 
         if (AdvBuffData != null && data.advBuffs != null)
         {
@@ -639,6 +698,12 @@ public class TravelMgr : MonoBehaviour
                 }
         }
 
+        if (resumedInvest)
+        {
+            board.thePoints = savedPoints;
+            data.extraRefreshCount = savedRefreshes;
+            data.moreLuckyStrike = savedStrike;
+        }
         if (board.boardData != null)
             board.boardData.zombieLevelDic = ZombieLevelDictionary.GetZombieLevelProbabilitySmart(data.difficulty);
     }
@@ -646,12 +711,36 @@ public class TravelMgr : MonoBehaviour
     public void OnGameStart(Board board)
     {
         if (board == null || data == null) return;
+        if (data.Invest && (board.isTravel || board.boardTag.isTravel))
+        {
+            int round = board.theCurrentSurvivalRound;
+            if (startedInvestRound == round) return;
+            startedInvestRound = round;
+            bool resumed = data.temp_round == round;
+            int increment = round == 6 || round == 12 || round == 18 ? (data.invest_challenge ? 3 : 1) : 0;
+            float step = round > 15 ? 1.15f : round > 9 ? 1.1f : 1.05f;
+            int combatDifficulty = resumed ? Mathf.Max(0, data.difficulty - increment) : data.difficulty;
+            float strength = Mathf.Pow(step, combatDifficulty);
+            board.zombieDefenseMultiplier = 1f / strength;
+            if (round > 9) board.config.zombieHealthMultiplier = strength;
+            else if (round == 1) board.config.zombieHealthMultiplier = 0.1f;
+            if (!resumed)
+            {
+                data.temp_round = round;
+                data.difficulty += increment;
+                board.boardData.zombieLevelDic = ZombieLevelDictionary.GetZombieLevelProbabilitySmart(data.difficulty);
+                if (round == 1) ShowInvestRules(board);
+                else if (round <= 20 && round % 3 == 2
+                    && UIResourcesLoader.Push<TravelInvestMenu>(UIType.TravelInvestMenu, out var menu) != null)
+                    PauseForInvestment(board, menu);
+            }
+        }
         int ztype = (int)data.routeBossType;
-        if (ztype == 220) GetDebuff((TravelDebuff)220);
-        else if (ztype == 222) GetDebuff((TravelDebuff)222);
-        else if (ztype == 229) GetDebuff((TravelDebuff)229);
-        else if (ztype == 234) GetDebuff((TravelDebuff)234);
-        else if (ztype == 212) GetDebuff((TravelDebuff)212);
+        if (ztype == 220) GetDebuff((TravelDebuff)4002);
+        else if (ztype == 222) GetDebuff((TravelDebuff)4003);
+        else if (ztype == 229) GetDebuff((TravelDebuff)4004);
+        else if (ztype == 234) GetDebuff((TravelDebuff)4001);
+        else GetDebuff((TravelDebuff)4000);
 
         if (AdvBuffData != null && data.advBuffs != null)
         {
@@ -675,6 +764,58 @@ public class TravelMgr : MonoBehaviour
         }
     }
 
+    private static void PauseForInvestment(Board board, BaseMenu menu)
+    {
+        float speed = Time.timeScale;
+        int status = GameAPP.theGameStatus;
+        Time.timeScale = 0f;
+        GameAPP.theGameStatus = (int)GameAPP.GameStatus.OpenOptions;
+        menu.RootClosed += () =>
+        {
+            if (board != Board.Instance) return;
+            Time.timeScale = speed;
+            GameAPP.theGameStatus = status;
+        };
+    }
+
+    private void ShowInvestRules(Board board)
+    {
+        if (UIResourcesLoader.Push<WarningMenu>(UIType.WarningMenu_travel, out var menu) == null) return;
+        PauseForInvestment(board, menu);
+        var challenge = menu.transform.Find("Challenge")?.GetComponent<UIButton>();
+        if (challenge == null) return;
+        challenge.clickEvent = new UnityEvent();
+        challenge.clickEvent.AddListener(() =>
+        {
+            if (Board.Instance != board || !UIModalInput.CanReceive(menu)) return;
+            if (menu.challenge != null && !menu.challenge.activeSelf)
+            {
+                menu.tutor?.SetActive(false);
+                menu.challenge.SetActive(true);
+                InGameText.Instance?.EnableText("再次点击挑战模式进入游戏", 3f);
+                return;
+            }
+            if (!data.invest_challenge)
+            {
+                data.invest_challenge = true;
+                data.difficulty++;
+                board.boardData.zombieLevelDic = ZombieLevelDictionary.GetZombieLevelProbabilitySmart(data.difficulty);
+                GetDebuff(1009);
+                GetDebuff(1008);
+                GetNormalBuff(1000);
+                GetNormalBuff(1006);
+                board.GetPoint(7000f);
+                if (InGameUI.Instance != null)
+                {
+                    InGameUI.Instance.ShowCardBank?.SetActive(true);
+                    foreach (var card in InGameUI.Instance.GetComponentsInChildren<CardUI>(true))
+                        card.ApplyInvestChallengePrice();
+                }
+            }
+            menu.PopMenu();
+        });
+    }
+
     public void OnUpdate()
     {
     }
@@ -687,16 +828,35 @@ public class TravelMgr : MonoBehaviour
             damageReduction = 0f;
             return;
         }
-        if (adv.Contains((AdvBuff)13025))
+        if (adv.Contains(AdvBuff.Shooting_硬化Max))
         {
             bool punish = data.travelDebuffs != null && data.travelDebuffs.Contains((TravelDebuff)10018);
             damageReduction = punish ? 0.99f : 0.9f;
             return;
         }
-        if (adv.Contains((AdvBuff)13024)) { damageReduction = 0.6f; return; }
-        if (adv.Contains((AdvBuff)13023)) { damageReduction = 0.4f; return; }
-        if (adv.Contains((AdvBuff)13022)) { damageReduction = 0.2f; return; }
+        if (adv.Contains(AdvBuff.Shooting_硬化3)) { damageReduction = 0.6f; return; }
+        if (adv.Contains(AdvBuff.Shooting_硬化2)) { damageReduction = 0.4f; return; }
+        if (adv.Contains(AdvBuff.Shooting_硬化1)) { damageReduction = 0.2f; return; }
         damageReduction = 0f;
+    }
+
+    private void OnTravelPlantCreated(object value)
+    {
+        if (value is Plant plant && plant.board == activeBoard) ApplyTravelPlantRules(plant);
+    }
+
+    internal void ApplyTravelPlantRules(Plant plant, bool preserveSavedHealth = false)
+    {
+        if (plant == null || plant.thePlantHealth <= 0 || data == null) return;
+        if (HasNormalBuff(5001))
+            plant.ModifyDamage(PlantDamageAdder.Curse, 0.05f * (data.travelDebuffs?.Count ?? 0));
+        if ((plant.thePlantType == 913 || plant.thePlantType == 925) && this.HasUltiBuff(16))
+        {
+            var savedHealth = plant.thePlantHealth;
+            plant.ModifyHealth(PlantHealthAdder.世纪之盾, 2f);
+            if (preserveSavedHealth)
+                plant.thePlantHealth = Mathf.Min(savedHealth, plant.thePlantMaxHealth);
+        }
     }
 
     public void ReinforcePlant(Board board, Plant plant)
@@ -712,9 +872,9 @@ public class TravelMgr : MonoBehaviour
             foreach (var syn in SynergyManager.Instance.GetActiveSynergies())
                 if (SynergysData.TryGetValue(syn, out var impl)) impl?.ReinforcePlant(board, plant);
         }
-        if (InvestBuffsData != null && data.investBuffs != null)
+        if (InvestBuffsData != null)
         {
-            foreach (var ib in data.investBuffs)
+            foreach (var ib in GetActiveInvestments())
                 if (InvestBuffsData.TryGetValue(ib, out var impl)) impl?.ReinforcePlant(board, plant);
         }
         if (DeBuffData != null && data.travelDebuffs != null)
@@ -775,7 +935,7 @@ public class TravelMgr : MonoBehaviour
             foreach (var plant in Lawnf.GetAllPlants(Board.Instance))
                 EvoCompatExtensions.ModifyDamage(plant, PlantDamageAdder.TravelNormalBuff, 0f);
         }
-        if (id >= 13022 && id <= 13025)
+        if (id >= (int)AdvBuff.Shooting_硬化1 && id <= (int)AdvBuff.Shooting_硬化Max)
             RefreshHardening();
         UpdateSynergies();
         return true;
@@ -809,26 +969,41 @@ public class TravelMgr : MonoBehaviour
     {
         if (data == null) data = new TravelData();
         if (data.investBuffs == null) data.investBuffs = new List<InvestBuff>();
-        var pool = Enum.GetValues(typeof(InvestBuff))
+        data.investBuffs.Clear();
+
+        var owned = data.investmentBuffs;
+        var basePool = Enum.GetValues(typeof(InvestBuff))
             .Cast<InvestBuff>()
-            .Where(b => Lawnf.TravelInvest(b))
+            .Where(b => Lawnf.TravelInvest(b) && (owned == null || !owned.Contains(b)))
             .ToList();
-        if (pool.Count == 0) return;
+        if (basePool.Count == 0) return;
 
-        var candidates = new List<InvestBuff>();
-        foreach (var b in pool)
+        var candidates = new List<InvestBuff>(basePool.Count * 3);
+        foreach (var b in basePool)
         {
-            if (data.investBuffs.Contains(b)) continue;
             candidates.Add(b);
+            int id = (int)b;
+            if (id < 1000)
+            {
+                candidates.Add(b);
+                candidates.Add(b);
+            }
+            else if (id < 2000)
+            {
+                candidates.Add(b);
+            }
         }
+
+        if (UnityEngine.Random.Range(0, 20) != 0)
+            candidates.RemoveAll(b => (int)b >= 2000 || (int)b == 2006);
         if (candidates.Count == 0) return;
 
-        if (UnityEngine.Random.Range(0, 20) == 0)
-            candidates.RemoveAll(b => (int)b == 2006);
-        if (candidates.Count == 0) return;
-
-        var pick = candidates[UnityEngine.Random.Range(0, candidates.Count)];
-        data.investBuffs.Add(pick);
+        for (int i = 0; i < 6 && candidates.Count > 0; i++)
+        {
+            var pick = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+            candidates.RemoveAll(b => b == pick);
+            data.investBuffs.Add(pick);
+        }
     }
 
     public void UpdateSynergies()

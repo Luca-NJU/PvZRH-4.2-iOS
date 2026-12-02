@@ -426,7 +426,7 @@ public Transform LateCreateCardPage(string name)
     private void OnCreateUltimateCard(CardUI card)
     {
         if (card == null) return;
-        bool unlocked = GameAPP.developerMode || EvolutionCardIndex.IsUnlocked(card.theSeedType);
+        bool unlocked = GameAPP.developerMode || UIMgr.UsesEasyTravel(board) || EvolutionCardIndex.IsUnlocked(card.theSeedType);
         card.disabled = !unlocked;
     }
 public void OnStartGame()
@@ -600,7 +600,7 @@ public void RemoveCardGroup(UIButton groupButton)
         return CreateNewTypeofCards(AllCardGroup, all, AttachDuplicateExtraCard, true, "全部植物");
     }
 
-    private UniTask SetColorfulCards()
+    internal UniTask SetColorfulCards()
     {
         var specials = TypeConfiguration.GetPlants(PlantCategory.SpecialCardPlants);
         var set = new HashSet<int>();
@@ -771,7 +771,7 @@ public void RemoveCardGroup(UIButton groupButton)
         {
             if (board != null && board.boardTag.allCards || GameAPP.developerMode)
                 SetAllCards().Forget();
-            bool hasUlti = GameAPP.developerMode
+            bool hasUlti = GameAPP.developerMode || UIMgr.UsesEasyTravel(board)
                 || (board != null && (board.boardTag.enableAllTravelPlant || board.boardTag.enableTravelPlant))
                 || EvolutionCardIndex.GetRegisteredIds().Any(id => EvolutionCardIndex.IsAdvanced(id) && EvolutionCardIndex.IsUnlocked(id));
             if (hasUlti && (board == null || (!board.boardTag.isTowerDefence && !board.boardTag.isExchange)))

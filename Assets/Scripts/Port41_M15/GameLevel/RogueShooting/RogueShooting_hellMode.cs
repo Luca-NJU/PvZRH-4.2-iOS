@@ -64,10 +64,9 @@ namespace GameLevel.RogueShooting
             }
         }
 
-        public override void OnAnimUIOver(Board board)
+        protected override void OnStarterReady(Board board)
         {
             if (board == null || board != Board.Instance || board == selectionBoard) return;
-            base.OnAnimUIOver(board);
             selectionBoard = board;
             debuffsChosen = 0;
             SelectPlantCount();
@@ -158,7 +157,7 @@ namespace GameLevel.RogueShooting
                     ApplyDebuff(board, debuff);
                     menu.PopMenu();
                     SelectDebuff(board);
-                });
+                }, zombieType: (ZombieType)0);
             }
         }
 
@@ -178,13 +177,13 @@ namespace GameLevel.RogueShooting
             {
                 menu.PopMenu();
                 SelectDebuff(board);
-            });
+            }, zombieType: (ZombieType)0);
             menu.RegisterOption("随机词条", "随机获取5个僵尸词条", () =>
             {
                 menu.PopMenu();
                 GetRandomZombieBuff(board);
                 FinishDebuffSelection(board);
-            });
+            }, zombieType: (ZombieType)0);
         }
     }
 }

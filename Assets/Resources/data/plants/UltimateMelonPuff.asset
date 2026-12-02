@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 60
     maxHealth: 300
     cd: 7.5
-    cost: 300
+    cost: 200
   notes: 究极小投手
   layer: Default
   categories:

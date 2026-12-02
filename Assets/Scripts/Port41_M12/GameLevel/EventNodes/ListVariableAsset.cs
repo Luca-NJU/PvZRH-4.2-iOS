@@ -7,6 +7,9 @@ namespace GameLevel.EventNodes
     public class ListVariableAsset : VariableAsset
     {
         public const int MaxItems = 512;
+        internal const int Append = 0;
+        internal const int Insert = 1;
+        internal const int Replace = 2;
         public EventListValueType valueType;
         public List<EventListValue> values = new List<EventListValue>();
 
@@ -33,45 +36,19 @@ namespace GameLevel.EventNodes
 
         public bool Mutate(int operation, int index, object value)
         {
-            if (values == null) values = new List<EventListValue>();
-            var op = (ListStorageOperation)operation;
-            switch (op)
+            values ??= new List<EventListValue>();
+            if (!EventListValue.TryCreate(valueType, value, out var item)) return false;
+            switch (operation)
             {
-                case ListStorageOperation.Set:
-                    if (!EventListValue.TryCreate(valueType, value, out EventListValue setItem))
-                        return false;
-                    if (index >= 0 && index < values.Count)
-                    {
-                        values[index] = setItem;
-                        return true;
-                    }
-                    return false;
-
-                case ListStorageOperation.Add:
-                    if (values.Count >= MaxItems || index < -1 || index > values.Count) return false;
-                    if (!EventListValue.TryCreate(valueType, value, out EventListValue addItem))
-                        return false;
-                    if (index == -1) values.Add(addItem);
-                    else values.Insert(index, addItem);
+                case Append when values.Count < MaxItems:
+                    values.Add(item);
                     return true;
-
-                case ListStorageOperation.Remove:
-                    if (index >= 0 && index < values.Count)
-                    {
-                        values.RemoveAt(index);
-                        return true;
-                    }
-                    if (value != null)
-                    {
-                        int found = IndexOf(value, null);
-                        if (found >= 0 && found < values.Count)
-                        {
-                            values.RemoveAt(found);
-                            return true;
-                        }
-                    }
-                    return false;
-
+                case Insert when values.Count < MaxItems && index >= 0 && index <= values.Count:
+                    values.Insert(index, item);
+                    return true;
+                case Replace when index >= 0 && index < values.Count:
+                    values[index] = item;
+                    return true;
                 default:
                     return false;
             }

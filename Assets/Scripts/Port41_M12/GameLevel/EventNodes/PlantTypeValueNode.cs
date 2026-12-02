@@ -29,8 +29,8 @@ namespace GameLevel.EventNodes
 {
     public class PlantTypeValueNode : EventNodeBase
     {
-        public PlantType value;
-        public string value_PortName;
+        public PlantType value = (PlantType)(-1);
+        public string value_PortName = "植物类型";
 
         public PlantTypeValueNode()
         {
@@ -41,11 +41,11 @@ namespace GameLevel.EventNodes
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName, PortType.PlantType) };
+            return new[] { OutputPort(string.IsNullOrEmpty(value_PortName) ? "植物类型" : value_PortName, PortType.PlantType, legacyName: "value") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            string output = string.IsNullOrEmpty(value_PortName) ? "value" : value_PortName;
+            string output = string.IsNullOrEmpty(value_PortName) ? "植物类型" : value_PortName;
             return portName == output || portName == "植物类型" || portName == "完成"
                 ? ConvertValue(value, defaultValue) : defaultValue;
         }

@@ -58,6 +58,9 @@ public class ImmuneEffect : ZombieEffect
 
     public ImmuneEffect(Zombie zombie, float duration)
     {
+        this.zombie = zombie;
+        this.duration = duration;
+        totalDuration = duration;
     }
     public override void OnUpdate()
     {

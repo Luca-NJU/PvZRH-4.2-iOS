@@ -33,11 +33,11 @@ public class JackboxZombie : Zombie
             popCountDown = 0.01f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus == 0)
-            PopUpdate();
+            PopUpdate(dt);
 
         if (audioSource == null)
             return;
@@ -75,11 +75,13 @@ public class JackboxZombie : Zombie
         return true;
     }
 
-    public virtual void PopUpdate()
+    public virtual void PopUpdate() => PopUpdate(Time.deltaTime);
+
+    public virtual void PopUpdate(float dt)
     {
         if (shadow == null || popCountDown <= 0f || beforeDying || theStatus == (int)ZombieStatus.Dying || theSpeed == 0f)
             return;
-        popCountDown -= Time.deltaTime;
+        popCountDown -= dt;
         if (popCountDown <= 0f)
             Pop();
     }

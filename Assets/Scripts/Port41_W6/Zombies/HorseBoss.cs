@@ -34,11 +34,11 @@ public class HorseBoss : Zombie
         attributeCountDown = 5f;
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1 || attributeCountDown <= 0f) return;
-        attributeCountDown -= Time.deltaTime;
+        attributeCountDown -= dt;
         if (attributeCountDown <= 0f) AttributeEvent();
     }
 
@@ -175,8 +175,6 @@ public class HorseBoss : Zombie
         base.Die(2);
     }
 
-    public virtual void AnimRv() { TriggerBossCrush(); }
-    public virtual void AnimSpawn() { SpawnBossReinforcement(); }
     public virtual void AttributeEvent()
     {
         if (theStatus != (int)ZombieStatus.Default)
@@ -295,31 +293,6 @@ public class HorseBoss : Zombie
         }
     }
 
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
 
     public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
@@ -327,15 +300,9 @@ public class HorseBoss : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage)
-    {
-        return (int)System.Math.Min(int.MaxValue, GetDamage(damage, type));
-    }
 
-    public override void Charred()
-    {
-        TakeDamage((int)DamageType.Explode, 1800);
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     protected override void Start()
     {

@@ -174,17 +174,26 @@ public static class Port41Round29MenuTests
                 && classic.transform.Find("Background/Name")?.GetComponent<TMP_Text>()?.text == "冒险模式",
                 "E32 tapping AdvantureLevels opens ClassicAdvantureMenu directly on PageAdvantureLevel without BackToIndex.");
             var allAdvBtns = classic.GetComponentsInChildren<Advanture_Btn>(true)
-                .Where(btn => btn.levelType == 0 && btn.buttonNumber >= 1 && btn.buttonNumber <= 45)
-                .ToArray();
-            Require(allAdvBtns.Length == 45 && allAdvBtns.All(btn => btn.gameObject.activeSelf),
-                $"E32 ClassicAdvantureMenu keeps all 45 Adventure levels selectable on a fresh save (count={allAdvBtns.Length}).");
+                .Where(btn => btn.levelType == (int)LevelType.Advanture && btn.buttonNumber >= 1 && btn.buttonNumber <= 45)
+                .OrderBy(btn => btn.buttonNumber).ToArray();
+            Require(allAdvBtns.Select(btn => btn.buttonNumber).SequenceEqual(Enumerable.Range(1, 45))
+                && allAdvBtns.All(btn => btn.transform.parent.TryGetComponent<CheckAdv>(out _)),
+                "E32 ClassicAdvantureMenu retains all 45 authored Adventure controls and their progression gates.");
+            yield return null;
+            Require(allAdvBtns.Where(btn => btn.gameObject.activeInHierarchy).Select(btn => btn.buttonNumber)
+                    .SequenceEqual(new[] { 1 }), "E32 a fresh Classic Adventure save offers only stage 1.");
             capture("r29-classic-adventure-page1");
+
+            // Seed the preceding stages before the gates on pages 2 and 3 initialize.
+            GameAPP.advLevelCompleted[18] = GameAPP.advLevelCompleted[44] = true;
             yield return Tap(input, camera, GraphicAt(advPage, "Nextpage"));
-            Require(allAdvBtns.Single(btn => btn.buttonNumber == 19).gameObject.activeInHierarchy,
-                "E32 ClassicAdvantureMenu Nextpage reaches Page 2 (Lv19..Lv36).");
+            yield return null;
+            Require(allAdvBtns.Where(btn => btn.gameObject.activeInHierarchy).Select(btn => btn.buttonNumber)
+                    .SequenceEqual(new[] { 19 }), "E32 Nextpage reaches Page 2 and clearing stage 18 makes stage 19 accessible.");
             yield return Tap(input, camera, GraphicAt(advPage, "Nextpage"));
-            Require(allAdvBtns.Single(btn => btn.buttonNumber == 45).gameObject.activeInHierarchy,
-                "E32 ClassicAdvantureMenu Nextpage reaches Page 3 (Lv37..Lv45).");
+            yield return null;
+            Require(allAdvBtns.Where(btn => btn.gameObject.activeInHierarchy).Select(btn => btn.buttonNumber)
+                    .SequenceEqual(new[] { 45 }), "E32 Nextpage reaches Page 3 and clearing stage 44 makes stage 45 accessible.");
             capture("r29-classic-adventure-page3");
             yield return Tap(input, camera, GraphicAt(classic, "Goback"));
             Require(ActiveMenu("ClassicAdvantureMenu") == null && UIModalInput.CanReceive(main),
@@ -322,14 +331,14 @@ public static class Port41Round29MenuTests
                 "E32 cancel returns input to the still-visible OptionMenu.");
             yield return Tap(input, camera, GraphicAt(option, "Goback"));
             Require(ActiveMenu("OptionMenu") == null && UIModalInput.CanReceive(main), "E32 Options returns to the original title.");
-            RequireAdventureStageText(main, "5", "9",
-                "E32 returning directly to MainMenu via OnBackEnter refreshes LEVEL 5-9 immediately.");
+            RequireAdventureStageText(main, "1", "1",
+                "E32 returning directly to MainMenu via OnBackEnter refreshes LEVEL 1-1 immediately after unlocking every stage.");
 
             yield return ReturnToTitle();
             var completedTitle = Object.FindObjectOfType<MainMenu>();
-            RequireAdventureStageText(completedTitle, "5", "9",
-                "E32 the authentic gravestone displays LEVEL 5-9 when every Adventure level is complete.");
-            Debug.Log("[E32 OPTIONS LIVE PASS] Two-tap confirmation, isolated unlock persistence, Modal + 32500 toast, 120 Hz and completed-title LEVEL 5-9.");
+            RequireAdventureStageText(completedTitle, "1", "1",
+                "E32 the authentic gravestone displays LEVEL 1-1 for the second run when every Adventure level is complete.");
+            Debug.Log("[E32 OPTIONS LIVE PASS] Two-tap confirmation, isolated unlock persistence, Modal + 32500 toast, 120 Hz and second-run LEVEL 1-1.");
         }
         finally
         {
@@ -433,8 +442,8 @@ public static class Port41Round29MenuTests
         {
             var progress = GameAPP.advLevelCompleted;
             int next = progress != null && progress.Length > 1 ? Array.FindIndex(progress, 1, done => !done) : 1;
-            int clamped = Mathf.Clamp(next < 0 ? 45 : next, 1, 45);
-            RequireAdventureStageText(menu, ((clamped - 1) / 9 + 1).ToString(), ((clamped - 1) % 9 + 1).ToString(),
+            int stage = next >= 1 && next <= 45 ? next : 1;
+            RequireAdventureStageText(menu, ((stage - 1) / 9 + 1).ToString(), ((stage - 1) % 9 + 1).ToString(),
                 $"E32 {name} gravestone displays world-stage numbers without a blank LEVEL -X gap.");
         }
     }

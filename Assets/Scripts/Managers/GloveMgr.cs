@@ -14,6 +14,10 @@ public class GloveMgr : MonoBehaviour
 
 	public bool avaliable = true;
 
+	public bool isZombie;
+
+	private float coolSpeed = 1f;
+
 	private RectTransform r;
 
 	protected Mouse m;
@@ -43,6 +47,34 @@ public class GloveMgr : MonoBehaviour
 				break;
 			}
 		}
+		else if (GameAPP.theBoardType == 10 && AdvantureConfig.data?._talents != null)
+		{
+			var talents = AdvantureConfig.data._talents;
+			if (talents.Contains((TalentType)12)) coolSpeed += 0.1f;
+			if (talents.Contains((TalentType)27)) coolSpeed += 0.1f;
+			if (talents.Contains((TalentType)28)) coolSpeed += 0.2f;
+		}
+		SwitchStatus();
+	}
+
+	public void SwitchStatus()
+	{
+		if (TryGetComponent<Glove>(out var g))
+		{
+			g.isZombie = isZombie;
+			g.SwitchStatus();
+			if (TryGetComponent<UnityEngine.UI.Image>(out var img))
+			{
+				var sprite = isZombie ? g.zombieGlove : g.plantGlove;
+				if (sprite != null) img.sprite = sprite;
+			}
+		}
+	}
+
+	internal void SetFullCooldown(float duration)
+	{
+		fullCD = Mathf.Max(0f, duration);
+		eventCooldown = null;
 	}
 
 	public void PickUp()
@@ -102,9 +134,15 @@ public class GloveMgr : MonoBehaviour
 	{
 		float duration = CooldownDuration;
 		if (GameAPP.developerMode)
+		{
 			CD = duration;
+		}
 		else if (CD < duration)
-			CD = Mathf.Min(duration, CD + Time.deltaTime);
+		{
+			float step = Time.deltaTime * coolSpeed;
+			if (Lawnf.TravelAdvanced(1003)) step += Time.deltaTime;
+			CD = Mathf.Min(duration, CD + step);
+		}
 		RefreshCooldownPresentation();
 	}
 

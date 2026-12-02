@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1000
     maxHealth: 8000
     cd: 90
-    cost: 600
+    cost: 500
   notes: 究极毒蒜战神
   layer: Default
   categories:

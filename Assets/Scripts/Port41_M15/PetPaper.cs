@@ -48,7 +48,15 @@ public class PetPaper : MiniPet
     private bool turningZombie;
 
     public int CherryDamageBonus => data != null ? data.paperCherryCount * 50 : 0;
+    public int CherryBlastMultiplierBonus => IsAngry ? 0 : Mathf.Clamp(level, 1, 3);
     public bool IsAngry => data != null && data.paperAngryTimer > 0f;
+
+    public static int GetActiveCherryBlastBonus(Board ownerBoard)
+    {
+        if (ownerBoard == null) return 0;
+        var pet = ownerBoard.GetComponentInChildren<PetPaper>();
+        return pet != null && pet.isActiveAndEnabled ? pet.CherryBlastMultiplierBonus : 0;
+    }
 
     public PetPaper()
     {

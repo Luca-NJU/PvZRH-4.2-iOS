@@ -17,7 +17,7 @@ public class FlyingThreePeater_sp : SuperThreePeater_sp
         if (board == null) return null;
         Transform muzzle = transform.Find("Shoot") ?? transform.Find("shoot");
         Vector3 origin = muzzle != null ? muzzle.position : transform.position + new Vector3(0.45f, 0.35f, 0f);
-        int damage = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
+        int damage = Port41ContentBootstrap.GetPlantAttackDamage(this, 40);
         GameObject shot = Port41BulletHelper.SpawnBullet(origin.x, origin.y, thePlantRow, 0, 0, damage);
         GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
         return shot;

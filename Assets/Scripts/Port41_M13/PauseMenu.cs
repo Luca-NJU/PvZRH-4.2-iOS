@@ -48,6 +48,8 @@ using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 
 public class PauseMenu : BaseMenu
 {
+    private const float AudioSliderHitHeight = 32f;
+
     public static PauseMenu Instance;
     public GameObject checkQuit;
     public GameObject checkRestart;
@@ -90,6 +92,41 @@ public class PauseMenu : BaseMenu
         BindConfirmation(checkRestart, UIMgr.RestartCurrentLevel);
         Confirm(null);
         RefreshActions(GameAPP.theGameStatus);
+    }
+
+    private void Start()
+    {
+        var music = Find("MusicValue")?.GetComponent<Slider>();
+        var sound = Find("SoundValue")?.GetComponent<Slider>();
+        if (music != null && sound != null && music.transform.parent == sound.transform.parent)
+        {
+            var musicRect = (RectTransform)music.transform;
+            float spacing = musicRect.localPosition.y - sound.transform.localPosition.y;
+            musicRect.anchoredPosition += Vector2.up * Mathf.Max(0f, AudioSliderHitHeight + 2f - spacing);
+        }
+
+        foreach (var slider in GetComponentsInChildren<Slider>(true))
+        {
+            bool audio = slider == music || slider == sound;
+            var handle = slider.handleRect;
+            float handleHeight = handle != null ? Mathf.Min(26f, handle.rect.height) : 20f;
+            float centerY = handle != null
+                ? slider.transform.InverseTransformPoint(handle.TransformPoint(handle.rect.center)).y
+                : 0f;
+
+            var rect = EvolutionCardPanel.MakeRect("TrackHitArea", slider.transform);
+            rect.gameObject.layer = slider.gameObject.layer;
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.sizeDelta = new Vector2(0f, audio ? AudioSliderHitHeight : handleHeight);
+            rect.anchoredPosition = Vector2.up * (centerY + (audio ? 1f : 0f));
+            var hitArea = rect.gameObject.AddComponent<Image>();
+            hitArea.color = Color.clear;
+            hitArea.raycastTarget = true;
+
+            // The safe-area adapter pads selectable graphics beyond their rows.
+            if (slider.targetGraphic != null) slider.targetGraphic.raycastTarget = false;
+        }
     }
 
     internal void EnterPause()

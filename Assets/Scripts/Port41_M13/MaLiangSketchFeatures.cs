@@ -29,6 +29,9 @@ internal sealed class MaLiangSketchFeatures
     internal float EdgeNorm { get; private set; }
     internal float InkDensity { get; private set; }
     internal float EdgeDensity { get; private set; }
+    internal float ChromaConfidence => Scalars[10];
+
+    internal static bool HasChroma(float saturation, float value) => value > 0.25f && saturation > 0.25f;
 
     private struct Sample
     {
@@ -272,9 +275,9 @@ internal sealed class MaLiangSketchFeatures
             sample.Green += pixel.g * weight;
             sample.Blue += pixel.b * weight;
             Color.RGBToHSV(pixel, out float hue, out float saturation, out float value);
-            saturationSum += saturation;
-            if (saturation > 0.18f && value > 0.12f)
+            if (HasChroma(saturation, value))
             {
+                saturationSum += saturation;
                 hueX += Mathf.Cos(hue * 2f * Mathf.PI) * saturation;
                 hueY += Mathf.Sin(hue * 2f * Mathf.PI) * saturation;
                 saturateCount++;
@@ -396,6 +399,7 @@ internal sealed class MaLiangSketchFeatures
         EdgeNorm = InverseNorm(Edges, 0);
         EdgeDensity = Mathf.Clamp01(edgeCount / 64f);
 
+        if (ChromaConfidence <= 0f) return;
         const int ColorCellSide = SampleSide / ColorGridSide;
         for (int y = 0; y < ColorGridSide; y++)
         for (int x = 0; x < ColorGridSide; x++)

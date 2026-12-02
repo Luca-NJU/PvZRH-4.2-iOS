@@ -42,6 +42,7 @@ public partial class Board : MonoBehaviour
 	public float theFallingSunCountDown = 7.5f;
 
 	public float newZombieWaveCountDown = 15f;
+	public bool eventWaveCountdownPaused;
 
 	public float nextZombieWaveCountDown = 30f;
 
@@ -53,13 +54,23 @@ public partial class Board : MonoBehaviour
 
 	public int theMaxWave;
 
-	public int theSurvivalMaxRound;
+	[SerializeField, UnityEngine.Serialization.FormerlySerializedAs("theSurvivalMaxRound")]
+	private int survivalMaxRound;
+
+	public int theSurvivalMaxRound
+	{
+		get => GameAPP.config?.realEndless == true && (isEndless || boardTag.isEndless) ? int.MaxValue : survivalMaxRound;
+		set => survivalMaxRound = value;
+	}
 
 	public int lockedDifficulty = -1;
 
 	public UnityEngine.Events.UnityEvent DieEvent = new UnityEngine.Events.UnityEvent();
 
 	public int showPlantHealth;
+	public bool showBulletDamage;
+	private InGameText openingTutorialToast;
+	private string previousToastText;
 
 	public bool fallSun = true;
 
@@ -98,7 +109,7 @@ public partial class Board : MonoBehaviour
 		&& GameAPP.theBoardLevel == (int)ChallengeLevel.MaLiang;
 	internal bool CanStartMaLiangWave => nextMaLiangWaveReady == theWave && theWave > 0 && theWave < theMaxWave
 		&& GameAPP.theGameStatus == 0 && !over && Time.timeScale > 0f && newZombieWaveCountDown > 0f
-		&& !isHugeWave && !boardTag.disableSummonZombie && iceDoomFreezeTime <= 0f;
+		&& !isHugeWave && !eventWaveCountdownPaused && !boardTag.disableSummonZombie && iceDoomFreezeTime <= 0f;
 
 	public float iceDoomFreezeTime;
 
@@ -170,6 +181,9 @@ public partial class Board : MonoBehaviour
 			theSun = 150;
 	}
 
+	internal SaveMgr.RoundCheckpoint entryTravelCheckpoint;
+	internal SceneType? nextTravelScene;
+
 	internal int VisualRow(int row)
 	{
 		int rows = SceneLayout != null ? SceneLayout.Rows : roadNum;
@@ -238,6 +252,7 @@ public partial class Board : MonoBehaviour
 	{
 		ModeLifecycle.Attach(this);
 		Instance = this;
+		showBulletDamage = GameAPP.config?.showBulletDamage == true;
 		if (GameAPP.developerMode)
 		{
 			freeCD = true;
@@ -256,6 +271,13 @@ public partial class Board : MonoBehaviour
 			MapData_cs.SceneSettings(this, this.sceneType);
 			levelDataAwake.OnBoardAwake(this);
 		}
+		if (GameAPP.theBoardType == (int)LevelType.Survival && TravelMgr.IsLegacyPreset(GameAPP.theBoardLevel))
+		{
+			isTravel = boardTag.isTravel = boardTag.enableTravelBuff = boardTag.enableTravelPlant = true;
+			entryTravelCheckpoint = SaveMgr.ReadRound(GameAPP.theBoardLevel);
+			TravelMgr.EnsureInstance(this).PrepareLegacyPreset(this, GameAPP.theBoardLevel, entryTravelCheckpoint);
+			if (SceneLayout != null) this.sceneType = SceneLayout.Type;
+		}
 		InGameText.EnsureToastHost();
 		if (SceneLayout != null)
 		{
@@ -263,7 +285,8 @@ public partial class Board : MonoBehaviour
 			return;
 		}
 		int sceneType = UIMgr.GetSceneType(GameAPP.theBoardType, GameAPP.theBoardLevel);
-		Object.Instantiate(Resources.Load<GameObject>("ui/ingamemenu/Tutor"), GameAPP.canvasUp.transform).name = "Tutor";
+		if (!UIMgr.LevelTutorialsDisabled)
+			Object.Instantiate(Resources.Load<GameObject>("ui/ingamemenu/Tutor"), GameAPP.canvasUp.transform).name = "Tutor";
 		switch (sceneType)
 		{
 		case 6:
@@ -317,7 +340,9 @@ public partial class Board : MonoBehaviour
 
 	private void Start()
 	{
+		entryTravelCheckpoint = null;
 		ModeLifecycle.Ready(this);
+		if (UIMgr.LevelTutorialsDisabled) boardTag.isTutor = false;
 		if (boardTag.isRandomMix2 && !randomMixReady)
 			UpdateRandomData();
 		if (SceneLayout != null)
@@ -383,8 +408,15 @@ public partial class Board : MonoBehaviour
 	private void Update()
 	{
 		time += Time.deltaTime;
+		if (GameAPP.theGameStatus == (int)GameAPP.GameStatus.InInterlude && GameAPP.config?.autoEnterGame == true)
+			InitBoard.Instance?.TryAutoEnterEndless(this);
 		if (GameAPP.theBoardLevel != -1 && GameAPP.theGameStatus == 0)
 		{
+			if (isTravel && Lawnf.TravelAdvanced(1006) && InGameUI.Instance?.ShowCardBank is GameObject pack
+				&& !pack.activeSelf && !boardTag.isConvey && !isIZ)
+				pack.SetActive(true);
+			boardEntity.board = this;
+			boardEntity.Tick(Time.deltaTime);
 			lastRandomBuffTime = Mathf.Max(0f, lastRandomBuffTime - Time.deltaTime);
 			IceRoadUpdate();
 			if (isIZ && isEveStart && !EveManager.ControlsRounds(this))
@@ -409,6 +441,118 @@ public partial class Board : MonoBehaviour
 		{
 			theSun = 10000;
 		}
+	}
+
+	private void LateUpdate()
+	{
+		RegisterLeftButtonsLayout();
+		if (openingTutorialToast != null)
+		{
+			if (openingTutorialToast.TryGetComponent<TextMeshProUGUI>(out var text) && text.enabled
+				&& text.text != previousToastText)
+				openingTutorialToast.TimeOver();
+			openingTutorialToast = null;
+			previousToastText = null;
+		}
+		if (!droppedAwardOrOver || this != Instance || !UIMgr.UsesEasyTravel(this)) return;
+
+		foreach (Transform child in transform)
+		{
+			if (!child.gameObject.activeSelf || !child.TryGetComponent<PrizeMgr>(out var prize) || !prize.isTrophy)
+				continue;
+			child.gameObject.SetActive(false);
+			UIMgr.CompleteEasyTravel(this);
+			return;
+		}
+	}
+
+	// Run after layout groups and camera framing, including synchronous safe-area refits.
+	private static bool leftButtonsLayoutRegistered;
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+	private static void RegisterLeftButtonsLayout()
+	{
+		if (leftButtonsLayoutRegistered) return;
+		// The registry subscribes its layout pass when first accessed.
+		_ = UnityEngine.UI.CanvasUpdateRegistry.instance;
+		Canvas.willRenderCanvases += FitLeftButtonsAboveBottomRows;
+		leftButtonsLayoutRegistered = true;
+	}
+
+	private static void FitLeftButtonsAboveBottomRows()
+	{
+		var board = Instance;
+		var hud = InGameUI.Instance;
+		if (board == null || hud == null || hud.gameObject != board.theInGameUI || !hud.isActiveAndEnabled
+			|| hud.buttonContainer == null) return;
+		var dock = hud.buttonContainer;
+		if (!(dock.parent is RectTransform parent) || !dock.gameObject.activeInHierarchy || dock.childCount == 0) return;
+		var camera = Camera.main;
+		var canvas = hud.GetComponentInParent<Canvas>()?.rootCanvas;
+		if (camera == null || canvas == null) return;
+
+		var layout = board.SceneLayout;
+		int rows = layout?.Rows ?? board.roadNum;
+		int row = Mathf.Min(4, rows - 1);
+		if (row < 1) return;
+		float cellX, top;
+		if (layout == null)
+		{
+			var pointer = board.GetComponent<Mouse>();
+			if (pointer == null) return;
+			cellX = pointer.GetBoxXFromColumn(0);
+			float rowHeight = GameLevel.Scene.BoardSceneLayout.StandardRowHeight(rows);
+			float grassTop = GameLevel.Scene.BoardSceneLayout.StandardGrassTop;
+			top = Mathf.Max(grassTop - rowHeight * row,
+				(pointer.GetBoxYFromRow(row) + pointer.GetBoxYFromRow(row - 1)) * 0.5f);
+		}
+		else
+		{
+			var cell = layout.VisualCellCenter(0, row);
+			cellX = cell.x;
+			top = Mathf.Max((cell.y + layout.VisualCellCenter(0, row - 1).y) * 0.5f,
+				(layout.CellToWorld(0, row).y + layout.CellToWorld(0, row - 1).y) * 0.5f);
+			if (layout.IsRoof) top += layout.ColumnWidth * 0.5f * 0.22f;
+		}
+		var screenTop = camera.WorldToScreenPoint(new Vector3(cellX, top, 0f));
+		var uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+		if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenTop, uiCamera, out var lawnTop))
+			return;
+
+		float lowestEdge = parent.InverseTransformPoint(dock.TransformPoint(dock.rect.min)).y;
+		for (int i = 0; i < dock.childCount; i++)
+		{
+			var child = dock.GetChild(i);
+			if (!child.gameObject.activeInHierarchy || !child.TryGetComponent<UnityEngine.UI.Graphic>(out var hit)
+				|| !hit.enabled || !hit.raycastTarget) continue;
+			var rect = hit.rectTransform;
+			float bottom = rect.rect.yMin + Mathf.Min(0f, hit.raycastPadding.y);
+			float edge = parent.InverseTransformPoint(rect.TransformPoint(new Vector2(rect.rect.center.x, bottom))).y;
+			lowestEdge = Mathf.Min(lowestEdge, edge);
+		}
+		float offset = lawnTop.y + 2f - lowestEdge;
+		if (offset > 0f) dock.anchoredPosition += Vector2.up * offset;
+	}
+
+	internal void SuppressOpeningTutorial()
+	{
+		if (!UIMgr.LevelTutorialsDisabled || InGameText.Instance == null) return;
+		// The authored intro posts its tutorial after showing the battle HUD.
+		openingTutorialToast = InGameText.Instance;
+		if (openingTutorialToast.TryGetComponent<TextMeshProUGUI>(out var text) && text.enabled)
+			previousToastText = text.text;
+	}
+
+	internal void ToggleBulletDamage()
+	{
+		if (this == Instance && GameAPP.config?.showBulletDamage == true
+			&& GameAPP.theGameStatus == 0 && !TouchSkillRouter.ModalOpen)
+			showBulletDamage = !showBulletDamage;
+	}
+
+	internal void ShowBulletHitDamage(Vector2 position, long damage)
+	{
+		if (showBulletDamage && this == Instance && damage > 0)
+			NumberPopManager.Instance.SetPopUp(this, position, damage.ToString(), Color.white);
 	}
 
 	private void EveUpdate()
@@ -593,7 +737,6 @@ public partial class Board : MonoBehaviour
 		{
 			UpdateRandomMix2Timer();
 		}
-		SurvivalPunish();
 		if (iceDoomFreezeTime == 0f)
 		{
 			if (!boardTag.disableSummonZombie)
@@ -625,88 +768,99 @@ public partial class Board : MonoBehaviour
 
 	private void UpdateZombieHealth()
 	{
-		if (IsMaLiangBoard)
+		float remaining = 0f;
+		if (GameAPP.theBoardType != (int)LevelType.Survival && boardEntity != null)
 		{
-			zombieCurrentWaveHealth = 0f;
 			if (boardEntity.waveZombies.TryGetValue(theWave, out var currentWave))
-				foreach (var zombie in currentWave)
-					if (zombie != null && !zombie.isMindControlled)
-						zombieCurrentWaveHealth += zombie.theHealth + zombie.theFirstArmorHealth + zombie.theSecondArmorHealth * .2f;
-			zombieCurrentHealth = zombieCurrentWaveHealth;
-			return;
-		}
-		int num = 0;
-		foreach (GameObject item in zombieArray)
-		{
-			if (item != null)
 			{
-				Zombie component = item.GetComponent<Zombie>();
-				if (!component.isMindControlled)
-				{
-					num += (int)component.theHealth + component.theFirstArmorHealth + component.theSecondArmorHealth;
-				}
+				foreach (var zombie in currentWave) remaining += RemainingWaveHealth(zombie);
 			}
 		}
-		zombieCurrentHealth = num;
+		else
+		{
+			foreach (var unit in zombieArray)
+				if (unit != null && unit.TryGetComponent<Zombie>(out var zombie))
+					remaining += RemainingWaveHealth(zombie);
+		}
+		zombieCurrentWaveHealth = remaining;
+		zombieCurrentHealth = remaining;
 	}
+
+	private static float RemainingWaveHealth(Zombie zombie) =>
+		zombie != null && zombie.Alive && !zombie.isMindControlled
+			? zombie.CurrentFirstHealth + zombie.theSecondArmorHealth * 0.2f : 0f;
 
 	private void SunUpdate()
 	{
-		theFallingSunCountDown -= Time.deltaTime;
+		theFallingSunCountDown -= (Solar.Instance != null ? 10f : 1f) * Time.deltaTime;
 		if (!(theFallingSunCountDown < 0f))
 		{
 			return;
 		}
 		int theColumn = Random.Range(3, 9);
-		if (GameAPP.theBoardType == 1)
+		int drops = 1;
+		if (GameAPP.theBoardType == (int)LevelType.Challenge)
 		{
-			int theBoardLevel = GameAPP.theBoardLevel;
-			if (theBoardLevel == 15 || theBoardLevel == 17 || theBoardLevel == 39)
+			switch (GameAPP.theBoardLevel)
 			{
-				CreateCoin.Instance.SetCoin(theColumn, -1, 0, 1);
-				CreateCoin.Instance.SetCoin(theColumn, -1, 0, 1);
-				CreateCoin.Instance.SetCoin(theColumn, -1, 0, 1);
+			case 48: drops = 8; break;
+			case 68: case 69: drops = 3; break;
+			case 15: case 17: case 39: case 56: case 112: case 119: case 120: case 136: case 169:
+				drops = 4;
+				break;
 			}
 		}
-		CreateCoin.Instance.SetCoin(theColumn, -1, 0, 1);
+		for (int i = 0; i < drops; i++) CreateCoin.Instance.SetCoin(theColumn, -1, 0, 1);
 		theFallingSunCountDown = 7.5f;
 	}
 
 	private void NewZombieUpdate()
 	{
-		if (boardTag.disableSummonZombie || theWave >= theMaxWave)
+		if (eventWaveCountdownPaused || boardTag.disableSummonZombie) return;
+		if (theWave >= theMaxWave)
 		{
+			if (GameAPP.theBoardType == (int)LevelType.Survival && theCurrentNumOfZombieUncontroled > 0)
+				SurvivalPunish();
 			return;
 		}
+		if ((boardTag.isLookStar || boardTag.isBejeweled) && theMaxWave > 12 && theWave == theMaxWave - 1)
+			theWave = theMaxWave - 12;
+		survivalPunishTime = 180f;
 		newZombieWaveCountDown -= Time.deltaTime;
 		holdOnTime += Time.deltaTime;
-		if (IsMaLiangBoard)
+		bool superRandom = boardTag.isSuperRandom || IsMaLiangBoard;
+		if (theWave > 0 && zombieCurrentWaveHealth <= zombieSpawnHealth && holdOnTime > (config?.holdTimer ?? 4.2f))
 		{
-			if (theWave > 0 && zombieCurrentWaveHealth <= zombieSpawnHealth && holdOnTime > config.holdTimer)
+			if (superRandom && nextMaLiangWaveReady != theWave)
+			{
 				nextMaLiangWaveReady = theWave;
-			if ((AutoMaLiangWave || theWave > theMaxWave * .5f) && CanStartMaLiangWave)
-				newZombieWaveCountDown = -1f;
+				if (boardTag.isHammerZombie && theWave % 5 == 0) SupplyGrave();
+			}
+			else if (!superRandom)
+			{
+				newZombieWaveCountDown = Mathf.Min(newZombieWaveCountDown, config?.holdTimer2 ?? 1.8f);
+				holdOnTime = 0f;
+				if (boardTag.isHammerZombie && theWave % 5 == 0) SupplyGrave();
+			}
 		}
-		else if (zombieCurrentHealth < zombieTotalHealth / Random.Range(3.5f, 4f) && theWave > 0 && holdOnTime > 6f)
-		{
+		if (superRandom && (AutoMaLiangWave || theWave > theMaxWave * 0.5f) && CanStartMaLiangWave)
 			newZombieWaveCountDown = -1f;
-			holdOnTime = 0f;
-		}
 		if (!(newZombieWaveCountDown < 0f))
 		{
 			return;
 		}
 		if (theWave == 0)
 		{
-			InGameUIMgr.Instance.LevProgress.SetActive(value: true);
-			InGameUIMgr.Instance.LevelName2.SetActive(value: false);
-			InGameUIMgr.Instance.LevelName3.SetActive(value: true);
+			InGameUIMgr.Instance?.LevProgress?.SetActive(true);
+			InGameUIMgr.Instance?.LevelName2?.SetActive(false);
+			InGameUIMgr.Instance?.LevelName3?.SetActive(true);
 		}
 		if ((theWave + 1) % 10 == 0)
 		{
 			if (!isHugeWave)
 			{
 				isHugeWave = true;
+				if (SceneLayout?.HasSnow == true && SnowMap.Instance != null) SnowMap.BigSnow();
 				GameAPP.PlaySound(32);
 				GameObject gameObject = Resources.Load<GameObject>("board/rsp/HugeWavePrefab");
 				if (gameObject == null)
@@ -718,7 +872,7 @@ public partial class Board : MonoBehaviour
 				obj.transform.SetParent(base.transform);
 			}
 			hugeWaveCountDown += Time.deltaTime;
-			if (hugeWaveCountDown > 5f)
+			if (hugeWaveCountDown > (config?.holdTimer3 ?? 5f))
 			{
 				hugeWaveCountDown = 0f;
 			}
@@ -728,7 +882,9 @@ public partial class Board : MonoBehaviour
 			return;
 		}
 		theWave++;
-		if (IsMaLiangBoard) holdOnTime = 0f;
+		if (theWave % 10 == 0) goldFlagSerial++;
+		if (superRandom) holdOnTime = 0f;
+		nextMaLiangWaveReady = -1;
 		EventManager.TriggerEvent(GameEvent.BoardWaveAdd);
 		isHugeWave = false;
 		if (theWave == 1)
@@ -752,17 +908,19 @@ public partial class Board : MonoBehaviour
 			GameAPP.PlaySound(35);
 		}
 		zombieTotalHealth = 0f;
-		if (GameLevel.LevelManager.TryGetLevelData(out var ldWave) && ldWave != null && ldWave.CustomSpawn(this))
-		{
-			EventManager.TriggerEvent(GameEvent.SpawnOver);
-			if (TravelRogueManager.IsLevel) TravelRogueManager.Instance?.OnWaveStarted();
-			zombieCurrentHealth += zombieTotalHealth;
-			newZombieWaveCountDown = nextZombieWaveCountDown;
-			return;
-		}
 		bool usesTowerData = GameAPP.theBoardType == 9
-			|| (GameAPP.theBoardType == 3 && (GameAPP.theBoardLevel == 11 || GameAPP.theBoardLevel == 31 || GameAPP.theBoardLevel == 32));
-		if (usesTowerData || isTowerDefense)
+			|| (GameAPP.theBoardType == 3 && (GameAPP.theBoardLevel == 31 || GameAPP.theBoardLevel == 32));
+		var tower = TowerManager.Instance;
+		bool useTowerManager = (usesTowerData || boardTag.isTowerDefence) && tower != null && tower.board == this;
+		bool customSpawn = false;
+		bool awaitingGrave = false;
+		if (boardTag.isHammerZombie)
+			awaitingGrave = !HammerSummonZombie();
+		else if (useTowerManager)
+			tower.SummonZombies(theWave);
+		else if (GameLevel.LevelManager.TryGetLevelData(out var ldWave) && ldWave != null && ldWave.CustomSpawn(this))
+			customSpawn = true;
+		else if (usesTowerData || isTowerDefense)
 		{
 			int count = 0;
 			for (int i = 0; i < InitZombieList.zombieList.GetLength(0); i++)
@@ -795,23 +953,27 @@ public partial class Board : MonoBehaviour
 				}
 				SpawnAndCountWaveZombie(num2, row);
 			}
-			if (EvolutionModeDirector.ExtendedWavesEnabled)
-				SpawnExtendedWaveZombies();
-			zombieCurrentHealth += zombieTotalHealth;
 		}
 		else
 		{
 			boardSpawner.SummonZombies(theWave);
-			if (EvolutionModeDirector.ExtendedWavesEnabled)
-			{
-				float beforeExtended = zombieTotalHealth;
-				SpawnExtendedWaveZombies();
-				zombieCurrentHealth += Mathf.Max(0f, zombieTotalHealth - beforeExtended);
-			}
 		}
+		if (!customSpawn && EvolutionModeDirector.ExtendedWavesEnabled) SpawnExtendedWaveZombies();
+		if (!useTowerManager && boardEntity != null && boardEntity.waveZombies.TryGetValue(theWave, out var spawned))
+		{
+			zombieTotalHealth = 0f;
+			foreach (var zombie in spawned) zombieTotalHealth += RemainingWaveHealth(zombie);
+		}
+		zombieSpawnHealth = 0f;
+		if (!useTowerManager && !boardTag.bungiBattle && zombieTotalHealth > 0f)
+		{
+			if (boardTag.isEndless || isEndless) zombieSpawnHealth = zombieTotalHealth * 0.35f;
+			else if ((theWave + 1) % 10 != 0) zombieSpawnHealth = zombieTotalHealth * Random.Range(0.4f, 0.65f);
+		}
+		UpdateZombieHealth();
 		EventManager.TriggerEvent(GameEvent.SpawnOver);
 		if (TravelRogueManager.IsLevel) TravelRogueManager.Instance?.OnWaveStarted();
-		newZombieWaveCountDown = nextZombieWaveCountDown;
+		newZombieWaveCountDown = awaitingGrave ? 3f : nextZombieWaveCountDown;
 	}
 
 	private void SpawnExtendedWaveZombies()
@@ -834,7 +996,7 @@ public partial class Board : MonoBehaviour
 		int rowCount = Mathf.Min(roadNum, roadType.Length);
 		bool canEnterWater = CreateZombie.CanSpawnOnWater(id) || (id == 51 && EvolutionModeDirector.ExtendedWavesEnabled);
 		if (GameAPP.theBoardType == 9
-			|| (GameAPP.theBoardType == 3 && (GameAPP.theBoardLevel == 11 || GameAPP.theBoardLevel == 31 || GameAPP.theBoardLevel == 32)))
+			|| (GameAPP.theBoardType == 3 && (GameAPP.theBoardLevel == 31 || GameAPP.theBoardLevel == 32)))
 		{
 			int row = TowerData.GetRow(GameAPP.theBoardLevel, theWave, (ZombieType)id);
 			int converted = (int)TowerData.GetZombieTypeInRow(GameAPP.theBoardLevel, row, (ZombieType)id);
@@ -866,17 +1028,15 @@ public partial class Board : MonoBehaviour
 		GameObject unit = SpawnWaveZombieCore(id, row, ignoreTerrain);
 		if (unit == null) return;
 		Zombie component = unit.GetComponent<Zombie>();
-		if (isTowerDefense)
+		if (isTowerDefense || boardTag.isTowerDefence)
 		{
-			float multiplier = 1f + theWave / 10f;
-			component.theHealth *= multiplier;
-			component.theFirstArmorHealth = (int)(component.theFirstArmorHealth * multiplier);
-			component.theSecondArmorHealth = (int)(component.theSecondArmorHealth * multiplier);
-			component.theMaxHealth = (int)component.theHealth;
-			component.theFirstArmorMaxHealth = component.theFirstArmorHealth;
-			component.theSecondArmorMaxHealth = component.theSecondArmorHealth;
+			int round = GameAPP.theBoardType == (int)LevelType.Survival ? Mathf.Max(1, theCurrentSurvivalRound) : 1;
+			Lawnf.SetZombieHealth(component, Mathf.Min(3f, round + theWave / 20f));
 		}
-		zombieTotalHealth += (int)component.theHealth + component.theFirstArmorHealth + component.theSecondArmorHealth;
+		boardEntity ??= new BoardEntity();
+		boardEntity.AddWaveZombie(theWave, component);
+		zombieTotalHealth += RemainingWaveHealth(component);
+		if (theWave > 0 && theWave % 10 == 0) OnNaturalGoldLeader(component);
 	}
 
 	internal GameObject SpawnWaveZombie(int id, int row) => SpawnWaveZombieCore(id, row, ignoreTerrain: false);
@@ -940,7 +1100,11 @@ public partial class Board : MonoBehaviour
 		foreach (var entry in griditemArray)
 			if (entry != null && entry.TryGetComponent<GridItem>(out var item)
 				&& item.theItemColumn == column && item.theItemRow == row && !item.CanPlant(seedType))
+			{
+				if (item is Crater && seedType is (int)MixData.PlantType.DoomCaltrop or (int)MixData.PlantType.LongDoomCaltrop)
+					continue;
 				return true;
+			}
 		return false;
 	}
 
@@ -1180,7 +1344,7 @@ public partial class Board : MonoBehaviour
 		GameAPP.music.Stop();
 		GameAPP.musicDrum.Stop();
 		InGameText.Instance.EnableText("更多的僵尸要来了！", 3f);
-		foreach (GameObject item in zombieArray)
+		foreach (GameObject item in zombieArray.ToArray())
 		{
 			if (item != null)
 			{
@@ -1192,16 +1356,13 @@ public partial class Board : MonoBehaviour
 			float roundPts = 1000f;
 			if (TravelMgr.Instance.data.Invest)
 			{
-				int r = Mathf.Max(1, theCurrentSurvivalRound);
+				int r = Mathf.Max(15, theCurrentSurvivalRound);
 				roundPts += (r + 19) * 100f;
-			}
-			if (TravelMgr.Instance.data.curseMode || TravelMgr.Instance.data.travelDifficulty == TravelDifficulty.Curse)
-			{
-				roundPts *= 1.5f;
+				if (TravelMgr.Instance.data.invest_challenge) roundPts *= 0.7f;
 			}
 			GetPoint(roundPts, false, false, null, true);
 		}
-		if ((isTravel || boardTag.isTravel) && TravelBuffMenu.ShowRoundRewards(this)) return;
+		if ((isTravel || boardTag.isTravel) && TryOpenTravelRoundRewards()) return;
 		if (!isTravel)
 		{
 			Invoke("StartNextRound", 3f);
@@ -1210,6 +1371,34 @@ public partial class Board : MonoBehaviour
 		{
 			Invoke("Travel", 3f);
 		}
+	}
+
+	private bool TryOpenTravelRoundRewards()
+	{
+		var data = TravelMgr.Instance?.data;
+		if (data == null) return false;
+
+		bool fast = data.travelProcess == TravelProcess.Fast;
+		int round = theCurrentSurvivalRound;
+		if (data.Invest || (!fast && round >= 5 && round % 3 == 2))
+		{
+			if (UIResourcesLoader.Push<TravelStore>(UIType.TravelStore, out var shop) == null) return false;
+			GameAPP.theGameStatus = (int)GameAPP.GameStatus.OpenOptions;
+			Time.timeScale = 0f;
+			shop.AdvanceRound = TravelNextRound;
+			return true;
+		}
+
+		if (!TravelBuffMenu.ShowRoundRewards(this)) return false;
+		if (!fast || Lawnf.TravelHell())
+		{
+			var canvas = GameAPP.canvas != null ? GameAPP.canvas : GameAPP.canvasUp;
+			// ShowRoundRewards pushes a new root menu as the canvas's last child.
+			if (canvas != null && canvas.transform.childCount > 0
+				&& canvas.transform.GetChild(canvas.transform.childCount - 1).TryGetComponent<TravelBuffMenu>(out var draft))
+				draft.AdvanceRoundOnCompletion(TravelNextRound);
+		}
+		return true;
 	}
 
 	private void Travel()
@@ -1279,6 +1468,26 @@ public partial class Board : MonoBehaviour
 		if (PoolEndlessStrategy.IsActive) PoolEndlessStrategy.PrepareNextRound(this);
 		GameAPP.ChangeMusic(1);
 		InitZombieList.InitZombie(GameAPP.theBoardType, GameAPP.theBoardLevel, theCurrentSurvivalRound);
+		if (GameAPP.config?.realEndless == true && (isEndless || boardTag.isEndless)
+			&& GameAPP.theBoardType == (int)LevelType.Survival && GameAPP.theBoardLevel != (int)SurvivalLevel.UltimateEndless)
+		{
+			theMaxWave = InitZombieList.theMaxWave;
+			holdOnTime = 0f;
+			newZombieWaveCountDown = 3f;
+			GameAPP.theGameStatus = (int)GameAPP.GameStatus.InGame;
+			Time.timeScale = GameAPP.gameSpeed;
+			if (PoolEndlessStrategy.IsActive) PoolEndlessStrategy.SaveCheckpoint(this);
+			else if (UsesLegacyPoolEndlessCheckpoint) SaveTheEndless();
+			else SaveMgr.SaveBoard(GameAPP.theBoardLevel);
+			var bank = InGameUI.Instance?.ShowCardBank;
+			if (bank != null && !bank.activeSelf)
+			{
+				bank.SetActive(true);
+				InGameText.Instance?.EnableText("左下角背包已开启，7.5秒后关闭", 3f);
+				StartCoroutine(CloseRoundCardBank(bank));
+			}
+			return;
+		}
 		foreach (Transform item in GameAPP.canvasUp.transform)
 		{
 			if (item.name != "Tutor")
@@ -1290,7 +1499,7 @@ public partial class Board : MonoBehaviour
 		{
 			Object.Destroy(item2.gameObject);
 		}
-		foreach (GameObject item3 in zombieArray)
+		foreach (GameObject item3 in zombieArray.ToArray())
 		{
 			if (item3 != null)
 			{
@@ -1338,6 +1547,12 @@ public partial class Board : MonoBehaviour
 		}
 	}
 
+	private System.Collections.IEnumerator CloseRoundCardBank(GameObject bank)
+	{
+		yield return new WaitForSeconds(7.5f);
+		if (bank != null && this == Instance) bank.SetActive(false);
+	}
+
 	private bool customTravelTransitionInProgress;
 
 	internal bool SaveCustomTravelCheckpoint(bool preservePrevious = true)
@@ -1358,6 +1573,7 @@ public partial class Board : MonoBehaviour
 		{
 			boardData = field,
 			travelData = travel?.data,
+			version = TravelMgr.RoundSaveVersion,
 			savedTime = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()
 		};
 	}

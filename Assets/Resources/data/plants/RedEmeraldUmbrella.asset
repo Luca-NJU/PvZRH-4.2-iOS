@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 4000
     cd: 90
-    cost: 475
+    cost: 625
   notes: 红宝石伞
   layer: Default
   categories:

@@ -44,6 +44,7 @@ namespace GameLevel
 
         protected override ChallengeLevel Level => (ChallengeLevel)200;
         public override int MaxWave => 40;
+        public override List<PlantType> PreselectCards => Enumerable.Repeat((PlantType)210, 5).ToList();
         public override string Name => "问号大战";
         public override PlantType PlantUnlockedIfPassedThisLevel => (PlantType)210;
         public override SceneType SceneType => (SceneType)2;
@@ -57,10 +58,14 @@ namespace GameLevel
         public static SpriteRenderer BeAsk(Plant plant)
         {
             if (plant == null) return null;
+            int type = plant.thePlantType;
+            if (type == 210 || type == 245 || type == 250 || type == 256 || type == 993 || type == 994) return null;
+            var existing = plant.transform.Find("QuestionMark");
+            if (existing != null) return existing.GetComponent<SpriteRenderer>();
             if (Lawnf.IsUltiPlant(plant.thePlantType))
                 TravelMgr.Instance?.data?.SetDamage((PlantType)plant.thePlantType, 1.25f);
-            foreach (var sr in plant.GetComponentsInChildren<SpriteRenderer>(true))
-                if (sr != null) sr.forceRenderingOff = false;
+            foreach (var renderer in plant.GetComponentsInChildren<Renderer>(true))
+                renderer.forceRenderingOff = true;
             var host = new GameObject("QuestionMark", typeof(SpriteRenderer));
             host.transform.SetParent(plant.transform, false);
             host.transform.position = plant.transform.position + new Vector3(0f, 0.7f, 0f);
@@ -93,7 +98,8 @@ namespace GameLevel
         public override void ReinforcePlant(Plant plant)
         {
             base.ReinforcePlant(plant);
-            SetQuality(plant);
+            var marker = BeAsk(plant);
+            if (marker != null) marker.color = SetQuality(plant);
         }
 
         public override void ReinforceZombie(Zombie zombie)
@@ -101,6 +107,8 @@ namespace GameLevel
             base.ReinforceZombie(zombie);
             if (zombie == null) return;
             Lawnf.SetZombieHealth(zombie, UnityEngine.Random.Range(0.5f, 5f));
+            foreach (var renderer in zombie.GetComponentsInChildren<Renderer>(true))
+                renderer.forceRenderingOff = true;
             var marker = new GameObject("ZombieQuestionMark", typeof(SpriteRenderer));
             marker.transform.SetParent(zombie.transform, false);
             marker.transform.position = zombie.transform.position + new Vector3(0f, 1.2f, 0f);

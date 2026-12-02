@@ -16,7 +16,7 @@ public static class Port41Round19GardenTests
 
     public static IEnumerator RunLive()
     {
-        string sandbox = Path.Combine(Application.persistentDataPath, "E22-garden-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E22-garden-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         var host = new GameObject("E22 Garden Canvas", typeof(Canvas), typeof(GraphicRaycaster));
         host.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;

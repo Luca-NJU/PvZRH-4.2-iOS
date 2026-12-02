@@ -29,10 +29,10 @@ namespace GameLevel.EventNodes
 {
     public class CreateCherryExplodeNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string column_PortName;
-        public string row_PortName;
-        public string damage_PortName;
+        public string trigger_PortName = "触发";
+        public string column_PortName = "列";
+        public string row_PortName = "行";
+        public string damage_PortName = "伤害值";
         private EventNodeBase columnSourceNode;
         private string columnSourcePort;
         private EventNodeBase rowSourceNode;
@@ -47,28 +47,24 @@ namespace GameLevel.EventNodes
         {
             var board = Board.Instance;
             if (board == null) return;
-            int column = ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, ReadInput("列", 4));
-            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, ReadInput("行", 2));
-            int damage = ReadInput(string.IsNullOrEmpty(damage_PortName) ? "damage" : damage_PortName, ReadInput("伤害", 1800));
+            int column = ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, ReadInput("列", 4));
+            int row = ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, ReadInput("行", 2));
+            int damage = ReadInput(string.IsNullOrEmpty(damage_PortName) ? "伤害值" : damage_PortName, ReadInput("伤害", 1800));
             float x = Lawnf.GetBoxXFromColumn(column);
             float y = Mouse.Instance != null ? Mouse.Instance.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row);
             board.boardAction?.CreateCherryExplode(new Vector2(x, y), row, damage: damage);
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(damage_PortName) ? "damage" : damage_PortName, PortType.Int)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column"),
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(damage_PortName) ? "伤害值" : damage_PortName, PortType.Int, legacyName: "damage")
             };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
         public override void InitializeConnections(EventNodeGraph graph)
         {
             base.InitializeConnections(graph);

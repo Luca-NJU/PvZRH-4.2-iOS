@@ -4,62 +4,124 @@ using UnityEngine;
 public class ThreeMine : ThreePeater
 {
     private bool _armed;
-    private bool _exploded;
+    [SerializeField] private float shootingCD;
+    private float shootingTimer;
     private bool IsRaised => _armed && this.GetPlantStatus() == PlantStatus.Potato_raised;
 
     protected override void Awake()
     {
         base.Awake();
-        attributeCountdown = Random.Range(14f, 16f);
+        this.SetPlantStatus(PlantStatus.Potato_waiting);
+        SetAttributeCountdown(15f);
     }
 
-    protected override GameObject SearchZombie()
+    protected override void OnUpdate(float dt)
     {
-        if (!IsRaised || _exploded || board == null || board.zombieArray == null) return null;
+        base.OnUpdate(dt);
+        if (!IsRaised || !board.boardTag.rogueShooting) return;
 
-        float origin = shadow != null ? shadow.transform.position.x : transform.position.x;
-        float entrance = IOSDisplayAdapter.UsesLetterbox
-            ? Mathf.Max(9.2f, CreateZombie.GetDefaultEntranceX(board) + 0.05f) : 9.2f;
-        foreach (GameObject item in board.zombieArray)
+        if (shootingTimer > 0f)
         {
-            if (item == null || !item.TryGetComponent<Zombie>(out var zombie)
-                || zombie.board != board || Mathf.Abs(zombie.theZombieRow - thePlantRow) > 1
-                || !SearchUniqueZombie(zombie))
-                continue;
-
-            float x = zombie.shadow != null ? zombie.shadow.transform.position.x : zombie.transform.position.x;
-            if (x > origin && x < entrance)
-                return item;
+            shootingTimer = Mathf.Max(0f, shootingTimer - dt);
+            return;
         }
-        return null;
+
+        shootingCD -= dt * this.GetAttributeSpeed();
+        if (shootingCD > 0f) return;
+
+        shootingCD = 10f;
+        shootingTimer = 5f + this.GetAttributeFloat();
     }
+
+    protected override void PlantShootUpdate()
+    {
+        if (IsRaised && shootingTimer <= 0f) base.PlantShootUpdate();
+    }
+
+    protected override int GetBulletType() => Lawnf.TravelAdvanced(AdvBuff.Shooting_三线雷质变) ? 231 : 7;
+
+    private Vector3 ShootOrigin => Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.3f));
 
     protected override GameObject FireShot()
     {
-        if (!IsRaised || _exploded || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
-            return null;
+        if (!IsRaised || shootingTimer > 0f || board == null || CreateBullet.Instance == null
+            || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return null;
 
-        Vector3 origin = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.3f, 0f));
-        float ground = board.SceneLayout?.HeightAtX(thePlantRow, origin.x) ?? Lawnf.GetBoxYFromRow(thePlantRow);
-        float shootHeight = origin.y - ground;
-        int damage = attackDamage > 0 ? attackDamage : this.CalculateAttackDamage(40);
-        GameAPP.PlaySound(Random.Range(3, 5));
-        GameObject center = null;
-        for (int row = Mathf.Max(0, thePlantRow - 1); row <= Mathf.Min(board.roadNum - 1, thePlantRow + 1); row++)
-        {
-            float y = (board.SceneLayout?.HeightAtX(row, origin.x) ?? Lawnf.GetBoxYFromRow(row)) + shootHeight;
-            GameObject projectile = Port41BulletHelper.SpawnBullet(origin.x, y, row, 7, 0, damage);
-            if (projectile != null && projectile.TryGetComponent<Bullet>(out var bullet))
-                bullet.fromType = (MixData.PlantType)thePlantType;
-            if (row == thePlantRow)
-                center = projectile;
-        }
+        Vector3 origin = ShootOrigin + Vector3.right * 0.1f;
+        var center = SpawnShot(origin, thePlantRow, BulletMoveWay.MoveRight, attackDamage);
+        if (thePlantRow > 0)
+            SpawnAdjacentShot(origin, thePlantRow - 1);
+        if (thePlantRow < board.roadNum - 1)
+            SpawnAdjacentShot(origin, thePlantRow + 1);
+        if (thePlantRow == 0 || thePlantRow == board.roadNum - 1)
+            Invoke(nameof(FireExtraShot), 0.2f);
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
         return center;
+    }
+
+    private void SpawnAdjacentShot(Vector3 origin, int row)
+    {
+        if (board.SceneLayout != null)
+            origin.y += board.SceneLayout.HeightAtX(row, origin.x) - board.SceneLayout.HeightAtX(thePlantRow, origin.x);
+        else
+            origin.y += Lawnf.GetBoxYFromRow(row) - Lawnf.GetBoxYFromRow(thePlantRow);
+        SpawnShot(origin, row, BulletMoveWay.MoveRight_threePeater, attackDamage);
+    }
+
+    private void FireExtraShot()
+    {
+        if (IsRaised && thePlantHealth > 0 && CreateBullet.Instance != null)
+            SpawnShot(ShootOrigin + Vector3.right * 0.1f, thePlantRow, BulletMoveWay.MoveRight, attackDamage);
+    }
+
+    protected override void FixedUpdate()
+    {
+        base.FixedUpdate();
+        if (!IsRaised || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+
+        Vector3 origin = ShootOrigin;
+        foreach (var hit in Physics2D.RaycastAll(origin, Vector2.right, Mathf.Infinity, zombieLayer))
+        {
+            if (!BulletHitFilter.TryResolveZombie(hit.collider, out var zombie)
+                || zombie.board != board || zombie.theZombieRow != thePlantRow
+                || !BulletHitFilter.CanHitGroundZombie(zombie)) continue;
+
+            float x = shadow != null ? shadow.transform.position.x : transform.position.x;
+            float targetX = zombie.shadow != null ? zombie.shadow.transform.position.x : zombie.transform.position.x;
+            thePlantAttackInterval = 0.3f + 1.2f * Mathf.Clamp01(Mathf.Abs(targetX - x) / 10f);
+            break;
+        }
+
+        if (shootingTimer <= 0f || CreateBullet.Instance == null) return;
+
+        int damage = (int)(attackDamage * this.GetAttributeSpeed());
+        float angle = 45f * Mathf.Sin(2f * Mathf.PI * shootingTimer);
+        SpawnShot(origin, thePlantRow, BulletMoveWay.MoveRight, damage);
+        SpawnShot(origin, thePlantRow, BulletMoveWay.Free, damage, angle);
+        SpawnShot(origin, thePlantRow, BulletMoveWay.Free, damage, -angle);
+        GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f);
+    }
+
+    private GameObject SpawnShot(Vector3 origin, int row, BulletMoveWay moveWay, int damage, float angle = 0f)
+    {
+        GameObject shot = CreateBullet.Instance.SetBullet(origin.x, origin.y, row, GetBulletType(), (int)moveWay);
+        if (shot == null || !shot.TryGetComponent<Bullet>(out var bullet)) return shot;
+
+        bullet.Damage = damage;
+        bullet.fromType = (MixData.PlantType)thePlantType;
+        bullet.parentPlant = gameObject;
+        if (moveWay == BulletMoveWay.Free)
+        {
+            bullet.OnMoveWayChanged(moveWay);
+            shot.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            bullet.currentDireciton = shot.transform.right;
+        }
+        return shot;
     }
 
     private void OnTriggerStay2D(Collider2D collision)
     {
-        if (!IsRaised || _exploded || board == null || GameAPP.theGameStatus != 0
+        if (!IsRaised || shootingTimer > 0f || board == null || GameAPP.theGameStatus != 0
             || !this.IsPlantActive() || !BulletHitFilter.TryResolveZombie(collision, out var zombie)
             || zombie.board != board || zombie.theZombieRow != thePlantRow
             || !BulletHitFilter.CanHitGroundZombie(zombie))
@@ -70,7 +132,7 @@ public class ThreeMine : ThreePeater
 
     public override void AttributeEvent()
     {
-        if (_armed || _exploded || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
+        if (_armed || board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive())
             return;
 
         _armed = true;
@@ -84,32 +146,47 @@ public class ThreeMine : ThreePeater
             this.SetPlantStatus(PlantStatus.Potato_raised);
         }
         GameAPP.PlaySound(48, 0.5f, 1f);
-        ParticleManager.Instance?.SetParticle(9, transform.position, thePlantRow);
+        Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+        ParticleManager.Instance?.Spawn(ParticleType.PotatoRise, position, thePlantRow);
     }
 
     public virtual void Explode()
     {
-        if (_exploded || board == null) return;
-        _exploded = true;
-        if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(8, transform.position, thePlantRow);
-        GameAPP.PlaySound(47, 0.5f, 1f);
-        ScreenShake.TriggerShake(0.1f);
-        var damaged = new HashSet<Zombie>();
-        foreach (var contact in Physics2D.OverlapCircleAll(transform.position, 2.2f, zombieLayer))
-        {
-            if (!BulletHitFilter.TryResolveZombie(contact, out var zombie) || zombie.board != board
-                || zombie.theZombieRow != thePlantRow || !BulletHitFilter.CanHitGroundZombie(zombie)
-                || !damaged.Add(zombie))
-                continue;
+        if (!IsRaised || board == null) return;
+        _armed = false;
+        this.SetPlantStatus(PlantStatus.Potato_rising);
+        if (anim != null && anim.runtimeAnimatorController != null)
+            anim.SetTrigger("down");
+        SetAttributeCountdown(board.boardTag.rogueShooting ? 3f : 15f);
 
-            zombie.TakeSourcedDamage(DamageType.Explode, 1800, (MixData.PlantType)thePlantType);
+        Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+        ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, position, 11);
+        GameAPP.PlaySound(47, 0.5f, 1f);
+        ScreenShake.TriggerShake(0.15f);
+        int damage = 180 * attackDamage;
+        var hit = new HashSet<Zombie>();
+        foreach (var collider in Physics2D.OverlapCircleAll(position, 1f, zombieLayer))
+        {
+            if (!BulletHitFilter.TryResolveZombie(collider, out var zombie) || zombie.board != board
+                || zombie.theZombieRow != thePlantRow || zombie.isMindControlled || !zombie.Alive
+                || (ZombieStatus)zombie.theStatus is ZombieStatus.Flying or ZombieStatus.Imp_fly
+                || !hit.Add(zombie)) continue;
+
+            zombie.TakeSourcedDamage(DamageType.Explode, damage, (MixData.PlantType)thePlantType);
+            zombie.KnockBack(1f);
         }
-        Die();
+    }
+
+    public override void TakeDamage(int damage)
+    {
+        if (!_armed || damage <= 0) base.TakeDamage(damage);
     }
 
     public override void Crashed()
     {
-        if (TravelRoguePlant.HasCrushProtection(this)) return;
+        if (isCrashed || TravelRoguePlant.HasCrushProtection(this)) return;
+        isCrashed = true;
         Explode();
+        Die();
     }
 }

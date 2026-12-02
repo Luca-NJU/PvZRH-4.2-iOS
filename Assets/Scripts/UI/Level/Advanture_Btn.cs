@@ -87,6 +87,7 @@ public class Advanture_Btn : MonoBehaviour
 			break;
 		default:
 			CursorChange.SetDefaultCursor();
+			if (levelType == (int)LevelType.TowerLevel && !TowerWindowCheck.IsUnlocked(buttonNumber)) return;
 			var owner = GetComponentInParent<BaseMenu>();
 			UIMgr.EnterGame(levelType, buttonNumber, owner != null ? owner.gameObject : null);
 			break;

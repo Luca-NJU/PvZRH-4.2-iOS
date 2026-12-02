@@ -14,7 +14,6 @@ using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
 using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
 using PlantType = MixData.PlantType;
 using Towards = Corner.Towards;
@@ -54,7 +53,7 @@ public class PlantInfoWindow : BaseWindow
     public PlantInfoWindow()
     {
     }
-public void InitText()
+    public void InitText()
     {
         if (equipment != null && equipment.data != null)
         {
@@ -72,28 +71,28 @@ public void InitText()
             SetDescription($"植物：{pName}\n品质：{lvl}\n成长阶段：{plant.stage}/3  培养：{plant.cultivateLevel}/6\n估值：{price} 币");
         }
     }
-public override void OnAnimOver()
+    public override void OnAnimOver()
     {
         base.OnAnimOver();
+        RefreshPreview();
+    }
+
+    private void RefreshPreview()
+    {
         if (equipment != null && equipment.data != null)
         {
-            if (show != null) Destroy(show);
-            var go = GardenEquipment.SetEquipmentPreviewWithShadow(equipment.data.theEquipmentType);
-            if (go != null)
-            {
-                Transform parent = axis != null ? axis : transform;
-                go.transform.SetParent(parent, true);
-                go.transform.position = parent.position;
-                if (go.TryGetComponent<SortingGroup>(out var sg)) sg.sortingLayerName = "UI";
-                show = go;
-            }
-            return;
+            var portrait = equipment.preview?.GetComponentInChildren<SpriteRenderer>(true)?.sprite
+                ?? equipment.main?.GetComponentInChildren<SpriteRenderer>(true)?.sprite;
+            SetPreviewSprite(portrait);
         }
-        if (plant != null)
+        else if (plant != null)
             SetPlant(plant.thePlantType);
+        else
+            SetPreviewSprite(null);
     }
     protected override void Start()
     {
         InitText();
+        RefreshPreview();
     }
 }

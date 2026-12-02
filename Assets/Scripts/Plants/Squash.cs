@@ -26,13 +26,8 @@ public class Squash : Plant
         if (isJump || anim == null || anim.speed == 0f || board == null || shadow == null)
             return;
 
-        BoardGrid grid = board.gridSystem?.GetGrid(thePlantColumn, thePlantRow);
-        if (grid != null && grid.boxType != BoxType.Water)
-        {
-            foreach (Plant plant in grid.plants)
-                if (plant != null && plant.thePlantType == (int)MixData.PlantType.SquashPumpkin)
-                    return;
-        }
+        if (LittleSquashSummoner.IsBound(this))
+            return;
         SquashUpdate();
     }
 

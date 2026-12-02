@@ -34,9 +34,16 @@ public class MachineNut : WallNut
 
     public override void DieEvent(DieReason reason = DieReason.Default)
     {
-        if (this == null) return;
-        if (board != null) new BoardAction(board).CreateFireLine(thePlantRow, 1800);
-        GameAPP.PlaySound(57, 0.5f, 1f);
+        if (this == null || board == null) return;
+        if (machineType == 1)
+        {
+            Vector2 pos = shadow != null ? (Vector2)shadow.transform.position : (Vector2)transform.position;
+            board.boardAction.CreateFreeze(pos + Vector2.up * 0.5f, 4f, true, 0);
+        }
+        else if (machineType == 2)
+        {
+            board.boardAction.CreateFireLine(thePlantRow, 1800, fromType: thePlantType);
+        }
     }
 
     public override void InfluenceByIceShroom()

@@ -201,6 +201,8 @@ MonoBehaviour:
   axis: {fileID: 0}
   theRow: 0
   theDamage: 0
+  sourceAttackDamage: 0
+  sourcePlant: {fileID: 0}
   thePlantType: 0
   board: {fileID: 0}
   maxCrashCount: 0

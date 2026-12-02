@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class CreateParticleNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string row_PortName;
-        public string column_PortName;
+        public string trigger_PortName = "触发";
+        public string row_PortName = "行";
+        public string column_PortName = "列";
         private EventNodeBase rowSourceNode;
         private string rowSourcePort;
         private EventNodeBase columnSourceNode;
@@ -42,10 +42,10 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int r = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, 0);
-            int c = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, 0);
+            int r = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, 0);
+            int c = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, 0);
             var board = Board.Instance;
-            if (board != null && r >= 0 && r < board.roadNum && c >= 0 && c < board.columnNum)
+            if (board?.gridSystem?.GetGrid(c, r) != null)
             {
                 var manager = ParticleManager.Instance;
                 if (manager == null)
@@ -56,18 +56,22 @@ namespace GameLevel.EventNodes
                 {
                     Vector2 position = board.SceneLayout?.CellToWorld(c, r)
                         ?? new Vector2(Lawnf.GetBoxXFromColumn(c), Lawnf.GetBoxYFromRow(r));
-                    manager.SetParticle(ParticleType.PeaSplat, position, r);
+                    manager.SetParticle(ParticleType.RandomCloud, position, r);
                 }
             }
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Trigger, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column")
+            };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
+            return Array.Empty<PortDefinition>();
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

@@ -8,11 +8,7 @@ public class UltimateGargantuar : SuperGargantuar
         base.Awake();
     }
 
-    protected override void Update()
-    {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-    }
+    public override void Tick(float dt) => base.Tick(dt);
 
     public override void SetImps()
     {
@@ -44,7 +40,8 @@ public class UltimateGargantuar : SuperGargantuar
         base.Start();
         foreach (var z in Lawnf.GetAllZombies(board))
         {
-        if (z != null && z != this && z.theStatus != 1) z.ModifyArmor(500f);
+            if (z != null && z.theStatus != 1 && !z.isMindControlled)
+                z.ModifyArmor(ArmorBonus.UltimateGargantuar, 500f);
         }
     }
 
@@ -60,21 +57,47 @@ public class UltimateGargantuar : SuperGargantuar
 
     protected override void DieEvent()
     {
+        bool anotherAlive = false;
         foreach (var z in Lawnf.GetAllZombies(board))
         {
-            if (z != null && z.theStatus != 1) z.ModifyArmor(300f);
+            if (z is UltimateGargantuar ug && ug != this && ug.theStatus != 1 && !ug.isMindControlled)
+            {
+                anotherAlive = true;
+                break;
+            }
         }
-        if (!isMindControlled && CreateZombie.Instance != null && Board.Instance != null)
-            CreateZombie.Instance.SpawnCombatZombie(theZombieRow, 44, transform.position.x, mindControlled: false);
+        if (!anotherAlive)
+        {
+            foreach (var z in Lawnf.GetAllZombies(board))
+            {
+                if (z != null && z.theStatus != 1)
+                    z.ModifyArmor(ArmorBonus.UltimateGargantuar, 0f);
+            }
+        }
+        if (!isMindControlled && Lawnf.TravelDebuff(3001) && CreateZombie.Instance != null && Board.Instance != null)
+        {
+            var bossGo = CreateZombie.Instance.SetZombie(0, 44, 0f, false);
+            if (bossGo != null && bossGo.TryGetComponent<Zombie>(out var boss))
+            {
+                boss.theHealth = 450000;
+                boss.theMaxHealth = 450000;
+                boss.InitHealth();
+            }
+        }
     }
 
-    public virtual void AnimCrash()
+    public override void AnimCrash()
     {
-        foreach (var c in Physics2D.OverlapCircleAll(transform.position, 2.2f))
+        base.AnimCrash();
+        if (!isMindControlled || board == null || !board.boardTag.isTowerDefense || theAttackDamage <= 0)
+            return;
+
+        Vector3 center = shoot != null ? shoot.position : transform.position;
+        int damage = Mathf.Max(1, theAttackDamage * level / 5);
+        foreach (var c in Physics2D.OverlapCircleAll(center, theAttackDamage * 0.5f))
         {
-            if (c != null && c.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z) && isMindControlled)
-                z.TakeDamage(0, 1200);
+            if (c != null && c.TryGetComponent<Zombie>(out var z) && !z.isMindControlled && Lawnf.InLandStatus(z))
+                z.TakeDamage(0, damage);
         }
-        TriggerBossCrush();
     }
 }

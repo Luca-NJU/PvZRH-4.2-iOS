@@ -31,7 +31,7 @@ public class SuperGatlingFume : PeaFume
     public virtual void AddDamage()
     {
         if (board == null) return;
-        int baseDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 60);
+        int baseDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 60);
         int bonusDmg = Lawnf.TravelUltimate(51) ? Lawnf.MultiplyPercent(baseDmg, 150) : Lawnf.MultiplyPercent(baseDmg, 120);
         Vector3 pos = transform.position + new Vector3(0.45f, 0.35f, 0f);
         for (int i = 0; i < 3; i++)
@@ -41,11 +41,11 @@ public class SuperGatlingFume : PeaFume
             SuperShoot(ang, spd, pos.x + Random.Range(-0.1f, 0.2f), pos.y + Random.Range(-0.15f, 0.15f), BulletMoveWay.Free, bonusDmg);
         }
     }
-    public virtual void AnimShoot2() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 9, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
+    public virtual void AnimShoot2() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40); Transform _portTr = transform.Find("Shoot") ?? transform.Find("shoot"); Vector3 _portOrig = _portTr != null ? _portTr.position : (transform.position + new Vector3(0.45f, 0.35f, 0f)); Port41BulletHelper.SpawnBullet(_portOrig.x, _portOrig.y, thePlantRow, 9, 0, _portDmg); GameAPP.PlaySound(Random.Range(3, 5), 0.5f, 1f); } } }
     public virtual Bullet Shoot2()
     {
         if (board == null) return null;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 55);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 55);
         Transform sTr = shoot2 != null ? shoot2 : (shoot != null ? shoot : transform);
         Vector3 pos = sTr.position;
         GameObject go = Port41BulletHelper.SpawnBullet(pos.x, pos.y, thePlantRow, 9, 0, dmg);

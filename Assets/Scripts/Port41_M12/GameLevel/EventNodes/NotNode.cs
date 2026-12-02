@@ -6,20 +6,20 @@ namespace GameLevel.EventNodes
     {
         public NotNode() { }
 
-        public string input_PortName;
-        public string output_PortName;
+        public string input_PortName = "输入";
+        public string output_PortName = "输出";
 
-        private string ValuePort => string.IsNullOrEmpty(input_PortName) ? "input" : input_PortName;
-        private string ResultPort => string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName;
+        private string ValuePort => string.IsNullOrEmpty(input_PortName) ? "输入" : input_PortName;
+        private string ResultPort => string.IsNullOrEmpty(output_PortName) ? "输出" : output_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(ValuePort, PortType.Bool)
+            InputPort(ValuePort, PortType.Bool, legacyName: "input")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(ResultPort, PortType.Bool)
+            OutputPort(ResultPort, PortType.Bool, legacyName: "output")
         };
 
         public override T GetPortValue<T>(string portName, T defaultValue) =>

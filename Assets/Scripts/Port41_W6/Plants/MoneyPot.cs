@@ -5,13 +5,21 @@ public class MoneyPot : Pot
 {
     protected override void Update()
     {
-        base.Update();
-        if (board != null && GameAPP.theGameStatus == 0) MarigoldUpdate();
+        Tick(Time.deltaTime);
     }
 
-    public virtual void MarigoldUpdate()
+    public override void Tick(float dt)
     {
-        thePlantProduceCountDown -= Time.deltaTime;
+        base.Tick(dt);
+        if (board != null && GameAPP.theGameStatus == 0 && thePlantHealth > 0 && this.IsPlantActive())
+            MarigoldUpdate(dt);
+    }
+
+    public virtual void MarigoldUpdate() => MarigoldUpdate(Time.deltaTime);
+
+    private void MarigoldUpdate(float dt)
+    {
+        thePlantProduceCountDown -= dt;
         if (thePlantProduceCountDown > 0f) return;
         thePlantProduceCountDown = ProductionInterval();
         StartCoroutine(Bright());
@@ -35,7 +43,7 @@ public class MoneyPot : Pot
         SetBrightness(gameObject, 1f);
     }
 
-    public virtual void Produce() => Drop((int)ItemType.SmallSilverCoin);
+    public virtual void Produce() => Drop(thePlantType == (int)MixData.PlantType.GoldPot ? (int)ItemType.GoldCoin : (int)ItemType.SilverCoin);
 
     protected void Drop(int itemType)
     {

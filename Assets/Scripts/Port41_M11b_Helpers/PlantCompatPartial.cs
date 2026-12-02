@@ -10,6 +10,17 @@ public partial class Plant : MonoBehaviour
     internal int firstFusionParent = -1;
     internal int secondFusionParent = -1;
     public bool isCaltrop => TypeMgr.IsCaltrop(thePlantType);
+    public Team Team => Team.Player;
+    public int theStatus => thePlantHealth <= 0 ? 1 : 0;
+    public bool IsCrashedState => isCrashed;
+    internal bool IsRetiring => retirementStarted;
+    public bool HasBuff(EffectType buff) => this.GetEffects().ContainsKey(buff);
+    public bool TryGetPumpkin(out Plant pumpkin)
+    {
+        pumpkin = GetProtectingPumpkin();
+        return pumpkin != null;
+    }
+    public bool CanHitUniqueZombie(Zombie zombie) => SearchUniqueZombie(zombie);
     public virtual void TakeDamage(int damage, int damageType) => TakeDamage(damage);
     protected Zombie currentCrashAttacker;
     public void Crashed(Zombie attacker)
@@ -42,8 +53,13 @@ public partial class Plant : MonoBehaviour
     }
 
     private readonly Dictionary<PlantSpeedAdder, float> _speedAdders = new Dictionary<PlantSpeedAdder, float>();
-    private float _tempDamageExpireTime;
-    private float _tempDamageValue;
+    private readonly Dictionary<PlantDamageAdder, TemporaryDamage> temporaryDamage = new();
+
+    private sealed class TemporaryDamage
+    {
+        internal readonly float Amount;
+        internal TemporaryDamage(float amount) { Amount = amount; }
+    }
 
     public void AddSpeed(float value)
     {
@@ -122,19 +138,17 @@ public partial class Plant : MonoBehaviour
 
     private bool FindPineFunrce()
     {
-        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
-            if (p != null && (p.thePlantType == 1029 || p.thePlantType == 1044)) return true;
+        foreach (var plant in Lawnf.Get3x3Plants(thePlantColumn, thePlantRow))
+        {
+            if (plant == null || plant.board != board) continue;
+            if (plant is AdvancedFurnuce || (plant.thePlantType == (int)MixData.PlantType.PineFurnace
+                && plant.thePlantColumn == thePlantColumn && plant.thePlantRow == thePlantRow))
+                return true;
+        }
         return false;
     }
 
-    protected virtual int GetDamage(int damage)
-    {
-        float mult = this.GetDamageMultiplier();
-        if (TravelMgr.Instance != null && TravelMgr.Instance.DamageAmplification > 0f)
-            mult += TravelMgr.Instance.DamageAmplification;
-        if (Lawnf.TravelAdvanced(AdvBuff.强力打击)) mult += 0.2f;
-        return Mathf.RoundToInt(damage * Mathf.Max(0.1f, mult));
-    }
+    protected virtual int GetDamage(int damage) => ComputeBaseIncomingDamage(damage);
 
     public virtual void GetShield(float value) => EvoCompatExtensions.GetShield(this, value);
 
@@ -143,6 +157,7 @@ public partial class Plant : MonoBehaviour
 
     public void InitText()
     {
+        RefreshWheatTint();
         UpdateText();
         if (board != null && board.showPlantHealth > 0)
         {
@@ -206,19 +221,21 @@ public partial class Plant : MonoBehaviour
 
     public void ModifyTempDamage(PlantDamageAdder index, float value, float during, bool stack = true)
     {
-        _tempDamageValue = stack ? _tempDamageValue + value : value;
-        _tempDamageExpireTime = Time.time + Mathf.Max(0.1f, during);
-        ModifyDamage(index, _tempDamageValue, false);
-        RefreshTempDamage(index, _tempDamageValue, during);
+        if (stack && temporaryDamage.TryGetValue(index, out var previous)) value += previous.Amount;
+        var effect = new TemporaryDamage(value);
+        temporaryDamage[index] = effect;
+        ModifyDamage(index, value, false);
+        ExpireTemporaryDamage(index, effect, during).Forget();
     }
 
-    private async void RefreshTempDamage(PlantDamageAdder index, float value, float during)
+    private async UniTask ExpireTemporaryDamage(PlantDamageAdder index, TemporaryDamage effect, float during)
     {
-        await UniTask.Delay(TimeSpan.FromSeconds(Mathf.Max(0.05f, during)));
-        if (this != null && Time.time >= _tempDamageExpireTime - 0.02f)
+        if (await UniTask.Delay(TimeSpan.FromSeconds(Mathf.Max(.1f, during)),
+            cancellationToken: this.GetCancellationTokenOnDestroy()).SuppressCancellationThrow()) return;
+        if (temporaryDamage.TryGetValue(index, out var active) && ReferenceEquals(active, effect))
         {
+            temporaryDamage.Remove(index);
             ModifyDamage(index, 0f, false);
-            _tempDamageValue = 0f;
         }
     }
 
@@ -265,7 +282,53 @@ public partial class Plant : MonoBehaviour
     }
 
     private void SetAttributeCountdownValue(float value) => attributeCountdown = Mathf.Max(0f, value);
-    public void SetWheat() => isFromWheat = true;
+
+    // PC v4.2 uses this color in its Wheat material.
+    private static readonly Color WheatTint = new Color32(249, 209, 150, 255);
+    private List<(SpriteRenderer renderer, Color original)> wheatSpriteColors;
+
+    public void SetWheat()
+    {
+        isFromWheat = true;
+        RefreshWheatTint();
+    }
+
+    private void LateUpdate() => RefreshWheatTint();
+
+    private void RefreshWheatTint()
+    {
+        bool tint = isFromWheat && GameAPP.config?.wheatColor == true;
+        if (wheatSpriteColors == null)
+        {
+            if (!tint) return;
+            wheatSpriteColors = new List<(SpriteRenderer, Color)>();
+            foreach (var renderer in GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                if (shadow == null || !renderer.transform.IsChildOf(shadow.transform))
+                    wheatSpriteColors.Add((renderer, renderer.color));
+            }
+        }
+
+        for (int i = 0; i < wheatSpriteColors.Count; i++)
+        {
+            var (renderer, original) = wheatSpriteColors[i];
+            if (renderer == null) continue;
+            Color current = renderer.color;
+            original.a = current.a;
+            if (current == original * WheatTint)
+            {
+                if (!tint) renderer.color = original;
+            }
+            else if (tint)
+            {
+                wheatSpriteColors[i] = (renderer, current);
+                renderer.color = current * WheatTint;
+            }
+        }
+
+        if (!tint) wheatSpriteColors = null;
+    }
+
     protected virtual bool Shootable() => GameAPP.theGameStatus == 0 && thePlantHealth > 0;
     public virtual bool SuperSkill()
     {
@@ -288,11 +351,7 @@ public partial class Plant : MonoBehaviour
     public void TryBeActive(bool force = false)
     {
         if (!force && GameAPP.theGameStatus != 0) return;
-        if (FindPineFunrce())
-        {
-            Recover(Mathf.Max(5, thePlantMaxHealth / 20));
-            AddSpeed(0.05f);
-        }
+        if (FindPineFunrce()) return;
         if (board != null && GameAPP.particlePrefab[11] != null)
         {
             UnityEngine.Object.Instantiate(GameAPP.particlePrefab[11], transform.position, Quaternion.identity, board.transform);
@@ -304,22 +363,40 @@ public partial class Plant : MonoBehaviour
 
     public bool TryProtectByCaltropPumpkin(Zombie attacker)
     {
-        foreach (var p in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+        if (board == null || this is not (Caltrop or CaltropPot or CornCaltrop or CaltropNut)) return false;
+
+        foreach (var protector in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
         {
-            if (p != null && TypeMgr.IsPumpkin(p.thePlantType) && TypeMgr.IsCaltrop(p.thePlantType))
-            {
-                if (attacker != null && attacker.theStatus != 1)
-                    attacker.TakeDamage(0, 20);
-                return true;
-            }
+            if (protector == null || protector.board != board || protector.retirementStarted
+                || protector.thePlantHealth <= 0 || protector.thePlantType != (int)MixData.PlantType.CaltropPumpkin)
+                continue;
+
+            protector.Crashed(attacker);
+            return true;
         }
         return false;
     }
 
+    internal void TakeSharedTallNutDamage(int damage)
+    {
+        bool wasRedirected = receivingRedirectedDamage;
+        receivingRedirectedDamage = true;
+        try
+        {
+            TakeDamage(damage, (int)DamageType.UltimateTallNutAll);
+        }
+        finally
+        {
+            receivingRedirectedDamage = wasRedirected;
+        }
+        FlashOnce();
+    }
+
     protected virtual void UpdateAttackCountDown()
     {
-        if (thePlantAttackCountDown > 0f)
-            thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown - Time.deltaTime * Mathf.Max(0.1f, thePlantSpeed));
+        if (thePlantAttackCountDown <= 0f) return;
+        UpdateAttackCountDown(Time.deltaTime);
+        thePlantAttackCountDown = Mathf.Max(0f, thePlantAttackCountDown);
     }
 
     private void UpdateStarIcon()

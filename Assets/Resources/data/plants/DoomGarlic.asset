@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 300
     cd: 30
-    cost: 150
+    cost: 175
   notes: 毁灭大蒜
   layer: Default
   categories: []

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -71,6 +72,7 @@ namespace GameLevel.Scene
                     var rod = background.GetComponentInChildren<BilliardRod>(true);
                     if (rod != null && rod.line != null) rod.line.sortingLayerName = "up";
                 }
+                if (type == SceneType.LavaBeach) PlaceBeachLava(board);
                 BindWeather(board);
                 var camera = Camera.main;
                 if (camera != null)
@@ -198,10 +200,27 @@ namespace GameLevel.Scene
                     if (central) return BoxType.Water;
                     break;
                 case SceneType.LavaPool:
-                    if (central) return BoxType.Lava;
-                    break;
+                    return central ? BoxType.Water : BoxType.Roof;
             }
             return roof ? BoxType.Roof : BoxType.Grass;
+        }
+
+        private static void PlaceBeachLava(Board board)
+        {
+            var cells = new List<Vector2Int>();
+            for (int c = 0; c < board.columnNum; c++)
+                for (int r = 0; r < board.roadNum; r++)
+                    cells.Add(new Vector2Int(c, r));
+
+            for (int i = 0; i < 10 && cells.Count > 0; i++)
+            {
+                int index = UnityEngine.Random.Range(0, cells.Count);
+                var cell = cells[index];
+                cells.RemoveAt(index);
+                var tile = GridItem.SetGridItem(cell.x, cell.y, (GridItemType)25);
+                if (tile != null)
+                    tile.transform.position = board.SceneLayout.CellToWorld(cell.x, cell.y) + Vector2.up * 0.5f;
+            }
         }
 
         private static void PrepareFloorOrder(Transform board, BoardSceneLayout layout)
@@ -294,7 +313,107 @@ namespace GameLevel.Scene
                     }
                 }
             }
-            public override void SceneSetting(Board board) => board.ApplySceneLayout(CreateLayout(type, board.gameObject));
+            public override void SceneSetting(Board board)
+            {
+                board.ApplySceneLayout(CreateLayout(type, board.gameObject));
+                if (type != SceneType.LavaPool) return;
+                board.theSun = 300;
+                board.boardTag.disableMower = true;
+                foreach (var grid in board.EnsureGridSystem().viewable)
+                    grid.lavaWater = grid.boxType == BoxType.Water;
+                if (!board.TryGetComponent<LavaPoolEnvironment>(out _))
+                    board.gameObject.AddComponent<LavaPoolEnvironment>();
+            }
+        }
+    }
+
+    internal sealed class LavaPoolEnvironment : MonoBehaviour
+    {
+        private const float EruptionInterval = 60f;
+        private Board board;
+        private float damageTimer;
+        private float eruptionTimer = EruptionInterval;
+        private Coroutine eruption;
+
+        private void Awake() => board = GetComponent<Board>();
+        private void OnEnable() => EventManager.AddListener(GameEvent.OnIceShroom, CancelEruption, this);
+        private void OnDisable()
+        {
+            EventManager.RemoveListener(GameEvent.OnIceShroom, CancelEruption);
+            CancelEruption();
+        }
+
+        private void CancelEruption()
+        {
+            if (eruption == null) return;
+            StopCoroutine(eruption);
+            eruption = null;
+            eruptionTimer = EruptionInterval;
+        }
+
+        private bool ActiveLawn => board != null && board == Board.Instance && !board.over
+            && board.SceneLayout?.Type == SceneType.LavaPool;
+
+        private void Update()
+        {
+            if (!ActiveLawn || GameAPP.theGameStatus != (int)GameAPP.GameStatus.InGame || Time.deltaTime <= 0f) return;
+            damageTimer -= Time.deltaTime;
+            if (damageTimer <= 0f)
+            {
+                damageTimer += 1f;
+                foreach (var plant in Lawnf.GetAllPlants(board))
+                    if (board.gridSystem.GetGrid(plant.thePlantColumn, plant.thePlantRow)?.lavaWater == true)
+                        DamagePlant(plant, 30);
+                foreach (var zombie in Lawnf.GetAllZombies(board))
+                    if (board.gridSystem.GetGrid(0, zombie.theZombieRow)?.lavaWater == true)
+                        DamageZombie(zombie, 30);
+            }
+            eruptionTimer -= Time.deltaTime;
+            if (eruptionTimer > 0f || eruption != null) return;
+            eruptionTimer = EruptionInterval;
+            var cells = board.gridSystem.viewable.Where(grid => grid.lavaWater).ToList();
+            if (cells.Count != 0)
+                eruption = StartCoroutine(Erupt(cells[UnityEngine.Random.Range(0, cells.Count)]));
+        }
+
+        private IEnumerator Erupt(BoardGrid cell)
+        {
+            Vector2 position = board.SceneLayout.CellToWorld(cell.theColumn, cell.theRow) + Vector2.up * 0.5f;
+            ParticleManager.Instance?.SetParticle(ParticleType.LavaPreExplode, position);
+            yield return new WaitForSeconds(9.2f);
+            if (ActiveLawn)
+            {
+                GameAPP.PlaySound(39);
+                yield return new WaitForSeconds(0.8f);
+                if (ActiveLawn)
+                {
+                    GameAPP.PlaySound(40);
+                    ScreenShake.TriggerShake(0.15f);
+                    ParticleManager.Instance?.SetParticle(ParticleType.LavaBigExplosion, position);
+                    foreach (var plant in Lawnf.Get3x3Plants(cell.theColumn, cell.theRow))
+                        DamagePlant(plant, 1800);
+                    var hits = new HashSet<Zombie>();
+                    foreach (var hit in Physics2D.OverlapCircleAll(position, 2f, LayerMask.GetMask("Zombie", "Plant")))
+                    {
+                        var zombie = hit.GetComponentInParent<Zombie>();
+                        if (zombie != null && zombie.board == board && hits.Add(zombie)) DamageZombie(zombie, 1800);
+                    }
+                }
+            }
+            eruption = null;
+        }
+
+        private static void DamagePlant(Plant plant, int damage)
+        {
+            if (plant == null || plant.isFly || TypeMgr.IsFirePlant((MixData.PlantType)plant.thePlantType)) return;
+            plant.TakeDamage(damage);
+            plant.FlashOnce();
+        }
+
+        private static void DamageZombie(Zombie zombie, int damage)
+        {
+            if (zombie == null || zombie.theStatus == (int)ZombieStatus.Flying || zombie.theStatus == (int)ZombieStatus.Dying) return;
+            zombie.TakeDamage((int)DamageType.NormalAll, damage);
         }
     }
 }

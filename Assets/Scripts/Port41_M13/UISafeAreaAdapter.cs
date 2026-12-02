@@ -17,9 +17,12 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
     private Rect previousSafeArea;
     private Vector2 previousResolution;
     private Vector2 previousParentSize;
+    private bool previousProjectedValid;
+    private bool previousUsesLetterbox;
     private Vector2 hitTestResolution;
     private float hitTestScale;
     private bool hasLayout;
+    private bool wasAnimatingEntrance;
     private bool hasHitGeometry;
     private bool fitInteractiveGeometry = true;
     private RectTransform menuBackdrop;
@@ -75,8 +78,31 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
 
     private void OnDisable() => IOSDisplayAdapter.SafeAreaChanged -= Refresh;
 
+    private bool HasUnsettledEntrance()
+    {
+        if (!Application.isPlaying) return false;
+        if (GetComponent<MainMenu>() == null && GetComponent<BaseMenu>() == null) return false;
+        if (!TryGetComponent<Animator>(out var anim) || !anim.isActiveAndEnabled || anim.runtimeAnimatorController == null)
+            return false;
+        if (anim.IsInTransition(0)) return true;
+        AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(0);
+        return state.normalizedTime < 1f && (state.IsName("enter") || state.IsName("Enter")
+            || state.IsName("Base Layer.enter") || state.IsName("Base Layer.Enter")
+            || state.IsName("ShopEnter") || state.IsName("Base Layer.ShopEnter"));
+    }
+
     private void LateUpdate()
     {
+        if (GetComponent<MainMenu>() != null || GetComponent<BaseMenu>() != null)
+        {
+            if (HasUnsettledEntrance())
+                wasAnimatingEntrance = true;
+            else if (wasAnimatingEntrance)
+            {
+                wasAnimatingEntrance = false;
+                hasLayout = false;
+            }
+        }
         Refresh();
         Canvas canvas = GetComponentInParent<Canvas>();
         if (canvas == null) return;
@@ -169,24 +195,31 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
             hasLayout = false;
         }
 
+        Vector4 inset = IOSDisplayAdapter.ComputeNormalizedSafePadding(safeArea, width, height);
+        Vector2 min = new Vector2(inset.x, inset.y);
+        Vector2 max = new Vector2(1f - inset.z, 1f - inset.w);
+        Vector2 projectedMin = Vector2.zero;
+        Vector2 projectedMax = Vector2.one;
+        bool projectedValid = projectFromScreen && IOSDisplayAdapter.GetSafeAnchors(layout, out projectedMin, out projectedMax);
+        if (projectedValid)
+        {
+            min = projectedMin;
+            max = projectedMax;
+        }
+        bool usesLetterbox = IOSDisplayAdapter.UsesLetterbox;
         Vector2 resolution = new Vector2(width, height);
         if (hasLayout && previousSafeArea == safeArea && previousResolution == resolution
-            && previousParentSize == parent.rect.size)
+            && previousParentSize == parent.rect.size
+            && previousProjectedValid == projectedValid
+            && previousUsesLetterbox == usesLetterbox)
             return true;
         hasLayout = true;
         hasHitGeometry = false;
         previousSafeArea = safeArea;
         previousResolution = resolution;
         previousParentSize = parent.rect.size;
-
-        Vector4 inset = IOSDisplayAdapter.ComputeNormalizedSafePadding(safeArea, width, height);
-        Vector2 min = new Vector2(inset.x, inset.y);
-        Vector2 max = new Vector2(1f - inset.z, 1f - inset.w);
-        if (projectFromScreen && IOSDisplayAdapter.GetSafeAnchors(layout, out var projectedMin, out var projectedMax))
-        {
-            min = projectedMin;
-            max = projectedMax;
-        }
+        previousProjectedValid = projectedValid;
+        previousUsesLetterbox = usesLetterbox;
         Vector2 size = max - min;
         layout.anchorMin = RemapAnchor(originalMin, min, max);
         layout.anchorMax = RemapAnchor(originalMax, min, max);
@@ -203,7 +236,12 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
             Vector2 anchorCenter = parentRect.min + Vector2.Scale(parentRect.size, (layout.anchorMin + layout.anchorMax) * 0.5f);
             layout.anchoredPosition = (safeRect.center - anchorCenter) + originalPosition * fit;
             layout.localScale = originalScale * fit;
-            EnsureTitleEdgeBleed(parentRect, fit);
+            bool titleSettled = !HasUnsettledEntrance();
+            if (fitInteractiveGeometry && titleSettled)
+                FitInteractiveGeometry(parent, min, max, minFit: Application.isPlaying ? 0.90f : 0f);
+            else if (!titleSettled)
+                hasLayout = false;
+            EnsureTitleEdgeBleed(parentRect, Mathf.Abs(layout.localScale.x / originalScale.x));
             return true;
         }
         // Fully stretched controls lay themselves out against the new anchors. Older
@@ -221,7 +259,12 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
         }
         else if (fitInteractiveGeometry && (GetComponent<BaseMenu>() != null || titleScreen)
             && GetComponent<InGameUIMgr>() == null)
-            FitInteractiveGeometry(parent, min, max);
+        {
+            if (HasUnsettledEntrance())
+                hasLayout = false;
+            else
+                FitInteractiveGeometry(parent, min, max);
+        }
         FitMenuBackdrop(parent);
         FitViewportLayer(parent, min);
         FitLegacyHudBack(parent, max);
@@ -281,9 +324,8 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
         preparedArt = true;
         if (GetComponent<MainMenu>() != null)
         {
-            // Keep PC 4.1 MainMenu / MainMenu_travel Background scale (0.59) and Leaves credits untouched.
+            // The title uses its own safe-area scale and edge bleed.
             titleScreen = false;
-            fitInteractiveGeometry = false;
             return;
         }
         titleScreen = GetComponent<MainMenu_Mgr>() != null;
@@ -427,15 +469,15 @@ public sealed class UISafeAreaAdapter : MonoBehaviour, ICanvasRaycastFilter
         return safe.width <= 0 || safe.height <= 0 || safe.Contains(screenPosition);
     }
 
-    private void FitInteractiveGeometry(RectTransform parent, Vector2 min, Vector2 max)
+    private void FitInteractiveGeometry(RectTransform parent, Vector2 min, Vector2 max, float minFit = 0f)
     {
         if (!TryGetBounds(out Rect authored, true)) return;
         float padding = GetComponent<GameLevel.RogueShooting.AlmanacShootingMenu>() != null ||
             GetComponent<GameLevel.Abyss.AbyssStorageMenu>() != null ? 24f : 3f;
         Rect safe = Rect.MinMaxRect(
             parent.rect.xMin + parent.rect.width * min.x + padding, parent.rect.yMin + parent.rect.height * min.y + padding,
-            parent.rect.xMin + parent.rect.width * max.x - padding, parent.rect.yMin + parent.rect.height * max.y - padding);
-        float fit = Mathf.Min(1f, safe.width / Mathf.Max(1f, authored.width), safe.height / Mathf.Max(1f, authored.height));
+            parent.rect.xMax * max.x - padding + parent.rect.xMin * (1f - max.x), parent.rect.yMin + parent.rect.height * max.y - padding);
+        float fit = Mathf.Clamp(Mathf.Min(1f, safe.width / Mathf.Max(1f, authored.width), safe.height / Mathf.Max(1f, authored.height)), minFit, 1f);
         Vector2 pivot = layout.localPosition;
         Vector2 lower = pivot + (authored.min - pivot) * fit;
         Vector2 upper = pivot + (authored.max - pivot) * fit;

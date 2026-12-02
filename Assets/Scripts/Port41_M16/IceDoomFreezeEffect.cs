@@ -59,18 +59,37 @@ public class IceDoomFreezeEffect : ZombieEffect
 
     public IceDoomFreezeEffect(Zombie zombie, float duration)
     {
+        this.zombie = zombie;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.IceDoomFreeze, out var prev) && prev is IceDoomFreezeEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
+        this.duration = duration;
+        totalDuration = Mathf.Max(0f, duration);
     }
     public override void OnRemove()
     {
         base.OnRemove();
+        if (zombie != null) zombie.ClearIceDoomFreezeState();
     }
     public override void OnStart()
     {
-        if (zombie != null && zombie.theStatus != 1) zombie.theSpeed = Mathf.Min(zombie.theSpeed, 0.25f);
+        base.OnStart();
+        if (zombie == null || zombie.theStatus == 1) return;
+        zombie.isJalaed = false;
+        zombie.RemoveBuff((int)EffectType.Jala);
+        zombie.AddBuff((int)EffectType.IceDoomFreeze);
     }
-    public override void OnUpdate()
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
+        if (!zombie.GetEffects().ContainsKey(EffectType.IceDoomFreeze)) return;
+        duration -= dt;
+        totalDuration = Mathf.Max(0f, duration);
+        if (duration <= 0f) OnRemove();
     }
 }

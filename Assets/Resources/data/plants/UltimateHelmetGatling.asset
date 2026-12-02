@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 4000
     cd: 50
-    cost: 700
+    cost: 650
   notes: 究极黑橄榄机枪
   layer: Default
   categories: []

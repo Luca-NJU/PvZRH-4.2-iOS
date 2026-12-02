@@ -13,11 +13,15 @@ public class Doom : MonoBehaviour
 	private Board board;
 	private bool projectileVisual;
 
-	internal static void ShowProjectileParticle(int id, Vector2 position, int row)
+	internal static GameObject ShowProjectileParticle(int id, Vector2 position, int row)
 	{
-		GameObject effect = CreateParticle.SetParticle(id, position, row);
+		var manager = ParticleManager.Instance;
+		var prefab = GameAPP.particlePrefab[id];
+		GameObject effect = manager != null ? manager.Spawn(prefab, position, row)
+			: CreateParticle.SetParticle(id, position, row);
 		if (effect != null && effect.TryGetComponent<Doom>(out var doom))
 			doom.projectileVisual = true;
+		return effect;
 	}
 
 	private void Start()

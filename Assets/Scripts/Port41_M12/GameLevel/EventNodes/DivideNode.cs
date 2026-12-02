@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class DivideNode : EventNodeBase
     {
-        public string a_PortName;
-        public string b_PortName;
-        public string result_PortName;
+        public string a_PortName = "被除数";
+        public string b_PortName = "除数";
+        public string result_PortName = "商";
         private EventNodeBase aSourceNode;
         private string aSourcePort;
         private EventNodeBase bSourceNode;
@@ -44,24 +44,24 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, PortType.Float),
-                InputPort(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, PortType.Float)
+                InputPort(string.IsNullOrEmpty(a_PortName) ? "被除数" : a_PortName, PortType.Float, legacyName: "a"),
+                InputPort(string.IsNullOrEmpty(b_PortName) ? "除数" : b_PortName, PortType.Float, legacyName: "b")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName, PortType.Float) };
+            return new[] { OutputPort(string.IsNullOrEmpty(result_PortName) ? "商" : result_PortName, PortType.Float, legacyName: "result") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            if (portName != (string.IsNullOrEmpty(result_PortName) ? "result" : result_PortName)) return defaultValue;
-            float divisor = ReadInput(string.IsNullOrEmpty(b_PortName) ? "b" : b_PortName, 0f);
+            if (portName != (string.IsNullOrEmpty(result_PortName) ? "商" : result_PortName)) return defaultValue;
+            float divisor = ReadInput(string.IsNullOrEmpty(b_PortName) ? "除数" : b_PortName, 0f);
             if (Mathf.Abs(divisor) <= 1e-6f)
             {
                 EventNodeDebug.LogWarning($"[DivideNode] 除数为零！返回0，节点ID: {nodeId}");
                 return ConvertValue(0f, defaultValue);
             }
-            return ConvertValue(ReadInput(string.IsNullOrEmpty(a_PortName) ? "a" : a_PortName, 0f) / divisor, defaultValue);
+            return ConvertValue(ReadInput(string.IsNullOrEmpty(a_PortName) ? "被除数" : a_PortName, 0f) / divisor, defaultValue);
         }
         public override void InitializeConnections(EventNodeGraph graph)
         {

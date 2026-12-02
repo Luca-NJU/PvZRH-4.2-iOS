@@ -11,8 +11,30 @@ public partial class SaveMgr : MonoBehaviour
 
 	public static bool[] travelData = new bool[5];
 
+	[Serializable]
+	internal sealed class RoundCheckpoint : Survival
+	{
+		public int formatVersion;
+		public SurvivalData state;
+		public SceneType entryScene;
+		public Board.SavedJigsaw[] jigsaws;
+	}
+
+	private static RoundCheckpoint enteringRound;
+	private static int enteringLevel;
+
+	internal static RoundCheckpoint ReadRound(int level) => enteringRound != null && level == enteringLevel
+		? enteringRound : EvolutionSaveProfiles.Current.LegacySaves().Load<RoundCheckpoint>($"level{level}.json");
+
 	public static bool ExistSaves(int level)
 	{
+		if (enteringRound != null && level == enteringLevel)
+		{
+			plant = enteringRound.plant;
+			boardData = enteringRound.boardData;
+			travelData = enteringRound.travelData;
+			return true;
+		}
 		var saves = SaveInfo.Instance;
 		if (saves == null) return false;
 		saves.LoadSurvivalData(level);
@@ -30,16 +52,46 @@ public partial class SaveMgr : MonoBehaviour
 
 	public static void SaveBoard(int level)
 	{
-		var board = Board.Instance;
-		var saves = SaveInfo.Instance;
-		if (board == null || saves == null) return;
+		if (Board.Instance != null && SaveInfo.Instance != null) CaptureAndSaveRound(Board.Instance, level);
+	}
+
+	internal static void EnterNextTravelBoard(Board board)
+	{
+		// Entry is synchronous. Use the same snapshot for the next board even when the
+		// disk write fails or the previous file must be recovered on a later launch.
+		int level = GameAPP.theBoardLevel;
+		enteringLevel = level;
+		enteringRound = CaptureAndSaveRound(board, level);
+		try { UIMgr.EnterTravelGame(GameAPP.theBoardType, level, board.theCurrentSurvivalRound); }
+		finally { enteringRound = null; }
+	}
+
+	private static RoundCheckpoint CaptureAndSaveRound(Board board, int level)
+	{
 		boardData[0] = 1;
 		boardData[1] = board.theSun;
 		boardData[2] = Mathf.Max(1, board.theCurrentSurvivalRound);
 		travelData = GameAPP.unlocked != null ? (bool[])GameAPP.unlocked.Clone() : new bool[5];
 		SavePlants(level);
-		if (saves.TrySaveLegacySurvivalData(level, preservePrevious: true))
+		var field = SaveBoardData.Capture(board);
+		var checkpoint = new RoundCheckpoint
+		{
+			formatVersion = 1,
+			plant = plant,
+			boardData = boardData,
+			travelData = travelData,
+			entryScene = board.nextTravelScene ?? field.sceneType,
+			jigsaws = board.CaptureJigsaws(),
+			state = new SurvivalData
+			{
+				version = TravelMgr.RoundSaveVersion,
+				boardData = field,
+				travelData = board.isTravel ? TravelMgr.Instance?.data : null
+			}
+		};
+		if (EvolutionSaveProfiles.Current.LegacySaves().TrySave($"level{level}.json", checkpoint))
 			Debug.Log("关卡已保存");
+		return checkpoint;
 	}
 
 	public static SurvivalData loadedSurvivalData;
@@ -48,10 +100,25 @@ public partial class SaveMgr : MonoBehaviour
 	{
 		var board = Board.Instance;
 		if (board == null || !ExistSaves(level)) return;
+		GameAPP.unlocked = (bool[])travelData.Clone();
+		var checkpoint = board.entryTravelCheckpoint ?? ReadRound(level);
+		if (checkpoint.formatVersion == 1 && checkpoint.state?.boardData != null)
+		{
+			board.RestoreJigsaws(checkpoint.jigsaws);
+			RestoreCustomTravelBoard(board, checkpoint.state);
+			ClampRestoredTravel2Round(board, level);
+			return;
+		}
 		LoadPlant(level);
 		board.theSun = boardData[1];
 		board.theCurrentSurvivalRound = Mathf.Max(1, boardData[2]);
-		GameAPP.unlocked = (bool[])travelData.Clone();
+		ClampRestoredTravel2Round(board, level);
+	}
+
+	private static void ClampRestoredTravel2Round(Board board, int level)
+	{
+		if (GameAPP.theBoardType == (int)LevelType.Survival && level == (int)SurvivalLevel.Travel2)
+			board.theCurrentSurvivalRound = Mathf.Min(21, board.theCurrentSurvivalRound);
 	}
 
 	public static void LoadBoard(int level, int id)
@@ -65,6 +132,7 @@ public partial class SaveMgr : MonoBehaviour
 			{
 				RestoreBoardState(board, data.boardData);
 				board.theWave = Mathf.Max(0, data.boardData.theWave);
+				ClampRestoredTravel2Round(board, level);
 			}
 			var savedPlants = (data.plants != null && data.plants.Count > 0)
 				? data.plants
@@ -95,7 +163,9 @@ public partial class SaveMgr : MonoBehaviour
 		{
 			if (sameTerrain)
 			{
-				saved.SetPlant();
+				var restoredPlant = saved.SetPlant();
+				if (checkpoint.travelData != null)
+					TravelMgr.Instance?.ApplyTravelPlantRules(restoredPlant, preserveSavedHealth: saved.thePlantHealth > 0);
 				continue;
 			}
 
@@ -113,6 +183,8 @@ public partial class SaveMgr : MonoBehaviour
 			if (restored == null || !restored.TryGetComponent<Plant>(out var plant)) continue;
 			if (layer == 0) supports.Add(cell);
 			saved.LoadData(plant);
+			if (checkpoint.travelData != null)
+				TravelMgr.Instance?.ApplyTravelPlantRules(plant, preserveSavedHealth: saved.thePlantHealth > 0);
 		}
 	}
 

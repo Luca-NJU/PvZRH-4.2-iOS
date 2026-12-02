@@ -45,7 +45,7 @@ namespace GameLevel.EventNodes
                 return;
             }
             var val = Input<float>("值", 0f);
-            bool ok = asset.Mutate((int)ListStorageOperation.Set, Input("索引", 0), val);
+            bool ok = asset.Mutate(ListVariableAsset.Replace, Input("索引", 0), val);
             Complete(ok);
         }
         public override PortDefinition[] GetInputPorts()

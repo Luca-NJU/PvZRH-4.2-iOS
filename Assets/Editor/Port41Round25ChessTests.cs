@@ -17,7 +17,7 @@ public static class Port41Round25ChessTests
 {
     public static IEnumerator RunLive(Camera camera, Port41Round20TouchInput input, Action<string> capture)
     {
-        string directory = Path.Combine(Path.GetTempPath(), "port41-e28-autochess-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("port41-e28-autochess-" + Guid.NewGuid().ToString("N"));
         using var saveScope = AutoChessSaveSystem.UseTestSaveDirectory(directory);
         var random = Random.state;
         Action close = null;

@@ -14,11 +14,11 @@ public class UltimateFootballDrownZombie : FootballDrown
         base.Awake();
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
-        _portActionTimer -= Time.deltaTime;
+        _portActionTimer -= dt;
         if (_portActionTimer <= 0f && theFreezeCountDown <= 0f)
         {
             _portActionTimer = 3.2f;
@@ -34,13 +34,22 @@ public class UltimateFootballDrownZombie : FootballDrown
             if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) { b.isZombieBullet = true; b.theBulletDamage = Mathf.Max(20, theAttackDamage); }
         }
     }
-    public virtual void AttackEffect(Plant plant)
+    protected override void AttackPlant(Plant plant)
     {
-        if (plant == null) return;
+        if (plant != null && !plant.OnEat(this)) AttackEffect(plant);
+    }
+
+    public new virtual void AttackEffect(Plant plant)
+    {
+        if (plant == null || plant.thePlantHealth <= 0 || (plant is GoldHypnoDoom && !plant.isAshy)) return;
         plant.FlashOnce();
-        plant.TakeDamage(Mathf.Min(300, Mathf.Max(60, plant.thePlantHealth / 4)));
-        GameAPP.PlaySound(11, 0.5f, 1f);
-        EffectManager.SetEffect(plant, EffectType.Cold, 3f);
+        if (!plant.isAshy)
+        {
+            int damage = Lawnf.ToInt((long)theAttackDamage + System.Math.Max(60L, (long)(plant.thePlantHealth * 0.2)));
+            plant.TakeDamage(damage, (int)DamageType.CherryExplode);
+            if (plant.thePlantHealth <= 0) GameAPP.PlaySound(11, 0.5f, 1f);
+        }
+        EffectManager.SetEffect(plant, EffectType.Wet, 5f);
     }
     public virtual void AttributeEvent()
     {
@@ -90,37 +99,15 @@ public class UltimateFootballDrownZombie : FootballDrown
         AdjustPosition();
     }
 
-    protected void SpawnBossReinforcement()
+
+    public override long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
+        long damage = base.GetDamage(theDamage, theDamageType, fix, fromType);
+        return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
-    public virtual long GetDamage(long theDamage, DamageType theDamageType, bool fix = false, MixData.PlantType fromType = (MixData.PlantType)(-1))
-    {
-        if (theHealth <= 0) return 0;
-        return theDamage;
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     protected override void Start()
     {

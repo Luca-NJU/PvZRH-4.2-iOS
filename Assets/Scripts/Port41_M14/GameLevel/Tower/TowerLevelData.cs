@@ -43,8 +43,7 @@ namespace GameLevel.Tower
 {
     public class TowerLevelData : ChallengeLevelData
     {
-        private bool customSpawning;
-        private List<Corner> corners = new List<Corner>();
+        private readonly List<Corner> corners = new List<Corner>();
 
         protected override ChallengeLevel Level => (ChallengeLevel)196;
         public override int MaxWave => 100;
@@ -61,7 +60,7 @@ namespace GameLevel.Tower
             int row = zombie.theZombieRow;
             int column = Lawnf.GetColumnFromX(zombie.shadow.transform.position.x);
             var entrance = corners.Where(corner => corner.LayoutRow == row)
-                .OrderBy(corner => Mathf.Abs(corner.LayoutColumn - column)).FirstOrDefault();
+                .OrderByDescending(corner => corner.LayoutColumn).FirstOrDefault();
             if (entrance == null && FindNearestDirt(board, column, row, out int pathColumn, out int pathRow))
                 entrance = corners.Find(corner => corner.LayoutColumn == pathColumn && corner.LayoutRow == pathRow);
             if (entrance == null) return;
@@ -71,36 +70,53 @@ namespace GameLevel.Tower
                 zombie.theZombieRow = entrance.LayoutRow;
                 board.createZombie.SetLayer(zombie.theZombieRow, zombie.gameObject);
             }
-            zombie.AdjustPosition(zombie.gameObject, entrance.transform.position);
+            zombie.AdjustPosition(zombie.gameObject, new Vector3(Lawnf.GetBoxXFromColumn(entrance.LayoutColumn),
+                Lawnf.GetBoxYFromRow(entrance.LayoutRow), zombie.shadow.transform.position.z));
+            Corner.FollowRoute(zombie, entrance, continueToHouse: true);
         }
 
         private void BoardWaveAdd()
         {
             var b = Board.Instance;
-            if (b != null)
+            if (b == null || TravelMgr.Instance == null) return;
+            switch (b.theWave)
             {
-                int bonus = 250;
-                if (TravelMgr.Instance != null && TravelMgr.Instance.HasNormalBuff(AdvBuff.合理投资))
-                    bonus += 100;
-                b.theSun += bonus;
-                if (InGameText.Instance != null)
-                    InGameText.Instance.EnableText($"Wave {b.theWave}: +{bonus} Sun", 2f);
+                case 20:
+                    TravelMgr.Instance.GetNormalBuff((AdvBuff)1001);
+                    InGameText.Instance?.ShowText("卡牌的冷却加快了", 3f);
+                    break;
+                case 30:
+                    TravelMgr.Instance.GetNormalBuff((AdvBuff)1003);
+                    InGameText.Instance?.ShowText("获得词条：手套加速", 3f);
+                    break;
+                case 40:
+                    TravelMgr.Instance.GetNormalBuff((AdvBuff)1004);
+                    InGameText.Instance?.ShowText("模仿者的冷却加快了", 3f);
+                    break;
+                case 70:
+                    if (TravelMgr.Instance.data != null)
+                        TravelMgr.Instance.data.damageAmplification += 1f;
+                    InGameText.Instance?.ShowText("全体植物伤害翻倍", 3f);
+                    break;
             }
         }
 
         public override bool CustomSpawn(Board board)
         {
             if (board == null || CreateZombie.Instance == null) return false;
-            customSpawning = true;
-            int wave = Mathf.Max(1, board.theWave);
-            int count = Mathf.Clamp(2 + wave / 2, 2, 16);
-            for (int i = 0; i < count; i++)
+            var roster = InitZombieList.zombieList;
+            int wave = board.theWave;
+            if (roster == null || wave < 1 || wave >= roster.GetLength(1)) return false;
+            board.boardEntity ??= new BoardEntity();
+            for (int slot = 0; slot < roster.GetLength(0); slot++)
             {
-                ZombieType zt = GetZombieType(wave, 5);
-                int row = GetRow(zt, wave);
-                var unit = CreateZombie.Instance.SetZombie(0, row, (int)zt, 9.9f);
-                if (unit != null && unit.TryGetComponent<Zombie>(out var zombie))
-                    board.zombieTotalHealth += (int)zombie.theHealth + zombie.theFirstArmorHealth + zombie.theSecondArmorHealth;
+                int id = roster[slot, wave];
+                if (id < 0) continue;
+                int row = GetRow((ZombieType)id, wave);
+                var unit = CreateZombie.Instance.SetZombie(0, row, id, 9.9f, isIdle: false, ignoreTerrain: true);
+                if (unit == null || !unit.TryGetComponent<Zombie>(out var zombie)) continue;
+                board.boardEntity.AddWaveZombie(wave, zombie);
+                board.zombieTotalHealth += zombie.CurrentAllHealth;
             }
             return true;
         }
@@ -126,39 +142,42 @@ namespace GameLevel.Tower
             return bestDist < int.MaxValue;
         }
 
-        private Corner GetNextCorner(int theColumn, int theRow)
-        {
-            if (corners == null || corners.Count == 0) return null;
-            for (int i = 0; i < corners.Count - 1; i++)
-                if (corners[i].LayoutColumn == theColumn && corners[i].LayoutRow == theRow)
-                    return corners[i + 1];
-            return corners[0];
-        }
+        private static readonly int[] Entrances = { 5, 6, 1, 10 };
 
         protected virtual int GetRow(ZombieType zombieType, int wave)
         {
-            int rows = Board.Instance != null && Board.Instance.roadNum > 0 ? Board.Instance.roadNum : 5;
-            return UnityEngine.Random.Range(0, rows);
+            int count = wave < 30 ? 2 : wave < 50 ? 3 : 4;
+            return Entrances[UnityEngine.Random.Range(0, count)];
         }
+
+        private static readonly int[][] WavePools =
+        {
+            new[] { 0 },
+            new[] { 0, 2, 5 },
+            new[] { 0, 2, 4, 5, 8, 3 },
+            new[] { 2, 4, 5, 82, 6, 3 },
+            new[] { 2, 4, 82, 81, 10, 6, 26, 9, 38 },
+            new[] { 2, 4, 82, 81, 10, 6, 26, 9, 66, 38 },
+            new[] { 4, 21, 81, 10, 26, 66, 38 },
+            new[] { 4, 21, 15, 10, 40, 109, 39, 66 },
+            new[] { 21, 15, 10, 40, 303, 39, 256 },
+            new[] { 21, 15, 10, 321, 303, 39, 256 },
+            new[] { 21, 15, 10, 321, 303, 39, 30, 256 },
+            new[] { 21, 15, 307, 321, 303, 39, 30 },
+            new[] { 21, 15, 307, 321, 303, 336, 30 },
+            new[] { 21, 15, 307, 321, 304, 336 },
+            new[] { 21, 307, 322, 304, 336, 337 },
+            new[] { 127, 322, 304, 233, 337 },
+            new[] { 127, 322, 304, 233, 337 },
+            new[] { 127, 322, 305, 233, 338 },
+            new[] { 127, 323, 305, 233, 338 },
+        };
 
         public ZombieType GetZombieType(int wave, int waveToAdd = 5)
         {
-            int[][] pools =
-            {
-                new[] { 0, 2, 4 },
-                new[] { 0, 2, 4, 3, 5 },
-                new[] { 2, 4, 8, 9, 10 },
-                new[] { 4, 8, 9, 16, 17, 19 },
-                new[] { 16, 17, 19, 24, 28, 32 },
-                new[] { 24, 28, 32, 33, 35, 36 },
-                new[] { 33, 35, 36, 39, 40, 45 },
-                new[] { 39, 40, 45, 66, 75, 109 },
-                new[] { 109, 112, 113, 119, 201, 204 },
-                new[] { 201, 204, 210, 212, 218, 224 }
-            };
-            int idx = Mathf.Clamp((wave - 1) / Mathf.Max(1, waveToAdd), 0, pools.Length - 1);
-            var p = pools[idx];
-            return (ZombieType)p[UnityEngine.Random.Range(0, p.Length)];
+            int tier = Mathf.Clamp(wave / Mathf.Max(1, waveToAdd), 0, WavePools.Length - 1);
+            var pool = WavePools[tier];
+            return (ZombieType)pool[UnityEngine.Random.Range(0, pool.Length)];
         }
 
         public override void OnAnimUIOver(Board board)
@@ -178,6 +197,9 @@ namespace GameLevel.Tower
             if (board == null) return;
             board.boardTag.isTowerDefence = true;
             board.boardTag.disableMower = true;
+            board.theSun = 2000;
+            TravelMgr.Instance?.GetNormalBuff((AdvBuff)1006);
+            TravelMgr.Instance?.GetDebuff((TravelDebuff)1006);
         }
 
         public override void OnBoardStart(Board board)
@@ -187,6 +209,7 @@ namespace GameLevel.Tower
             SetGirdType(board);
             SetDirt(board);
             ReInitZombies();
+            board.StartCoroutine(ShowClassicLibrary(board));
             EventManager.RemoveListener(GameEvent.OnZombieSpawn, OnZombieSpawn);
             EventManager.AddListener_obj(GameEvent.OnZombieSpawn, OnZombieSpawn, board);
             EventManager.RemoveListener(GameEvent.BoardWaveAdd, BoardWaveAdd);
@@ -200,28 +223,57 @@ namespace GameLevel.Tower
                 AdjustPosition(zombie, zombie.board);
         }
 
+        private static IEnumerator ShowClassicLibrary(Board board)
+        {
+            while (board == Board.Instance && (SeedLibrary.Instance == null || SeedLibrary.Instance.board != board))
+                yield return null;
+            if (board != Board.Instance) yield break;
+            var library = SeedLibrary.Instance;
+            library.SetNormalCards().Forget();
+            library.SetColorfulCards().Forget();
+            library.ShowCards("NormalCards");
+        }
+
         private void ReInitZombies()
         {
-            var types = TowerData.GetZombieTypes(GameAPP.theBoardLevel);
-            if (types == null || types.Count == 0) return;
-            InitZombieList.zombieTypeList = new int[64];
-            for (int i = 0; i < types.Count && i < InitZombieList.zombieTypeList.Length; i++)
-                InitZombieList.zombieTypeList[i] = (int)types[i];
-            int waves = MaxWave > 0 ? MaxWave : TowerData.GetWave(GameAPP.theBoardLevel);
-            int rows = Board.Instance != null && Board.Instance.roadNum > 0 ? Board.Instance.roadNum : 5;
-            for (int w = 0; w <= waves && w < InitZombieList.zombieList.GetLength(1); w++)
-            {
-                for (int s = 0; s < rows && s < InitZombieList.zombieList.GetLength(0); s++)
-                {
-                    InitZombieList.zombieList[s, w] = (int)GetZombieType(w);
-                }
-            }
+            var roster = InitZombieList.zombieList;
+            if (roster == null) return;
+            for (int wave = 1; wave <= MaxWave && wave < roster.GetLength(1); wave++)
+                for (int slot = 0; slot < roster.GetLength(0); slot++)
+                    if (roster[slot, wave] >= 0) roster[slot, wave] = (int)GetZombieType(wave);
         }
 
         private void SetDirt(Board board)
         {
             if (board?.gridSystem == null) return;
             corners.Clear();
+            foreach (var corner in board.GetComponentsInChildren<Corner>(true))
+            {
+                if (!corner.HasLayoutCell) continue;
+                corners.Add(corner);
+                int column = corner.LayoutColumn;
+                int row = corner.LayoutRow;
+                SetRoadCell(board, column, row);
+
+                var next = corner.next;
+                if (next == null || !next.HasLayoutCell) continue;
+                if (column != next.LayoutColumn && row != next.LayoutRow)
+                {
+                    Debug.LogWarning($"{corner.name} 与 {next.name} 非直线连接，跳过");
+                    continue;
+                }
+
+                int columnStep = Math.Sign(next.LayoutColumn - column);
+                int rowStep = Math.Sign(next.LayoutRow - row);
+                while (column != next.LayoutColumn || row != next.LayoutRow)
+                {
+                    column += columnStep;
+                    row += rowStep;
+                    SetRoadCell(board, column, row);
+                }
+            }
+            if (corners.Count > 0) return;
+
             for (int c = 0; c < board.gridSystem.ColumnCount; c++)
             {
                 for (int r = 0; r < board.gridSystem.RowCount; r++)
@@ -242,25 +294,37 @@ namespace GameLevel.Tower
             }
         }
 
+        private static void SetRoadCell(Board board, int column, int row)
+        {
+            var grid = board.gridSystem.GetGrid(column, row);
+            if (grid == null) return;
+            SetTerrain(board, grid, grid.boxType is BoxType.Water or BoxType.Dirt_water ? BoxType.Dirt_water : BoxType.Dirt);
+        }
+
+        protected static void SetTerrain(Board board, BoardGrid grid, BoxType type)
+        {
+            int column = grid.theColumn, row = grid.theRow;
+            grid.boxType = type;
+            board.boxType[column, row] = (int)type;
+            if (board.SceneLayout?.ContainsCell(column, row) == true)
+                board.SceneLayout.SetTerrain(column, row, type);
+        }
+
         protected virtual void SetGirdType(Board board)
         {
             var bgRoot = board?.transform.Find("Background") ?? board?.transform;
             if (bgRoot == null || board.gridSystem == null) return;
-            var tilemaps = bgRoot.GetComponentsInChildren<Tilemap>(true);
-            foreach (var tm in tilemaps)
+            foreach (var terrain in bgRoot.GetComponentsInChildren<GardenTerrain.DualGridTerrain>(true))
             {
-                if (tm == null) continue;
-                bool isWater = tm.name.IndexOf("water", StringComparison.OrdinalIgnoreCase) >= 0;
+                var logic = terrain.logicMap;
+                if (logic == null || terrain.soil == null) continue;
                 for (int c = 0; c < board.gridSystem.ColumnCount; c++)
                 {
                     for (int r = 0; r < board.gridSystem.RowCount; r++)
                     {
-                        Vector3 pos = new Vector3(Lawnf.GetBoxXFromColumn(c), Lawnf.GetBoxYFromRow(r) + 0.5f, 0f);
-                        if (tm.GetTile(tm.WorldToCell(pos)) != null)
-                        {
-                            var g = board.gridSystem.GetGrid(c, r);
-                            if (g != null) g.boxType = isWater ? BoxType.Water : BoxType.Dirt;
-                        }
+                        Vector3 pos = new Vector3(Lawnf.GetBoxXFromColumn(c), Lawnf.GetBoxYFromRow(r) + 0.5f, logic.transform.position.z);
+                        if (logic.GetTile(logic.WorldToCell(pos)) == terrain.soil)
+                            SetRoadCell(board, c, r);
                     }
                 }
             }

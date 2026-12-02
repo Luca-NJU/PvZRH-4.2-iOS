@@ -26,7 +26,7 @@ public class UltimateIceShroom : Plant
         Invoke(nameof(AnimExplode), 0.75f);
     }
 
-    public virtual void AnimExplode() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } } }
+    public virtual void AnimExplode() { { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } } }
     public override void AttributeEvent()
     {
         if (board == null || GameAPP.theGameStatus != 0) return;
@@ -67,7 +67,7 @@ public class UltimateIceShroom : Plant
     {
         if (board == null) return null;
         GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 1800);
         float radius = Lawnf.TravelAdvanced(38) ? 5.5f : 4f;
         if (ParticleManager.Instance != null) ParticleManager.Instance.SetParticle(85, transform.position, thePlantRow);
         foreach (var col in Physics2D.OverlapCircleAll(transform.position, radius))

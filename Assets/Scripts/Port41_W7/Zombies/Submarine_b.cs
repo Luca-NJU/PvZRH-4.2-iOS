@@ -2,18 +2,19 @@ using UnityEngine;
 
 public class Submarine_b : Submarine_a
 {
+    protected const float FiringInterval = 1.5f;
     public GameObject bulletPrefab;
 
     protected override void Awake()
     {
         base.Awake();
-        attributeCountDown = 1.5f;
+        attributeCountDown = FiringInterval;
     }
 
     public override void AttributeEvent()
     {
         if (!isMindControlled) anim?.SetTrigger("shoot");
-        attributeCountDown = 1.5f;
+        attributeCountDown = FiringInterval;
     }
 
     public virtual void AnimShoot()

@@ -4,21 +4,33 @@ public class Bullet_hypnoPea : Pea
 {
     protected override void HitZombie(GameObject zombie)
     {
-        if (zombie.TryGetComponent<Zombie>(out var z))
+        if (zombie != null && zombie.TryGetComponent<Zombie>(out var z))
         {
-            float hpBefore = z.theHealth + z.theFirstArmorHealth;
-            z.TakeDamage(0, theBulletDamage);
-            if ((z.theStatus == 1 || hpBefore <= theBulletDamage) && Board.Instance != null && Board.Instance.createZombie != null)
-            {
-                Board.Instance.createZombie.SetZombieWithMindControl(0, theBulletRow, 0, z.transform.position.x, true);
-            }
-            if (GameAPP.particlePrefab[20] != null && Board.Instance != null)
-            {
-                Object.Instantiate(GameAPP.particlePrefab[20], transform.position, Quaternion.identity, Board.Instance.transform);
-            }
+            float healthBefore = z.theHealth;
+            bool dyingBefore = z.beforeDying;
+            z.TakeSourcedDamage(DamageType.Normal, Damage, fromType);
+            ParticleManager.Instance?.SetParticle(ParticleType.HypnoPeaSplat, transform.position, z.theZombieRow);
+            SummonOnDeath(z, healthBefore, dyingBefore);
             PlaySound(z);
         }
         Die();
+    }
+
+    internal static void SummonOnDeath(Zombie target, float healthBefore, bool dyingBefore)
+    {
+        bool startedDying = !dyingBefore && target.beforeDying;
+        bool lostLastHealth = healthBefore > 0f && target.theHealth <= 0f && !target.beforeDying;
+        if (!startedDying && !lostLastHealth) return;
+
+        var board = target.board ?? Board.Instance;
+        Vector2 position = target.Position;
+        int row = target.theZombieRow;
+        if (board == null || board.GetBoxType(target.Column, row) == BoxType.Water)
+            return;
+
+        (board.createZombie ?? CreateZombie.Instance)?.SetZombieWithMindControl(
+            0, row, (int)ZombieType.PeaShooterZombie, position.x);
+        ParticleManager.Instance?.SetParticle(ParticleType.HypnoEmperorSkinCloud, position + Vector2.up * 0.5f, row);
     }
 
     protected virtual void HitPlant(Plant plant)

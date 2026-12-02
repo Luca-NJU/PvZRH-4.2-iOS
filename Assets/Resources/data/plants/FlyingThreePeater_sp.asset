@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 180
     maxHealth: 300
     cd: 50
-    cost: 775
+    cost: 875
   notes: sp浴火2
   layer: Fly
   categories:

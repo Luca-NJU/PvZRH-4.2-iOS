@@ -3,121 +3,222 @@ using UnityEngine;
 
 public class IceLaserUmbrella : CornUmbrella
 {
-    private readonly Dictionary<int, LineRenderer> lineRenderers = new Dictionary<int, LineRenderer>();
-
     public GameObject lanternShine;
     public GameObject lightPrefab;
 
-    protected float _portAuraTimer;
+    private readonly Dictionary<int, LineRenderer> lineRenderers = new Dictionary<int, LineRenderer>();
+    private readonly Dictionary<Zombie, float> aimTimes = new Dictionary<Zombie, float>();
+    private readonly HashSet<int> activeBeams = new HashSet<int>();
+    private readonly List<Zombie> expiredTargets = new List<Zombie>();
+    private readonly List<BoardGrid> litTiles = new List<BoardGrid>();
+    private GameObject lanternLight;
+    private bool HasCharge => this.GetPlantStatus() == PlantStatus.Raised;
 
     protected override void Awake()
     {
-        base.Awake();
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
+        if (transform.Find("Shadow") == null)
         {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
+            var anchor = new GameObject("Shadow");
+            anchor.transform.SetParent(transform, false);
         }
+        base.Awake();
     }
 
     protected override void Start()
     {
-        if (this == null) return;
         base.Start();
-        GameAPP.PlaySound(85, 0.5f, 1f);
+        GameAPP.PlaySound(85, .5f, 1f);
+        if (lanternShine != null)
+            lanternLight = Instantiate(lanternShine, transform.position + Vector3.up * .5f, Quaternion.identity, transform);
+        if (litTiles.Count == 0) UpdateLightTiles(thePlantColumn, thePlantRow);
     }
 
-    protected override void Update()
+    protected override void OnUpdate(float dt)
     {
-        base.Update();
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        if (_portAuraTimer > 0f) _portAuraTimer -= Time.deltaTime;
-        if (_portAuraTimer <= 0f)
+        base.OnUpdate(dt);
+        LightUpdate(dt);
+        if (lanternLight != null)
+            lanternLight.transform.position = transform.position + Vector3.up * .5f;
+        if (anim != null && anim.runtimeAnimatorController != null)
+            PlantShootUpdate();
+        else if (thePlantAttackCountDown > 0f)
+            thePlantAttackCountDown -= dt;
+        else if (SearchZombie() != null)
         {
-            _portAuraTimer = 0.5f;
+            AnimShoot();
+            thePlantAttackCountDown = Mathf.Max(.1f, thePlantAttackInterval);
         }
     }
+
+    public override void OnCreate(int theColumn, int theRow) => UpdateLightTiles(theColumn, theRow);
+
+    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
+        => UpdateLightTiles(newColumn, newRow);
 
     public override void DieEventMustExecute(DieReason reason = DieReason.Default)
     {
-        { if (board != null) { int _portDmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 1800); AoeDamage.MidBomb(transform.position, 2.5f, zombieLayer, thePlantRow, _portDmg, thePlantType); ParticleManager.Instance?.SetParticle(11, transform.position, Mathf.Clamp(thePlantRow, 0, 11)); GameAPP.PlaySound(40, 0.5f, 1f); } }
+        RemoveLightTiles();
+        if (lanternLight != null) Destroy(lanternLight);
+        base.DieEventMustExecute(reason);
     }
 
-    public virtual void GetZombies()
+    private void OnDisable() => RemoveLightTiles();
+
+    private void OnEnable()
     {
-        var tz = Lawnf.GetNearestZombie(transform.position, thePlantRow, 8f);
-        if (tz != null && tz.theStatus != 1) tz.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 50));
+        if (board != null && thePlantHealth > 0) UpdateLightTiles(thePlantColumn, thePlantRow);
     }
-    public virtual void LightUpdate()
+
+    private void UpdateLightTiles(int column, int row)
     {
-        var zs = Lawnf.GetAllZombies(board);
-        if (lanternShine != null) lanternShine.SetActive(zs != null && zs.Count > 0);
-        if (zs == null || zs.Count == 0) return;
-        foreach (var z in zs)
-        {
-            if (z == null || z.theStatus == 1) continue;
-            var lr = GetLineRenderer(z.GetInstanceID());
-            if (lr != null)
+        RemoveLightTiles();
+        if (board == null) return;
+        GridSystem grid = board.EnsureGridSystem();
+        for (int c = column - 1; c <= column + 1; c++)
+            for (int r = row - 1; r <= row + 1; r++)
             {
-                lr.positionCount = 2;
-                lr.SetPosition(0, transform.position + Vector3.up * 0.5f);
-                lr.SetPosition(1, z.transform.position);
+                BoardGrid tile = grid.GetGrid(c, r);
+                if (tile == null) continue;
+                tile.lightLevel++;
+                litTiles.Add(tile);
             }
+    }
+
+    private void RemoveLightTiles()
+    {
+        foreach (var tile in litTiles) tile.lightLevel--;
+        litTiles.Clear();
+    }
+
+    private Vector2 BeamOrigin => shoot != null ? shoot.position : transform.position + Vector3.up * .5f;
+
+    public virtual List<Zombie> GetZombies()
+    {
+        var result = new List<Zombie>();
+        if (board == null) return result;
+
+        Vector2 origin = BeamOrigin;
+        foreach (var target in Lawnf.GetAllZombies(board))
+        {
+            if (target != null && target.board == board && target.Alive && !target.isMindControlled &&
+                !target.IsAwaitingVisibleEntrance && Mathf.Abs(target.theZombieRow - thePlantRow) <= 1 &&
+                target.transform.position.x <= origin.x + 10f &&
+                (Lawnf.InPcLandStatus(target.theStatus) || TypeMgr.IsAirborneZombie(target)))
+                result.Add(target);
         }
-    }
-    protected override void OnAfterInitText()
-    {
-        var slider = GetComponentInChildren<HealthSlider>(true);
-        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
-    }
-    public override void OnCreate(int theColumn, int theRow)
-    {
-        if (board != null) board.EnsureGridSystem();
-    }
-    public override void OnMove(int originalColumn, int originalRow, int newColumn, int newRow)
-    {
-        if (board != null) board.EnsureGridSystem();
-    }
-
-    private LineRenderer GetLineRenderer(int id)
-    {
-        if (lineRenderers.TryGetValue(id, out var existing) && existing != null)
-            return existing;
-        GameObject go = lightPrefab != null ? Instantiate(lightPrefab, transform.position, Quaternion.identity, transform) : new GameObject("IceLaser_" + id);
-        if (lightPrefab == null) go.transform.SetParent(transform, false);
-        if (!go.TryGetComponent<LineRenderer>(out var lr))
-            lr = go.AddComponent<LineRenderer>();
-        lineRenderers[id] = lr;
-        return lr;
-    }
-
-    protected override void BlockEffect(Zombie z)
-    {
-        if (z != null) z.AddfreezeLevel(25);
-        base.BlockEffect(z);
+        result.Sort((a, b) => ((Vector2)a.transform.position - origin).sqrMagnitude
+            .CompareTo(((Vector2)b.transform.position - origin).sqrMagnitude));
+        int limit = HasCharge ? 1 : 6;
+        if (result.Count > limit) result.RemoveRange(limit, result.Count - limit);
+        return result;
     }
 
     protected override GameObject SearchZombie()
     {
-        if (this == null) return default;
-        var zs = Lawnf.GetAllZombies(board);
-        return (zs != null && zs.Count > 0) ? zs[0].gameObject : null;
+        List<Zombie> targets = GetZombies();
+        return targets.Count > 0 ? targets[0].gameObject : null;
+    }
+
+    public virtual void LightUpdate() => LightUpdate(Time.deltaTime);
+
+    private void LightUpdate(float dt)
+    {
+        List<Zombie> targets = GetZombies();
+        expiredTargets.Clear();
+        foreach (var pair in aimTimes)
+            if (!targets.Contains(pair.Key)) expiredTargets.Add(pair.Key);
+        foreach (var target in expiredTargets) aimTimes.Remove(target);
+
+        activeBeams.Clear();
+        Vector2 origin = BeamOrigin;
+        for (int i = 0; i < targets.Count; i++)
+        {
+            Zombie target = targets[i];
+            aimTimes.TryGetValue(target, out float time);
+            aimTimes[target] = time + dt;
+            if (time < .15f) continue;
+
+            LineRenderer line = GetLineRenderer(i);
+            line.gameObject.SetActive(true);
+            activeBeams.Add(i);
+            line.SetPosition(0, origin);
+            line.SetPosition(1, target.TryGetComponent(out Collider2D collider)
+                ? collider.bounds.center : target.transform.position);
+            line.startWidth = line.endWidth = HasCharge ? .3f : .15f;
+        }
+        foreach (var pair in lineRenderers)
+            if (!activeBeams.Contains(pair.Key) && pair.Value != null) pair.Value.gameObject.SetActive(false);
+    }
+
+    private LineRenderer GetLineRenderer(int id)
+    {
+        if (lineRenderers.TryGetValue(id, out var existing) && existing != null) return existing;
+        GameObject beam = lightPrefab != null
+            ? Instantiate(lightPrefab, transform)
+            : new GameObject("IceLaser");
+        if (lightPrefab == null) beam.transform.SetParent(transform, false);
+        var line = beam.GetComponentInChildren<LineRenderer>(true) ?? beam.AddComponent<LineRenderer>();
+        line.positionCount = 2;
+        line.useWorldSpace = true;
+        lineRenderers[id] = line;
+        return line;
+    }
+
+    protected override void BlockEffect(Zombie target)
+    {
+        if (target == null) return;
+        target.TakeSourcedDamage(DamageType.Shieldless, 40, (MixData.PlantType)thePlantType);
+        target.SetFreeze(UmbrellaPot == null ? 3f : 2f);
     }
 
     public virtual void AnimShoot()
     {
-        var zs = Lawnf.GetAllZombies(board);
-        if (zs == null || zs.Count == 0) return;
-        int dmg = attackDamage + 20 * Mathf.Clamp(this.GetLightLevel(), 0, 10);
-        if (Lawnf.TravelAdvanced(22)) dmg = Mathf.RoundToInt(dmg * 1.5f);
-        foreach (var z in zs)
+        if (board == null || GameAPP.theGameStatus != 0) return;
+        List<Zombie> targets = GetZombies();
+        if (targets.Count == 0) return;
+
+        bool charged = HasCharge;
+        bool shield = Lawnf.TravelAdvanced(AdvBuff.量子护盾);
+        Vector2 origin = BeamOrigin;
+        foreach (var target in targets)
         {
-            if (z == null || z.theStatus == 1) continue;
-            z.TakeDamage(3, dmg);
-            z.AddfreezeLevel(Lawnf.TravelAdvanced(23) ? 25 : 15);
+            int damage = (attackDamage + 20 * Mathf.Clamp(this.GetLightLevel(), 0, 10)) * (charged ? 6 : 1);
+            if (shield)
+            {
+                aimTimes.TryGetValue(target, out float time);
+                damage = charged ? damage * 4 : (int)Mathf.Lerp(damage, damage * 4, Mathf.Clamp01(time / 6f));
+            }
+
+            var shot = Port41BulletHelper.SpawnBullet(origin.x + Random.Range(-.1f, .1f),
+                origin.y + Random.Range(-.1f, .1f), thePlantRow, charged ? 198 : 34,
+                (int)BulletMoveWay.Track, damage, thePlantType);
+            if (shot != null && shot.TryGetComponent(out Bullet projectile))
+            {
+                projectile.zombie = target.gameObject;
+                projectile.StraightSpeed = Random.Range(9f, 10f);
+                projectile.parentPlant = gameObject;
+            }
         }
-        GameAPP.PlaySound(68, 0.5f, 1f);
+        GameAPP.PlaySound(68, .5f, 1f);
+
+        int energy = Mathf.Clamp(this.GetAttributeCount() + (charged ? -2 : 1), 0, 40);
+        this.SetAttributeCount(energy);
+        if (energy == 40) this.SetPlantStatus(PlantStatus.Raised);
+        if (energy == 0) this.SetPlantStatus(PlantStatus.Default);
+        UpdateText();
+
+        bool forceFreeze = HasCharge && Lawnf.TravelAdvanced(AdvBuff.高能射线);
+        foreach (var target in aimTimes.Keys)
+            if (target != null && target.Alive)
+            {
+                if (forceFreeze) target.SetFreeze(1f);
+                else target.SetCold(5f);
+            }
+    }
+
+    protected override void OnAfterInitText()
+    {
+        var slider = GetComponentInChildren<HealthSlider>(true);
+        if (slider != null) slider.RegisterText(Color.white, () => $"{thePlantHealth}/{thePlantMaxHealth}");
     }
 }

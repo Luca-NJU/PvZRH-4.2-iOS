@@ -180,8 +180,42 @@ public class ConveyManager : MonoBehaviour
     }
     private void ElementCardEffect()
     {
-        if (Board == null || !Board.boardTag.isElementRandom) return;
-        ElementUpgrade.OnElementUpgrade();
+        if (Board == null || !Board.boardTag.isElementRandom || cardParents == null || cardsOnBelt.Count >= Capacity)
+            return;
+        var pool = new List<FunctionCardType>
+        {
+            FunctionCardType.ElementChaosCard,
+            FunctionCardType.ElementChaosCard,
+            FunctionCardType.ElementUpgradeCard,
+            FunctionCardType.ElementUpgradeCard,
+            FunctionCardType.ElementDefenceCard,
+            FunctionCardType.ElementBuffCard,
+        };
+        var chosen = pool[UnityEngine.Random.Range(0, pool.Count)];
+        var card = SpecialCard.GetCard(chosen);
+        if (card == null)
+        {
+            ElementUpgrade.OnElementUpgrade();
+            return;
+        }
+        card.transform.SetParent(cardParents, false);
+        card.thisUI = GetComponentInParent<InGameUIMgr>();
+        card.isExtra = true;
+        card.isSelected = true;
+        card.preSelected = true;
+        if (card.transform is RectTransform rect && cardParents.rect.width > 0f && cardParents.rect.height > 0f)
+        {
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            float slotWidth = cardParents.rect.width / Capacity;
+            rect.anchoredPosition3D = new Vector3(cardParents.rect.width - slotWidth * 0.5f, 0f, 0f);
+            float w = rect.rect.width > 0f ? rect.rect.width : 100f;
+            float h = rect.rect.height > 0f ? rect.rect.height : 140f;
+            rect.localScale = Vector3.one * Mathf.Min(slotWidth / w, cardParents.rect.height / h) * 0.94f;
+        }
+        InGameHudControls.UseRootGraphic(card.gameObject);
+        cardsOnBelt.Add(card);
+        cardCount = cardsOnBelt.Count;
     }
     private bool FlagConveyPlant(PlantType theSeedType)
     {
@@ -205,7 +239,8 @@ public class ConveyManager : MonoBehaviour
             var pool = Lawnf.GetAllPlantTypes();
             if (pool != null && pool.Count > 0)
             {
-                return pool.Where(pt => (int)pt >= 0 && (!TypeMgr.IsWaterPlant((int)pt) || Board.IsPool)).ToList();
+                var eligible = pool.Where(pt => IsPlayablePlant(pt) && (!TypeMgr.IsWaterPlant((int)pt) || Board.IsPool)).ToList();
+                if (eligible.Count > 0) return eligible;
             }
         }
         if (GameAPP.theBoardType == (int)LevelType.StarAdvanture)
@@ -222,7 +257,7 @@ public class ConveyManager : MonoBehaviour
             var all = Lawnf.GetAllPlantTypes();
             if (all != null && all.Count > 0)
             {
-                var pool = all.Where(pt => (int)pt >= 0 && !TypeMgr.IsWaterPlant((int)pt)
+                var pool = all.Where(pt => IsPlayablePlant(pt) && !TypeMgr.IsWaterPlant((int)pt)
                     && (!Lawnf.IsUltiPlant(pt) || (GameAPP.unlockMixPlant != null && GameAPP.unlockMixPlant[(int)pt]))).ToList();
                 if (pool.Count > 0) return pool;
             }
@@ -233,6 +268,15 @@ public class ConveyManager : MonoBehaviour
         }
         return new List<PlantType> { PlantType.Peashooter, PlantType.WallNut, PlantType.CherryBomb, PlantType.PotatoMine, PlantType.Chomper };
     }
+
+    private bool IsPlayablePlant(PlantType type)
+    {
+        int id = (int)type;
+        if (id < 0 || type == PlantType.MagnetBox || Board?.createPlant?.SpecialPlant(id) == true) return false;
+        var prefab = GameAPP.plantPrefab[id];
+        return prefab != null && prefab.TryGetComponent<Plant>(out _);
+    }
+
     private PlantType GetCardType()
     {
         if (plants == null || plants.Count == 0) plants = GetCardPool();
@@ -246,7 +290,18 @@ public class ConveyManager : MonoBehaviour
     }
     public List<PlantType> GetElementPlants()
     {
-        return new List<PlantType> { PlantType.CherryBomb, PlantType.IceShroom, PlantType.Jalapeno, PlantType.DoomShroom, PlantType.TorchWood };
+        var all = Lawnf.GetAllPlantTypes();
+        var list = all != null
+            ? all.Where(p => Lawnf.IsBasicPlant((int)p) && !TypeMgr.IsWaterPlant(p) && IsPlayablePlant(p)).ToList()
+            : new List<PlantType>();
+        if (UnityEngine.Random.Range(0, 10) != 0)
+            list.RemoveAll(p => (int)p > 32);
+        if (!list.Contains(PlantType.Present) && IsPlayablePlant(PlantType.Present))
+            list.Add(PlantType.Present);
+        if (list.Count == 0)
+            return new[] { PlantType.CherryBomb, PlantType.IceShroom, PlantType.Jalapeno, PlantType.DoomShroom, PlantType.TorchWood }
+                .Where(IsPlayablePlant).ToList();
+        return list;
     }
     private void NewCardUpdate()
     {
@@ -256,8 +311,12 @@ public class ConveyManager : MonoBehaviour
         if (time < iv) return;
         time = 0f;
         if (cardsOnBelt.Count >= Capacity) return;
-        if (AddPacket(GetCardType()) != null)
+        if (Board.boardTag.isElementRandom && UnityEngine.Random.Range(0, 10) == 0)
+        {
             ElementCardEffect();
+            return;
+        }
+        AddPacket(GetCardType());
     }
 
     internal CardUI AddPacket(PlantType type)
@@ -271,9 +330,10 @@ public class ConveyManager : MonoBehaviour
         if (packetTemplate == null || !(packetTemplate.transform is RectTransform templateRect)
             || templateRect.rect.width <= 0f || templateRect.rect.height <= 0f) return null;
         var packet = Instantiate(packetTemplate, cardParents, false);
-        var preview = GameAPP.prePlantPrefab[(int)type];
-        var renderer = preview != null ? preview.GetComponent<SpriteRenderer>() : null;
-        packet.ConfigureEvolution((int)type, GetComponentInParent<InGameUIMgr>(), renderer != null ? renderer.sprite : null);
+        int seedType = (int)type;
+        var icon = packet.transform.Find("Icon")?.GetComponent<Image>() ?? packet.GetComponent<Image>();
+        var portrait = Round17MenuBindings.GetPlantPortrait(seedType) ?? icon?.sprite;
+        packet.ConfigureEvolution(seedType, GetComponentInParent<InGameUIMgr>(), portrait);
         packet.theSeedCost = 0;
         packet.isExtra = true;
         if (packet.transform.childCount > 1 && packet.transform.GetChild(1).TryGetComponent<TextMeshProUGUI>(out var costLabel))

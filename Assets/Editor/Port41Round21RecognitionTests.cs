@@ -1,7 +1,9 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.UI;
 using PlantType = MixData.PlantType;
 
 public static class Port41Round21RecognitionTests
@@ -16,11 +18,13 @@ public static class Port41Round21RecognitionTests
     {
         Require(MaLiangLocalRequest.endpoint == "local://offline", "the recognizer has no network endpoint");
         Require(MaLiangLocalRequest.TryGetVisionIndexInfo(out int revision, out int dimension, out int count, out int bytes)
-            && revision == 1 && dimension == 2048 && count == 979 && bytes <= 4 * 1024 * 1024,
+            && revision == 1 && dimension == 2048 && count == 1003 && bytes <= 4 * 1024 * 1024,
             $"MVIX accepts a bounded revision-1 dual index ({revision}/{dimension}/{count}/{bytes})");
         Require(MaLiangLocalRequest.TryGetCoreMLIndexInfo(out int clipRev, out int clipRefs, out int clipPlants, out int clipNegs)
-            && clipRev == 3 && clipRefs == 744 && clipPlants == 718 && clipNegs == 256,
+            && clipRev == 3 && clipRefs == 788 && clipPlants == 762 && clipNegs == 256,
             $"CoreML ViT-B/32 index loaded cleanly ({clipRev}/{clipRefs}/{clipPlants}/{clipNegs})");
+        VerifyPreviewLayer("MultipleChoiceMenu");
+        VerifyPreviewLayer("FruitNinjaMenu");
 
         using var fallback = new MaLiangLocalRequest { PreferVision = false };
         fallback.Begin(DrawWallNut(true), Side, Side, targetPlantType: PlantType.WallNut, topDown: true);
@@ -94,6 +98,17 @@ public static class Port41Round21RecognitionTests
         Require(coreMl.UsedCoreML && extra.recognized && extra.appearance.valid && extra.Type == 1331 && extra.candidates.Length == 1,
             "extended fusion plant 1331 remains reachable in the CoreML ViT-B/32 index");
 
+        foreach (int id in new[] { 314, 1504, 1510, 1520, 5009, 5010 })
+        {
+            coreMl.Begin(plantSketches[0].Item3, Side, Side, targetPlantType: (PlantType)id, topDown: true);
+            var target = coreMl.Read();
+            Require(coreMl.UsedCoreML && target.recognized && target.appearance.valid && target.Type == id
+                && target.candidates.Length == 1 && target.candidates[0].type == id
+                && !string.IsNullOrWhiteSpace(target.candidates[0].name)
+                && target.similarity >= -1f && target.similarity <= 1f,
+                $"v4.2 plant {id} supports direct CoreML scoring");
+        }
+
         Require(coreMlQueries == plantSketches.Length, $"all plant sketches used CoreML ({coreMlQueries}/{plantSketches.Length})");
         Require(topThree == plantSketches.Length, $"all 5 iconic plant sketches are in CoreML Top-3 ({topThree}/5, Top-1={topOne}/5)");
 
@@ -104,6 +119,39 @@ public static class Port41Round21RecognitionTests
 
         UnityEngine.Debug.Log($"[E24 VISION PASS] CoreML ViT-B/32 rev {clipRev} ({clipPlants} plants/{clipRefs} refs/{clipNegs} negs) + MVIX rev {revision} ({count} embeddings). "
             + $"Top-1={topOne}/{plantSketches.Length}, Top-3={topThree}/{plantSketches.Length}.");
+    }
+
+    private static void VerifyPreviewLayer(string menu)
+    {
+        string path = $"Assets/Resources/ui/prefabs/{menu}.prefab";
+        var root = PrefabUtility.LoadPrefabContents(path);
+        try
+        {
+            var windows = root.GetComponentsInChildren<BaseWindow>(true);
+            var sprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Resources/plants/peashooter/PeaShooter.asset");
+            Require(windows.Length > 0 && sprite != null, $"{menu} has authored cards and a preview sprite");
+            foreach (var window in windows)
+            {
+                window.SetPreviewSprite(sprite);
+                var frame = window.transform.Find("Images/Frame");
+                var background = (RectTransform)window.transform.Find("Images/Background");
+                var portrait = window.axis?.Find("PreviewImage")?.GetComponent<Image>();
+                Require(frame != null && background != null && portrait != null && window.axis.parent == frame.parent
+                    && window.axis.GetSiblingIndex() > frame.GetSiblingIndex() && portrait.sprite == sprite
+                    && portrait.gameObject.layer == window.gameObject.layer && portrait.enabled
+                    && !portrait.raycastTarget && portrait.preserveAspect
+                    && portrait.rectTransform.sizeDelta == new Vector2(180f, 150f)
+                    && Vector3.Distance(portrait.rectTransform.TransformPoint(portrait.rectTransform.rect.center),
+                        background.TransformPoint(background.rect.center)) < 0.01f,
+                    $"{menu} renders portraits centered over the frame opening");
+                window.SetPreviewSprite(null);
+                Require(!portrait.enabled && portrait.sprite == null, $"{menu} clears a reused card's portrait");
+            }
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(root);
+        }
     }
 
     private static int Rank(MaLiangRecognitionResult.Candidate[] choices, int expectedId, bool zombie)

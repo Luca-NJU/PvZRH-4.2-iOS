@@ -137,8 +137,10 @@ public class TheCard : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler,
     {
         theZombieType = type;
         isZombieCard = true;
-        if (icon != null && GameAPP.resourcesManager != null && GameAPP.resourcesManager.zombieSprites.TryGetValue(type, out var s) && s != null)
-            icon.sprite = s;
+        if (icon == null) return;
+        icon.sprite = GameAPP.resourcesManager?.GetZombieSprite(type) ?? EvolutionZombieIndex.GetPortrait((int)type);
+        icon.enabled = icon.sprite != null;
+        icon.preserveAspect = true;
     }
     public void SetIcon(PlantType type)
     {
@@ -151,7 +153,12 @@ public class TheCard : MonoBehaviour, IPointerEnterHandler, IEventSystemHandler,
             var sr = preview != null ? preview.GetComponentInChildren<SpriteRenderer>(true) : null;
             if (sr != null) s = sr.sprite;
         }
-        if (icon != null && s != null) icon.sprite = s;
+        if (icon != null && s != null)
+        {
+            icon.sprite = s;
+            icon.enabled = true;
+            icon.preserveAspect = true;
+        }
         if (costText != null && TryResolvePlantCost(type, out int price))
             costText.text = price.ToString();
     }

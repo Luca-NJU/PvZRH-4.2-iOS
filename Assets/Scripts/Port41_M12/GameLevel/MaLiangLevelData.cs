@@ -83,9 +83,9 @@ namespace GameLevel
             menu.CenterWindows();
             menu.SetCancelable(false);
             menu.SetRefreshable(false);
-            menu.RegisterOption("标准模式", "画出植物或魅惑僵尸，画笔等级影响数值。", () => Select(MaLiangMode.Standard));
-            menu.RegisterOption("抽象模式", "将自己的画作显示为召唤单位的外观。", () => Select(MaLiangMode.Abstract));
-            menu.RegisterOption("定制模式", "为已种下的植物绘制自定义贴图。", () => Select(MaLiangMode.Custom));
+            menu.RegisterOption("标准模式", "画出植物或魅惑僵尸，画笔等级影响数值。", () => Select(MaLiangMode.Standard), PlantType.Nothing);
+            menu.RegisterOption("抽象模式", "将自己的画作显示为召唤单位的外观。", () => Select(MaLiangMode.Abstract), PlantType.Nothing);
+            menu.RegisterOption("定制模式", "为已种下的植物绘制自定义贴图。", () => Select(MaLiangMode.Custom), PlantType.Nothing);
 
             void Select(MaLiangMode selection)
             {
@@ -238,6 +238,15 @@ namespace GameLevel
                 card.AllowsSpecialSeed = true;
                 spriteDictionary[result.plantType] = data;
                 card.plantAction = plant => ApplyPlantDrawing(plant, data, abstractMode);
+                if (result.similarity < 0.7f && CreateZombie.Instance != null)
+                {
+                    for (int row = 0; row < board.roadNum; row++)
+                    {
+                        CreateZombie.Instance.SetZombie(0, row, 105, 9.9f);
+                        CreateZombie.Instance.SetZombie(0, row, 110, 9.9f);
+                        if (board.theWave >= 30) CreateZombie.Instance.SetZombie(0, row, 215, 9.9f);
+                    }
+                }
             }
             GetModeInput(board).RememberDrawing(drawing);
             return true;
@@ -254,6 +263,8 @@ namespace GameLevel
             }
 
             string message = $"获得{(result.isZombie ? "魅惑僵尸" : "植物")}：{name}\n强度 = {result.strength:F2}\n相似度 = {result.similarity:P1}";
+            if (!result.isZombie && result.similarity < 0.7f)
+                message += "\n画作相似度太低，惊动了一群僵尸前来进攻";
             (InGameText.Instance ?? InGameText.EnsureToastHost())?.ShowText(message, 4f, -400f);
         }
 
@@ -371,8 +382,9 @@ namespace GameLevel
             {
                 var type = (PlantType)plant.thePlantType;
                 chooser.RegisterOption(AlmanacMgr.GetPlantName((int)type),
-                    $"第 {plant.thePlantRow + 1} 行 · 第 {plant.thePlantColumn + 1} 列",
-                    () => OpenCustomDrawing(chooser, board, type), type);
+                    $"第 {plant.thePlantRow + 1} 行，第 {plant.thePlantColumn + 1} 列",
+                    () => OpenCustomDrawing(chooser, board, type), type,
+                    previewSprite: Round17MenuBindings.GetPlantPortrait((int)type));
             }
         }
 

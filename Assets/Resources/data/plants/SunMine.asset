@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 1800
     maxHealth: 300
     cd: 30
-    cost: 50
+    cost: 75
   notes: 阳光土豆雷
   layer: Default
   categories:

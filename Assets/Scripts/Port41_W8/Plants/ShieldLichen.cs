@@ -1,88 +1,102 @@
 using Cysharp.Threading.Tasks;
-using System.Threading;
-using UnityEngine.Rendering;
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using PlantType = MixData.PlantType;
 
 public class ShieldLichen : Lichen
 {
     private bool zhanhou;
+
     protected override void Awake()
     {
         base.Awake();
         isNut = true;
-        Transform sh = transform.Find("Shoot");
-        if (sh == null) sh = transform.Find("shoot");
-        if (sh == null && transform.Find("Shadow") == null)
-        {
-            var shadowGo = new GameObject("Shadow");
-            shadowGo.transform.SetParent(transform, false);
-        }
-    }
-
-    protected override void Start()
-    {
-        base.Start();
-        EvolutionSnowSystem.RegisterSnowImmunePlant(this);
     }
 
     public override void AttributeEvent()
     {
-        if (board == null || GameAPP.theGameStatus != 0) return;
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, 3.2f))
+        if (board == null || GameAPP.theGameStatus != 0 || !this.IsPlantActive()) return;
+
+        attributeCountdown = 1f;
+        zombieList.Clear();
+        Vector2 center = (shadow != null ? shadow.transform.position : transform.position) + Vector3.up * 0.7f;
+        foreach (Collider2D hit in Physics2D.OverlapCircleAll(center, 2f, zombieLayer))
         {
-            if (col != null && col.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
-            {
-                SummonWeapon(z);
-                break;
-            }
+            if (!BulletHitFilter.TryResolveZombie(hit, out var zombie) || zombie.isMindControlled
+                || Mathf.Abs(zombie.theZombieRow - thePlantRow) > 1 || !Lawnf.InPcLandStatus(zombie.theStatus)
+                || zombieList.Contains(zombie)) continue;
+
+            zombieList.Add(zombie);
+            SummonWeapon(zombie);
         }
+
+        if (zombieList.Count == 0) return;
+        if (anim != null && anim.runtimeAnimatorController != null)
+            anim.SetTrigger("shoot");
+        else
+            AnimShoot();
     }
+
     public virtual async void SummonWeapon(Zombie zombie)
     {
         if (zombie == null || weapon == null) return;
         var token = this.GetCancellationTokenOnDestroy();
-        GameObject copy = Instantiate(weapon, zombie.transform.position, Quaternion.identity);
+        GameObject copy = Instantiate(weapon, zombie.Position, Quaternion.identity, transform);
+        var sorting = copy.GetComponent<SortingGroup>() ?? copy.AddComponent<SortingGroup>();
+        sorting.sortAtRoot = true;
+        sorting.sortingLayerName = $"bullet{board?.VisualRow(zombie.theZombieRow) ?? zombie.theZombieRow}";
+        if (!zhanhou && copy.transform.childCount > 1)
+        {
+            Transform alternate = copy.transform.GetChild(1);
+            if (alternate.TryGetComponent<Animator>(out var alternateAnimator)) Destroy(alternateAnimator);
+            if (alternate.childCount > 0 && alternate.GetChild(0).TryGetComponent<Renderer>(out var renderer))
+                renderer.enabled = true;
+        }
+
+        copy.SetActive(true);
         try
         {
-            if (copy.TryGetComponent<SortingGroup>(out var sg))
-            {
-                sg.sortAtRoot = true;
-                sg.sortingLayerName = $"zombie{zombie.theZombieRow}";
-            }
-            float timer = 0f;
-            while (timer < 0.35f && copy != null && zombie != null)
+            for (float remaining = 0.5f; remaining > 0f && copy != null && weapon != null;)
             {
                 if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) return;
-                if (copy == null || zombie == null) break;
-                timer += Time.deltaTime;
-                copy.transform.localScale = Vector3.Lerp(Vector3.one * 0.4f, Vector3.one, timer / 0.35f);
+                if (copy == null || weapon == null) break;
+                if (GameAPP.theGameStatus != 0) continue;
+                remaining -= Time.deltaTime;
+                int count = Mathf.Min(2, Mathf.Min(copy.transform.childCount, weapon.transform.childCount));
+                for (int i = 0; i < count; i++)
+                {
+                    Transform template = weapon.transform.GetChild(i);
+                    Transform visual = copy.transform.GetChild(i);
+                    visual.localPosition = template.localPosition;
+                    visual.localScale = template.localScale;
+                }
             }
         }
         finally
         {
             if (copy != null) Destroy(copy);
         }
-        if (zombie != null && zombie.theStatus != 1)
-        {
-            zombie.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 180));
-            zombie.Launch(5f);
-        }
     }
 
-    public virtual async void AnimShoot()
+    protected override async void AnimShoot()
     {
-        if (board == null) return;
-        var token = this.GetCancellationTokenOnDestroy();
-        if (await UniTask.Yield(PlayerLoopTiming.Update, token).SuppressCancellationThrow()) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 220);
-        foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
+        if (board == null || !this.IsPlantActive()) return;
+
+        bool firstStrike = !zhanhou;
+        int damage = firstStrike ? Lawnf.Multiply(attackDamage, 2.5f) : attackDamage;
+        foreach (Zombie zombie in zombieList)
         {
-            if (z != null && Lawnf.InLandStatus(z) && Mathf.Abs(z.transform.position.x - transform.position.x) <= 3.5f)
-            {
-                z.TakeDamage(0, dmg);
-                z.Launch(6f);
-            }
+            if (zombie == null || zombie.isMindControlled || !Lawnf.InPcLandStatus(zombie.theStatus)) continue;
+            zombie.TakeSourcedDamage(DamageType.Shieldless, damage, (PlantType)thePlantType);
+            if (!firstStrike) continue;
+            if (zombie is IRedSignal signal) signal.BreakDown(thePlantColumn, thePlantRow);
+            zombie.Launch();
+        }
+
+        if (firstStrike)
+        {
+            if (await UniTask.Yield(PlayerLoopTiming.Update, this.GetCancellationTokenOnDestroy()).SuppressCancellationThrow()) return;
+            zhanhou = true;
         }
         GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
     }

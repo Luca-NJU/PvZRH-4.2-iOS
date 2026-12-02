@@ -29,33 +29,33 @@ namespace GameLevel.EventNodes
 {
     public class PlantTypeListStorageNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string list_PortName;
-        public string plantType_PortName;
-        public string currentList_PortName;
-        public string count_PortName;
-        public string onComplete_PortName;
+        public string trigger_PortName = "触发";
+        public string list_PortName = "列表";
+        public string plantType_PortName = "植物类型";
+        public string currentList_PortName = "当前列表";
+        public string count_PortName = "列表长度";
+        public string onComplete_PortName = "完成";
         public ListStorageOperation operation;
         public bool initializeEmpty = true;
         private List<PlantType> storedList = new List<PlantType>();
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(Name(trigger_PortName, "trigger")),
-            InputPort(Name(plantType_PortName, "plantType"), PortType.PlantType),
-            InputPort(Name(list_PortName, "list"), PortType.PlantTypeList)
+            InputPort(Name(trigger_PortName, "触发"), legacyName: "trigger"),
+            InputPort(Name(plantType_PortName, "植物类型"), PortType.PlantType, legacyName: "plantType"),
+            InputPort(Name(list_PortName, "列表"), PortType.PlantTypeList, legacyName: "list")
         };
 
         public override PortDefinition[] GetOutputPorts() => new[]
         {
-            OutputPort(Name(currentList_PortName, "currentList"), PortType.PlantTypeList),
-            OutputPort(Name(count_PortName, "count"), PortType.Int),
-            OutputPort(Name(onComplete_PortName, "onComplete"))
+            OutputPort(Name(currentList_PortName, "当前列表"), PortType.PlantTypeList, legacyName: "currentList"),
+            OutputPort(Name(count_PortName, "列表长度"), PortType.Int, legacyName: "count"),
+            OutputPort(Name(onComplete_PortName, "完成"), legacyName: "onComplete")
         };
 
         public override void Execute()
         {
-            var source = ReadInput<List<PlantType>>(Name(list_PortName, "list"), null);
+            var source = ReadInput<List<PlantType>>(Name(list_PortName, "列表"), null);
             if (source != null)
             {
                 if (operation == ListStorageOperation.Set)
@@ -63,23 +63,22 @@ namespace GameLevel.EventNodes
                 else
                     EditList(source);
             }
-            TriggerConnectedNodes(Name(onComplete_PortName, "onComplete"));
+            TriggerConnectedNodes(Name(onComplete_PortName, "完成"));
         }
 
         private void EditList(List<PlantType> source)
         {
             const PlantType missing = (PlantType)(-1);
-            PlantType type = ReadInput(Name(plantType_PortName, "plantType"), missing);
+            PlantType type = ReadInput(Name(plantType_PortName, "植物类型"), missing);
             if (type == missing) return;
             if (operation == ListStorageOperation.Add)
             {
-                source.Add(type);
-                storedList = new List<PlantType>(source);
+                storedList = new List<PlantType>(source) { type };
             }
             else if (operation == ListStorageOperation.Remove)
             {
-                source.RemoveAll(candidate => candidate == type);
                 storedList = new List<PlantType>(source);
+                storedList.RemoveAll(candidate => candidate == type);
             }
         }
 
@@ -90,9 +89,9 @@ namespace GameLevel.EventNodes
 
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            if (portName == Name(count_PortName, "count") || portName == "列表长度")
+            if (portName == Name(count_PortName, "列表长度") || portName == "列表长度")
                 return ConvertValue(storedList.Count, defaultValue);
-            if (portName == Name(currentList_PortName, "currentList") || portName == "当前列表")
+            if (portName == Name(currentList_PortName, "当前列表") || portName == "当前列表")
                 return ConvertValue(storedList, defaultValue);
             return defaultValue;
         }

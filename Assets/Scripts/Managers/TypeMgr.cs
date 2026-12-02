@@ -17,11 +17,12 @@ public partial class TypeMgr : MonoBehaviour
 		if (z.theZombieType == 17 || z.theZombieType == 16)
 			return false;
 
+		bool flying = z.theStatus is AirborneZombieStatus or (int)ZombieStatus.Flying;
 		// Balloon prefabs explicitly leave the flying state when their balloon bursts.
 		if (z is BalloonZombie)
-			return z.theStatus == AirborneZombieStatus;
+			return flying;
 
-		return ExtraFlyingZombieIds.Contains(z.theZombieType) || z.theStatus == AirborneZombieStatus
+		return ExtraFlyingZombieIds.Contains(z.theZombieType) || flying
 			|| TypeConfiguration.HasZombieCategory(z.theZombieType, ZombieCategory.IsAirZombie);
 	}
 
@@ -68,7 +69,9 @@ public partial class TypeMgr : MonoBehaviour
 		case 1029:
 			return true;
 		default:
-			return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.WallNutPlants);
+			return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.WallNutPlants)
+				|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.BigNutPlants)
+				|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.PumpkinPlants);
 		}
 	}
 
@@ -76,9 +79,7 @@ public partial class TypeMgr : MonoBehaviour
 
 	public static bool IsPlantern(int theSeedType)
 	{
-		return theSeedType == 18
-			|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.PlanternPlants)
-			|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.SmallPlanternPlants);
+		return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.PlanternPlants);
 	}
 
 	public static bool IsPlantern(MixData.PlantType theSeedType) => IsPlantern((int)theSeedType);
@@ -98,7 +99,8 @@ public partial class TypeMgr : MonoBehaviour
 		case 1075:
 			return true;
 		default:
-			return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.CaltropPlants);
+			return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.CaltropPlants)
+				|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.SpikeRockPlants);
 		}
 	}
 
@@ -135,7 +137,8 @@ public partial class TypeMgr : MonoBehaviour
 
 	public static bool IsWaterPlant(int theSeedType)
 	{
-		return TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.WaterPlants) || IsTangkelp(theSeedType);
+		return IsTangkelp(theSeedType) || IsLily(theSeedType)
+			|| TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.WaterPlants);
 	}
 
 	public static bool IsWaterPlant(MixData.PlantType theSeedType) => IsWaterPlant((int)theSeedType);
@@ -143,7 +146,7 @@ public partial class TypeMgr : MonoBehaviour
 	public static bool IsLily(int theSeedType) => theSeedType == 12 || TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.LilyPlants);
 	public static bool IsLily(MixData.PlantType theSeedType) => IsLily((int)theSeedType);
 	public static bool IsLily(Plant plant) => plant != null && (plant.isLily || IsLily(plant.thePlantType));
-	public static bool IsPot(int theSeedType) => theSeedType == 26 || TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.PotPlants);
+	public static bool IsPot(int theSeedType) => TypeConfiguration.HasPlantCategory(theSeedType, PlantCategory.PotPlants);
 	public static bool IsPot(MixData.PlantType theSeedType) => IsPot((int)theSeedType);
 	public static bool IsPot(Plant plant) => plant != null && (plant.isPot || IsPot(plant.thePlantType));
 	public static HashSet<MixData.PlantType> RedPlant => new HashSet<MixData.PlantType>(System.Linq.Enumerable.Select(TypeConfiguration.GetPlants(PlantCategory.RedPlant), id => (MixData.PlantType)id));

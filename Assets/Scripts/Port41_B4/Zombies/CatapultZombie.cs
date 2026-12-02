@@ -17,18 +17,18 @@ public class CatapultZombie : Zombie
         _shootPos = transform.Find("shoot");
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0 || theStatus == 1 || theFreezeCountDown > 0f) return;
-        CataUpdate();
+        if (GameAPP.theGameStatus == 0 && theStatus != 1 && theFreezeCountDown <= 0f)
+            CataUpdate();
+        base.Tick(dt);
     }
 
     protected virtual void CataUpdate()
     {
         if (IsBaseCatapult && anim != null && anim.runtimeAnimatorController != null)
         {
-            if (!isMindControlled && basketballNum > 0 && transform.position.x < 9f)
+            if (!isMindControlled && basketballNum > 0 && board != null && transform.position.x < CatapultTargeting.ReleaseBoundary(board))
                 SearchPlantUpdate();
             else
                 SetShootingTarget(null);
@@ -92,8 +92,9 @@ public class CatapultZombie : Zombie
         GameObject bGo = Port41BulletHelper.SpawnBullet(pos.x, pos.y, theZombieRow, 58, 0, 60);
         if (bGo != null && bGo.TryGetComponent<Bullet>(out var b))
         {
-            b.isZombieBullet = true;
+            b.isZombieBullet = !isMindControlled;
             b.theMovingWay = -1;
+            b.StraightSpeed = 0f;
             var dirMover = bGo.GetComponent<Port41DirectionalBulletMover>();
             if (dirMover == null) dirMover = bGo.AddComponent<Port41DirectionalBulletMover>();
             dirMover.direction = (_target.transform.position - pos).normalized;
@@ -169,7 +170,19 @@ public class CatapultZombie : Zombie
         theZombieAttackCountDown = Mathf.Max(0f, theZombieAttackCountDown);
         if (theStatus != 1 && Board.Instance != null) theButterCountDown = Mathf.Max(0f, theButterCountDown);
         base.BodyTakeDamage(theDamage);
-        Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        if (theHealth < theMaxHealth * 0.5f && transform.childCount > 2)
+        {
+            Transform c1 = transform.GetChild(1);
+            Transform c2 = transform.GetChild(2);
+            if (c1.TryGetComponent<Renderer>(out var r1)) r1.enabled = false;
+            if (c1.childCount > 0 && c1.GetChild(0).TryGetComponent<Renderer>(out var r1b)) r1b.enabled = true;
+            if (c2.TryGetComponent<Renderer>(out var r2)) r2.enabled = false;
+            if (c2.childCount > 0 && c2.GetChild(0).TryGetComponent<Renderer>(out var r2b)) r2b.enabled = true;
+        }
+        else
+        {
+            Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
+        }
     }
 
     protected override void DieEvent()

@@ -30,26 +30,26 @@ namespace GameLevel.EventNodes
     public class PlaySoundNode : EventNodeBase
     {
         public int soundId;
-        public string trigger_PortName;
-        public string soundId_PortName;
+        public string trigger_PortName = "触发";
+        public string soundId_PortName = "音效ID";
 
         public PlaySoundNode()
         {
         }
         public override void Execute()
         {
-            string port = string.IsNullOrEmpty(soundId_PortName) ? "soundId" : soundId_PortName;
+            string port = string.IsNullOrEmpty(soundId_PortName) ? "音效ID" : soundId_PortName;
             int id = ReadInput(port, soundId);
             GameAPP.PlaySound(id);
-            TriggerConnectedNodes("完成");
         }
         public override PortDefinition[] GetInputPorts()
         {
-            return new[] { new PortDefinition(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName, PortType.Trigger, PortDirection.Input), new PortDefinition(string.IsNullOrEmpty(soundId_PortName) ? "soundId" : soundId_PortName, PortType.Int, PortDirection.Input) };
+            return new[]
+            {
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(soundId_PortName) ? "音效ID" : soundId_PortName, PortType.Int, legacyName: "soundId")
+            };
         }
-        public override PortDefinition[] GetOutputPorts()
-        {
-            return new[] { new PortDefinition("完成", PortType.Trigger, PortDirection.Output) };
-        }
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
     }
 }

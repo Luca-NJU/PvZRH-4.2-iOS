@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_木桩3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13004;
+        public override AdvBuff BuffType => AdvBuff.Shooting_木桩3;
         public override string Description => "群攻-木桩：在场上多生成一个木桩僵尸";
 
         public Shooting_木桩3()

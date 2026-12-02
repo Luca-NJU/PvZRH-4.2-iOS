@@ -13,8 +13,8 @@ public class DiamondRandomZombie : RandomZombie
 
     private bool CanRoll(int id)
     {
-        if (id < 200) return false;
         var type = (ZombieType)id;
+        if (!TypeMgr.UltimateZombie(type)) return false;
         var config = GameAPP.config;
         // Leaders are normally in the banned boss category. Their dedicated roll
         // precedes the ordinary category filters in the PC implementation.

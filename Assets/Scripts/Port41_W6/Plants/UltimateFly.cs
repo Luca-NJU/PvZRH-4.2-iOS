@@ -33,7 +33,6 @@ public class UltimateFly : CactusBlover
         }
 
         int damage = attackDamage;
-        if (Lawnf.TravelUltimate(25)) damage = (int)System.Math.Min((long)damage * 3, int.MaxValue);
         foreach (Zombie zombie in targets)
         {
             if (IsBeamTarget(zombie))

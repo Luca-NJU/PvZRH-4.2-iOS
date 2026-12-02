@@ -67,7 +67,8 @@ public class Debuff_战争激励 : BaseDebuff
         var token = GetRuntimeToken(board);
         Main(board, token).Forget();
     }
-    public virtual void OnSelect(Board board)
+    public override void OnSelect(Board board)
     {
+        if (board != null) OnBoardStart(board);
     }
 }

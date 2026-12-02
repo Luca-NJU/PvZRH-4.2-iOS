@@ -28,7 +28,7 @@ public class UltimateStar : StarFruit
     {
         base.Update();
         if (board == null || GameAPP.theGameStatus != 0) return;
-        float atkCd = Lawnf.TravelUltimate(20) ? 0.5f : 1.0f;
+        float atkCd = Lawnf.TravelUltimate(8) ? 0.5f : 1.0f;
         if (thePlantAttackInterval > atkCd) thePlantAttackInterval = atkCd;
     }
 
@@ -75,15 +75,30 @@ public class UltimateStar : StarFruit
         if (board != null && CreateBullet.Instance != null)
         {
             var bGo = CreateBullet.Instance.SetBullet(transform.position.x + 0.4f, transform.position.y + 0.3f, thePlantRow, 30, 0);
-            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) b.theBulletDamage = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
+            if (bGo != null && bGo.TryGetComponent<Bullet>(out var b)) b.theBulletDamage = Port41ContentBootstrap.GetPlantAttackDamage(this, 40);
         }
     }
 
     public virtual int GetBulletDamage()
     {
         float dmg = attackDamage;
-        int ultLvl = Lawnf.TravelUltimateLevel(20);
-        if (ultLvl > 0) dmg *= (1.0f + ultLvl * 0.05f) * 3.0f;
+        int attr = this.GetAttributeCount();
+        if (attr > 0) dmg += attr * 20;
+        dmg *= 1f + Mathf.Max(0f, thePlantSpeed) * 0.05f;
+        int ultLvl = Lawnf.TravelUltimateLevel(9);
+        if (ultLvl == 2)
+        {
+            dmg *= 3f;
+        }
+        else if (ultLvl == 1)
+        {
+            dmg *= 2f;
+            dmg = Mathf.Min(dmg, attackDamage * 100f);
+        }
+        else
+        {
+            dmg = Mathf.Min(dmg, attackDamage * 10f);
+        }
         if (Lawnf.TravelAdvanced(28))
         {
             int stars = Lawnf.GetPlantCount(thePlantType, board);

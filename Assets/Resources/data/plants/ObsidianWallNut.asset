@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 0
     maxHealth: 16000
     cd: 50
-    cost: 450
+    cost: 575
   notes: 玄钢地刺坚果
   layer: Default
   categories:

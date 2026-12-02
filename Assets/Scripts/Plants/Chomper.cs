@@ -27,6 +27,7 @@ public class Chomper : Attacker
 
     protected virtual float ChompRange { get; set; } = 2f;
     protected virtual bool UsesDigestion => true;
+    protected virtual float UpgradedDigestionTime(int level) => Mathf.Max(5f, (4 - level) * 10f);
 
     protected override void Start()
     {
@@ -57,7 +58,7 @@ public class Chomper : Attacker
         if (level > 0 && level != digestionLevel)
         {
             digestionLevel = level;
-            swallowMaxCountDown = Mathf.Max(5f, (4 - level) * 10f);
+            swallowMaxCountDown = UpgradedDigestionTime(level);
         }
 
     }

@@ -15,6 +15,12 @@ public class Jackbox_a : Zombie
         theStatus = 14;
     }
 
+    public override void SetFreeze(float time)
+    {
+        if (theStatus == (int)ZombieStatus.Default && !beforeDying) base.SetFreeze(time);
+        else SetCold(15f);
+    }
+
     public virtual void AnimPop()
     {
         LoseHeadEvent();

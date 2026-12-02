@@ -63,14 +63,15 @@ public class IZMenu : BaseMenu
     private void Start()
     {
         if (firstWindow == null) return;
-        var levels = GameLevel.LevelManager.Entries.Where(entry => entry.Source == GameLevel.LevelSource.IZ)
-            .OrderBy(entry => entry.LevelNumber)
-            .Select(entry => (Number: entry.LevelNumber, Name: entry.Name)).ToList();
-        // The original Eve board uses the built-in IZ level-one formation.
+        CustomIZManager.TryRegisterLocalLevel(out var custom);
+        var registry = GameLevel.LevelManager.registry;
+        var levels = registry.DynamicLevels.Values.Concat(registry.PredefinedLevels.Values)
+            .Where(level => level.LevelType == LevelType.IZ)
+            .GroupBy(level => level.LevelNumber).Select(group => group.First())
+            .OrderByDescending(level => level == custom).ThenBy(level => level.LevelNumber)
+            .Select(level => (Number: level.LevelNumber, Name: level.Name)).ToList();
         if (levels.All(entry => entry.Number != 1))
-            levels.Insert(0, (1, "伊芙挑战"));
-        if (CustomIZManager.TryRegisterLocalLevel(out var custom))
-            levels.Insert(0, (custom.LevelNumber, custom.Name));
+            levels.Insert(custom == null ? 0 : 1, (1, "伊芙挑战"));
         for (int i = 0; i < levels.Count; i++)
         {
             var entry = levels[i];

@@ -24,7 +24,7 @@ public class StarNut : WallNut
     protected virtual void SetBullet(Transform _transform, BulletMoveWay theMovingWay)
     {
         if (board == null || _transform == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 40);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 40);
         GameObject go = Port41BulletHelper.SpawnBullet(_transform.position.x, _transform.position.y, thePlantRow, 30, (int)theMovingWay, dmg);
         if (go != null && go.TryGetComponent<Bullet>(out var b))
             b.transform.rotation = _transform.rotation;

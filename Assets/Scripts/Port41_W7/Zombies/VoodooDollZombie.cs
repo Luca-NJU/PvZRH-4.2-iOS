@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 public class VoodooDollZombie : Zombie
@@ -7,6 +9,22 @@ public class VoodooDollZombie : Zombie
 
     private int linkedZombieType = -1;
     private float remainingTime = 10f;
+
+    public int VoodooZombieType
+    {
+        get => linkedZombieType;
+        set => linkedZombieType = value;
+    }
+
+    protected override async void Start()
+    {
+        base.Start();
+        if (await UniTask.Delay(TimeSpan.FromSeconds(10), cancellationToken: this.GetCancellationTokenOnDestroy())
+            .SuppressCancellationThrow())
+            return;
+        if (this != null && theStatus != (int)ZombieStatus.Dying)
+            Die();
+    }
 
     internal void BindTarget(Zombie target)
     {

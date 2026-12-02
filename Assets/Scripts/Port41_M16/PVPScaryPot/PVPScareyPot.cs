@@ -189,8 +189,8 @@ namespace PVPScaryPot
             zombie.SetGold();
             if (redPotPositions.Count > 0 && TypeMgr.IsLeaderZombie(zombie.theZombieType))
             {
-                var cell = redPotPositions[0];
-                if (FindPot(cell) == null) ScaryPotManager.TryCreateLeaderPot(cell.x, cell.y);
+                foreach (var cell in redPotPositions)
+                    if (FindPot(cell) == null) ScaryPotManager.TryCreateLeaderPot(cell.x, cell.y);
             }
             if (currentPlayer != null && !currentPlayer.zombiePassed)
             {

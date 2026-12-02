@@ -30,6 +30,7 @@ public class ZombieBoss : Zombie
     private const int BossEntranceStatus = 21;
     private enum BossPhase { Entrance, Idle, Spawn, Stomp, Rv, HeadEnter, Head, HeadLeave, Bungi }
     [SerializeField] private BossPhase bossStatus;
+    private bool CanUseSkills => theHealth >= theMaxHealth / 3;
     internal bool UsesAuthoredChoreography => GetType() == typeof(ZombieBoss) || this is ZombieBoss2;
 
     private static readonly ZombieType[] LateSummons =
@@ -54,16 +55,16 @@ public class ZombieBoss : Zombie
         }
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
         if (UsesAuthoredChoreography)
         {
-            BossUpdate();
+            BossUpdate(dt);
             return;
         }
-        _portActionTimer -= Time.deltaTime;
+        _portActionTimer -= dt;
         if (_portActionTimer <= 0f)
         {
             _portActionTimer = 6.0f;
@@ -94,6 +95,7 @@ public class ZombieBoss : Zombie
     {
         if (UsesAuthoredChoreography)
         {
+            if (!CanUseSkills) return;
             bool crushed = false;
             foreach (var plant in Lawnf.GetAllPlants(board))
             {
@@ -183,12 +185,16 @@ public class ZombieBoss : Zombie
     }
     public virtual void AnimSpawn()
     {
+        if (board == null || theStatus == 1) return;
         if (!UsesAuthoredChoreography)
         {
-            SpawnBossReinforcement();
+            if (CreateZombie.Instance != null)
+            {
+                int row = Random.Range(0, Mathf.Max(1, board.roadNum));
+                CreateZombie.Instance.SpawnCombatZombie(row, (int)GetZombieType(), 7.5f, false);
+            }
             return;
         }
-        if (board == null || theStatus == 1) return;
         spawnCount--;
         summonCount++;
         if (GameLevel.RogueShooting.ShootingManager.Instance != null)
@@ -199,12 +205,14 @@ public class ZombieBoss : Zombie
         if (CreateZombie.Instance != null && spawnPosition != null)
             CreateZombie.Instance.SpawnCombatZombie(targetRow, (int)GetZombieType(), spawnPosition.position.x, false);
     }
-    public virtual void BossUpdate()
+    public virtual void BossUpdate() => BossUpdate(Time.deltaTime);
+
+    public virtual void BossUpdate(float dt)
     {
         if (bossStatus == BossPhase.Idle)
         {
             if (spawnCount > 0)
-                SpawnUpdate();
+                SpawnUpdate(dt);
             else
             {
                 bossStatus = BossPhase.HeadEnter;
@@ -214,7 +222,7 @@ public class ZombieBoss : Zombie
             }
         }
         else if (bossStatus == BossPhase.Head && !ball && theSpeed > 0f)
-            HeadUpdate();
+            HeadUpdate(dt);
     }
     public override void Buttered(float time = 4f, bool sprite = true)
     {
@@ -271,6 +279,7 @@ public class ZombieBoss : Zombie
 
     public virtual void FootCrash()
     {
+        if (!CanUseSkills) return;
         targetRow = Mathf.Clamp(targetRow, 0, 3);
         anim?.SetTrigger($"stomp{targetRow + 1}");
         bossStatus = BossPhase.Stomp;
@@ -287,15 +296,9 @@ public class ZombieBoss : Zombie
         base.TakeDamage(theDamageType, theDamage);
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage)
-    {
-        return (int)System.Math.Min(int.MaxValue, GetDamage(damage, type));
-    }
 
-    public override void Charred()
-    {
-        TakeDamage((int)DamageType.Explode, 1800);
-    }
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
 
     public virtual void GetDamage()
     {
@@ -307,10 +310,12 @@ public class ZombieBoss : Zombie
         if (summonCount <= 7) return (ZombieType)2;
         return LateSummons[Random.Range(0, LateSummons.Length)];
     }
-    public virtual void HeadUpdate()
+    public virtual void HeadUpdate() => HeadUpdate(Time.deltaTime);
+
+    public virtual void HeadUpdate(float dt)
     {
         if (board == null || anim == null) return;
-        ballCountDown -= Time.deltaTime;
+        ballCountDown -= dt;
         if (ballCountDown >= 0f) return;
         targetRow = Random.Range(0, Mathf.Min(5, board.roadNum));
         bool jalapeno = false;
@@ -389,13 +394,15 @@ public class ZombieBoss : Zombie
         bossStatus = BossPhase.Rv;
         anim.SetTrigger("rv");
     }
-    public virtual void SpawnUpdate()
+    public virtual void SpawnUpdate() => SpawnUpdate(Time.deltaTime);
+
+    public virtual void SpawnUpdate(float dt)
     {
         if (board == null || anim == null) return;
-        summonTime -= Time.deltaTime;
+        summonTime -= dt;
         if (summonTime >= 0f) return;
         summonTime = 4f;
-        if (Random.Range(0, 4) == 0)
+        if (CanUseSkills && Random.Range(0, 4) == 0)
         {
             foreach (var plant in Lawnf.GetAllPlants(board))
             {
@@ -446,37 +453,10 @@ public class ZombieBoss : Zombie
         RemoveDeBuff();
     }
 
-    protected void SpawnBossReinforcement()
-    {
-        if (CreateZombie.Instance != null && Board.Instance != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
-            {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
-            }
-        }
-        GameAPP.PlaySound(74);
-    }
-
     protected override void BodyTakeDamage(int theDamage)
     {
         base.BodyTakeDamage(theDamage);
-        float maxHp = Mathf.Max(1f, theMaxHealth);
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.67f))
+        if (Lawnf.ValueBetween(theHealth, theMaxHealth / 3, (2L * theMaxHealth) / 3))
         {
             for (int i = 0; i < Mathf.Min(transform.childCount, 2); i++)
             {
@@ -485,7 +465,7 @@ public class ZombieBoss : Zombie
                     r.enabled = false;
             }
         }
-        if (Lawnf.ValueBetween(theHealth, 0f, maxHp * 0.33f))
+        if (!CanUseSkills)
         {
             for (int i = 0; i < transform.childCount; i++)
             {

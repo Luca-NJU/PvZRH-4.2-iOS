@@ -59,7 +59,6 @@ public class Game2048Manager : MonoBehaviour
     private bool stop;
     private readonly float moveSpeed = 15f;
     private bool isAnimating;
-    private bool settleOnUpdate;
     private bool tileMoved;
     private Plant winningTile;
     private List<Plant> movingPlants = new List<Plant>();
@@ -256,14 +255,6 @@ public class Game2048Manager : MonoBehaviour
         }
         return moved;
     }
-    private IEnumerator PerformSlide(int dc, int dr)
-    {
-        isAnimating = true;
-        tileMoved = SlideBoard(dc, dr);
-        yield return null;
-        if (M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen) FinishSlide();
-        else settleOnUpdate = true;
-    }
     private void FinishSlide()
     {
         isAnimating = false;
@@ -335,14 +326,13 @@ public class Game2048Manager : MonoBehaviour
             return false;
         }
         Vector2Int offset = M16GridGestureSurface.CellOffset(direction);
-        StartCoroutine(PerformSlide(offset.x, offset.y));
+        isAnimating = true;
+        tileMoved = SlideBoard(offset.x, offset.y);
         return true;
     }
 
     private void OnDisable()
     {
-        StopAllCoroutines();
-        settleOnUpdate = isAnimating;
         touchTracking = false;
     }
     private void Start()
@@ -365,20 +355,11 @@ public class Game2048Manager : MonoBehaviour
 
     private void Update()
     {
-        if (settleOnUpdate && M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen)
+        if (M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen)
         {
-            settleOnUpdate = false;
-            if (board != null && Board.Instance == board)
-            {
-                FinishSlide();
-            }
-            else
-            {
-                isAnimating = false;
-                movingPlants.Clear();
-            }
+            PlantPositionUpdate();
+            if (isAnimating && movingPlants.Count == 0) FinishSlide();
         }
-        PlantPositionUpdate();
         HandleSwipeInput();
         if (over && !loseMenuShown && M16WorldPointer.CanPlay && !TouchSkillRouter.ModalOpen)
         {

@@ -27,7 +27,7 @@ public static class Port41Round25BowlingTests
         Require(hud.GetComponentsInChildren<TheCard>(true).Length == 14,
             "E28 HuaLun retains its 14 authored card slots.");
 
-        string directory = Path.Combine(Path.GetTempPath(), "pvz-e28-star-" + Guid.NewGuid().ToString("N"));
+        string directory = Port41VerificationPaths.Scratch("pvz-e28-star-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var isolated = EvolutionSaveProfiles.UseTestDirectory(directory);

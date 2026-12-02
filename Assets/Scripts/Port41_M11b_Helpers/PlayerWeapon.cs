@@ -7,11 +7,11 @@ public class PlayerWeapon : MonoBehaviour, IDamageMaker
     public PlayerWeaponType theWeaponType;
     public float shootTimer;
     public float shootInterval = 0.25f;
-    public int magazine = 30;
+    public int magazine = 1;
     public float loadingTimer;
     public float loadingInterval = 1.2f;
     public int damage = 40;
-    public int maxMagazine = 30;
+    public int maxMagazine = 1;
     public int shootCount = 1;
     public int level = 1;
     public int evolution;
@@ -24,8 +24,21 @@ public class PlayerWeapon : MonoBehaviour, IDamageMaker
     private Team team = Team.Player;
 
     public Team Team { get => team; set => team = value; }
-    protected int AttackDamage => Mathf.Max(1, Mathf.RoundToInt(damage * damageAdder));
-    protected int FireDamage => AttackDamage * 2;
+    protected int AttackDamage
+    {
+        get
+        {
+            float amount = damage * damageAdder;
+            if (player != null)
+            {
+                amount *= player.basicDamage * player.moreDamageByColumn;
+                if (player.strikeRate > 0f && Random.value < player.strikeRate)
+                    amount *= 1f + player.strikeDamage;
+            }
+            return Mathf.Max(1, (int)amount);
+        }
+    }
+    protected int FireDamage => player != null ? (int)(AttackDamage * player.fireDamage) : AttackDamage;
 
     protected virtual void Awake()
     {
@@ -38,7 +51,7 @@ public class PlayerWeapon : MonoBehaviour, IDamageMaker
         switch (theWeaponType)
         {
             case PlayerWeaponType.Puff:
-                shootInterval = 0.16f; maxMagazine = 45; damage = 25; loadingInterval = 0.9f; shootCount = 1; break;
+                shootInterval = 0.16f; maxMagazine = 1; damage = 25; loadingInterval = 0.9f; shootCount = 1; break;
             case PlayerWeaponType.Star:
                 shootInterval = 0.28f; maxMagazine = 24; damage = 35; loadingInterval = 1.1f; shootCount = 3; break;
             case PlayerWeaponType.Fume:
@@ -50,10 +63,14 @@ public class PlayerWeapon : MonoBehaviour, IDamageMaker
             case PlayerWeaponType.Doom:
             case PlayerWeaponType.Jalapeno:
                 shootInterval = 0.8f; maxMagazine = 6; damage = 240; loadingInterval = 2.0f; shootCount = 1; break;
+            case PlayerWeaponType.Pea:
+                shootInterval = 0.25f; maxMagazine = 1; damage = 40; loadingInterval = 1.2f; shootCount = 1; break;
             default:
                 shootInterval = 0.25f; maxMagazine = 30; damage = 40; loadingInterval = 1.2f; shootCount = 1; break;
         }
         magazine = maxMagazine;
+        loadingTimer = loadingInterval;
+        level = 1;
     }
     public virtual bool CanAttack(IDamageable target) => target != null && target.Team != Team;
     public virtual void OnEvoluted() { evolution++; }
@@ -68,8 +85,57 @@ public class PlayerWeapon : MonoBehaviour, IDamageMaker
         if (shootTimer <= 0f)
         {
             shootTimer = Mathf.Max(0.05f, shootInterval);
-            Shoot();
+            if (evolution != 0 && (this is Weapon_pea || this is Weapon_puff || this is Weapon_star))
+                ShootEvolvedProjectiles();
+            else if (evolution != 0 && this is Weapon_fume fume)
+                ShootFireFume(fume);
+            else
+                Shoot();
         }
+    }
+
+    private void ShootEvolvedProjectiles()
+    {
+        bool star = theWeaponType == PlayerWeaponType.Star;
+        bool puff = theWeaponType == PlayerWeaponType.Puff;
+        int projectile = star ? 49 : puff ? 14 : 3;
+        Vector3 origin = transform.position;
+        int row = Lawnf.GetRowFromY(origin.y);
+        for (int i = 0; i < Mathf.Max(1, shootCount); i++)
+        {
+            float angle = star ? 360f * i / shootCount : (i - (shootCount - 1) * 0.5f) * (puff ? 10f : 12f);
+            var direction = Quaternion.Euler(0f, 0f, angle) * Vector3.right;
+            if (star)
+            {
+                var shot = Port41BulletHelper.SpawnBullet(origin.x, origin.y, row, projectile, 23, AttackDamage);
+                if (shot != null && shot.TryGetComponent<Bullet>(out var bullet))
+                {
+                    bullet.currentDireciton = direction;
+                    shot.transform.right = direction;
+                    if (shot.TryGetComponent<Rigidbody2D>(out var body)) body.velocity = direction * 6f;
+                }
+            }
+            else
+                Port41BulletHelper.SpawnDirectionalBullet(origin.x, origin.y, row, direction, projectile, AttackDamage);
+        }
+        GameAPP.PlaySound(puff ? (int)SoundType.Puff : Random.Range(3, 5), 0.5f, 1f);
+    }
+
+    private void ShootFireFume(Weapon_fume fume)
+    {
+        fume.fireParticle?.Play();
+        Vector2 origin = transform.position;
+        var targets = new HashSet<Zombie>();
+        int amount = FireDamage;
+        foreach (var hit in Physics2D.OverlapBoxAll(origin + Vector2.right * 3.2f,
+            new Vector2(6.4f, Mathf.Max(1f, fume.height)), 0f, zombieLayer))
+        {
+            if (!BulletHitFilter.TryResolveZombie(hit, out var zombie) || zombie.isMindControlled ||
+                !Lawnf.InLandStatus(zombie) || !targets.Add(zombie)) continue;
+            zombie.TakeSourcedDamage(DamageType.NormalAll, amount, MixData.PlantType.FumeShroom);
+            zombie.SetEmbered();
+        }
+        GameAPP.PlaySound((int)SoundType.Fume, 0.5f, 1f);
     }
 
     protected virtual void Shoot()

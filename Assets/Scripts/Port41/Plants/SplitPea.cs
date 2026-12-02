@@ -35,21 +35,13 @@ public class SplitPea : PeaShooter
         if (thePlantType != (int)MixData.PlantType.SplitPea)
             return ShootForward(0, 20);
 
-        ShootBackward(0, attackDamage);
-        Vector3 front = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));
-        GameObject shot = Port41BulletHelper.SpawnBullet(front.x, front.y, thePlantRow, 0, 0, attackDamage);
-        if (shot != null && shot.TryGetComponent<Bullet>(out var bullet))
-        {
-            bullet.Damage = attackDamage;
-            bullet.fromType = (MixData.PlantType)thePlantType;
-        }
-        return shot;
+        return Shoot1()?.gameObject;
     }
 
     public virtual GameObject AnimShoot2()
     {
         if (thePlantType == (int)MixData.PlantType.SplitPea)
-            return ShootBackward(0, attackDamage);
+            return Shoot2()?.gameObject;
 
         GameObject first = ShootBackward(0, 20);
         StartCoroutine(DelayedSecondRearShot(0, 20));
@@ -68,7 +60,8 @@ public class SplitPea : PeaShooter
     {
         Vector3 pos = Port41BulletHelper.GetShootOrigin(transform, shoot2, new Vector3(-0.4f, 0.4f, 0f));
         bool classic = thePlantType == (int)MixData.PlantType.SplitPea;
-        GameObject obj = Port41BulletHelper.SpawnBullet(pos.x - (classic ? 0f : 0.1f), pos.y, thePlantRow, bulletType, -1, damage);
+        GameObject obj = Port41BulletHelper.SpawnBullet(pos.x - (classic ? 0f : 0.1f), pos.y, thePlantRow, bulletType,
+            (int)BulletMoveWay.Split_left, damage);
         if (classic && obj != null && obj.TryGetComponent<Bullet>(out var bullet))
         {
             bullet.Damage = damage;
@@ -92,7 +85,10 @@ public class SplitPea : PeaShooter
     {
         if (board == null) return null;
         if (thePlantType == (int)MixData.PlantType.SplitPea)
-            return AnimShoot()?.GetComponent<Bullet>();
+        {
+            Shoot2();
+            return base.Shoot1();
+        }
         Vector3 pos = Port41BulletHelper.GetShootOrigin(transform, shoot, new Vector3(0.4f, 0.4f, 0f));
         GameObject obj = Port41BulletHelper.SpawnBullet(pos.x + 0.1f, pos.y, thePlantRow, 0, 0, 20);
         if (obj == null) return null;
@@ -104,5 +100,12 @@ public class SplitPea : PeaShooter
         }
         GameAPP.PlaySound(Random.Range(3, 5));
         return b;
+    }
+
+    protected virtual Bullet Shoot2()
+    {
+        if (board == null) return null;
+        GameObject obj = ShootBackward(GetBulletType(), attackDamage);
+        return obj != null ? obj.GetComponent<Bullet>() : null;
     }
 }

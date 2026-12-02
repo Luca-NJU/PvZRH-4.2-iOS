@@ -2,47 +2,48 @@ using UnityEngine;
 
 public class HypnoTorch : TorchWood
 {
-    private int _peaCounter;
+    private bool consumed;
+
+    public override bool OnEat(Zombie zombie)
+    {
+        if (consumed) return true;
+        if (zombie == null) return false;
+
+        consumed = true;
+        zombie.SetMindControl();
+        Die();
+        (board?.createPlant ?? CreatePlant.Instance)?.SetPlant(thePlantColumn, thePlantRow, 18);
+        return true;
+    }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (board == null || board != Board.Instance || CreateBullet.Instance == null
-            || !collision.TryGetComponent<Bullet>(out var b) || b.hasHitTarget
-            || b.torchWood == gameObject || b.isZombieBullet) return;
-        if (b.theMovingWay != 2 && b.theBulletRow != thePlantRow) return;
+        if (consumed || !TryGetIncomingBullet(collision, out var bullet)) return;
 
-        if (b.theBulletType == 153)
+        switch (JalaTorch.TorchBulletType(bullet))
         {
-            var prefab = GameAPP.bulletPrefab[154];
-            if (prefab == null || !prefab.TryGetComponent<Bullet_hypnoPea_fire>(out _)) return;
-
-            Vector3 p = b.transform.position;
-            var converted = Port41BulletHelper.SpawnBullet(p.x, p.y, b.theBulletRow, 154, b.theMovingWay, 60);
-            if (converted == null || !converted.TryGetComponent<Bullet_hypnoPea_fire>(out var firePea)) return;
-
-            firePea.torchWood = gameObject;
-            b.hasHitTarget = true;
-            b.Die();
-            OnFirePea(4);
-        }
-        else if (b.theBulletType == 0)
-        {
-            if (board.YellowFirePea(b, this))
-            {
-                OnFirePea(1);
-            }
+            case 0:
+                if (JalaTorch.ConvertBullet(bullet, this, 25, 20)) OnFirePea(1);
+                break;
+            case 15:
+                if (JalaTorch.ConvertBullet(bullet, this, 0, 0)) OnFirePea(1);
+                break;
+            case 153:
+                if (JalaTorch.ConvertBullet(bullet, this, 154, 30)) OnFirePea(4);
+                break;
         }
     }
 
     private void OnFirePea(int count)
     {
-        _peaCounter += count;
-        if (_peaCounter >= 60 && board != null && board.createZombie != null)
-        {
-            _peaCounter = 0;
-            float x = shadow != null ? shadow.transform.position.x : transform.position.x;
-            board.createZombie.SetZombieWithMindControl(thePlantColumn, thePlantRow, 0, x, true);
-            GameAPP.PlaySound(63, 0.5f);
-        }
+        this.AddAttributeCount(count);
+        if (this.GetAttributeCount() <= 60 || board == null || board.createZombie == null) return;
+
+        this.SetAttributeCount(0);
+        Vector3 position = shadow != null ? shadow.transform.position : transform.position;
+        int type = board.GetBoxType(thePlantColumn, thePlantRow) == BoxType.Water ? 12 : 130;
+        GameObject summoned = board.createZombie.SpawnCombatZombie(thePlantRow, type, position.x, mindControlled: true);
+        if (summoned != null)
+            ParticleManager.Instance?.SetParticle(ParticleType.RandomCloud, position + Vector3.up * 0.5f, thePlantRow);
     }
 }

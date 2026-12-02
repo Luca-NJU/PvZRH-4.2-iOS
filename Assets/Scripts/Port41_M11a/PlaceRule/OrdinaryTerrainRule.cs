@@ -12,11 +12,15 @@ namespace PlaceRule
                 case BoxType.Water:
                     return !IsHardLand(plantType);
                 case BoxType.Dirt:
-                    return TypeMgr.IsCaltrop(plantType) || TypeMgr.IsNut(plantType) || TypeMgr.IsPotatoMine(plantType);
+                    return CanPlantOnRoad(plantType) || TypeMgr.IsPotatoMine(plantType);
                 default:
                     return true;
             }
         }
+
+        internal static bool CanPlantOnRoad(int plantType) =>
+            TypeMgr.IsNut(plantType) || TypeMgr.IsCaltrop(plantType)
+            || PlaceManager.GetLayer(plantType) == Layer.Pumpkin;
 
         public static bool IsHardLand(int plantType)
         {

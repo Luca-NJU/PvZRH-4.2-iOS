@@ -83,9 +83,19 @@ namespace GameLevel.EventNodes
         private TextMeshProUGUI statusText;
         private RuntimeNodeUI controlTemplate;
         private const int MaxHistoryEntries = 60;
-        private const string DraftFile = "EventNodesDraft.json";
+        private string DraftFile
+        {
+            get
+            {
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(graph.graphId));
+                return "EventNodesDraft_" + BitConverter.ToString(bytes).Replace("-", string.Empty) + ".json";
+            }
+        }
         private string workbenchMessage;
 
+        internal bool ToolWindowVisible => (workbench != null && workbench.gameObject.activeSelf)
+            || (toolWindow != null && toolWindow.gameObject.activeSelf);
         public int UndoCount => Math.Max(0, historyIndex);
         public Bounds WorldBounds { get; set; }
 
@@ -174,28 +184,53 @@ namespace GameLevel.EventNodes
         private void CloseToolWindow()
         {
             if (toolWindow != null) toolWindow.gameObject.SetActive(false);
+            if (workbench != null)
+            {
+                workbench.gameObject.SetActive(false);
+                Destroy(workbench.gameObject);
+                workbench = null;
+            }
         }
         private void ConfirmRestoreDraft()
         {
+            if (graph == null) return;
             var draft = EvolutionSaveProfiles.Current.LegacySaves().Load<EventNodeGraph>(DraftFile, out var source);
             if (draft != null && (source == JsonSaveSource.Primary || source == JsonSaveSource.Backup))
             {
                 Initialize(draft);
                 GraphChanged?.Invoke(graph);
             }
+            else ShowWorkbenchMessage("此关卡没有恢复草稿。");
         }
         public void ConnectNodes(RuntimeNodeUI sourceNodeUI, PortDefinition sourcePort, RuntimeNodeUI targetNodeUI, PortDefinition targetPort)
         {
             if (graph == null || sourceNodeUI?.Node == null || targetNodeUI?.Node == null || sourcePort == null || targetPort == null) return;
-            if (sourceNodeUI == targetNodeUI || sourceNodeUI.Editor != this || targetNodeUI.Editor != this
+            if (sourceNodeUI.Editor != this || targetNodeUI.Editor != this
                 || sourcePort.direction != PortDirection.Output || targetPort.direction != PortDirection.Input
                 || !ArePortTypesCompatible(sourcePort.portType, targetPort.portType))
                 return;
 
-            int count = graph.connections.Count;
-            graph.Connect(sourceNodeUI.Node.nodeId, sourcePort.portName, targetNodeUI.Node.nodeId, targetPort.portName);
-            if (graph.connections.Count == count) return;
-            CreateConnectionUI(graph.connections[count]);
+            string fromId = sourceNodeUI.Node.nodeId;
+            string toId = targetNodeUI.Node.nodeId;
+            string error = EventNodeGraphValidator.CheckConnection(graph, fromId, sourcePort.portName, toId, targetPort.portName);
+            if (!string.IsNullOrEmpty(error))
+            {
+                ShowWorkbenchMessage(error);
+                return;
+            }
+            if (graph.connections.Any(edge => edge != null && edge.sourceNodeId == fromId && edge.targetNodeId == toId
+                && sourcePort.Matches(edge.sourcePortName) && targetPort.Matches(edge.targetPortName))) return;
+            graph.Connect(fromId, sourcePort.portName, toId, targetPort.portName);
+            for (int i = connectionLines.Count - 1; i >= 0; i--)
+            {
+                var line = connectionLines[i];
+                if (line == null || line.Connection == null || line.Connection.targetNodeId != toId ||
+                    !targetPort.Matches(line.Connection.targetPortName) || graph.connections.Contains(line.Connection)) continue;
+                if (selectedLine == line) selectedLine = null;
+                connectionLines.RemoveAt(i);
+                Destroy(line.gameObject);
+            }
+            CreateConnectionUI(graph.connections[graph.connections.Count - 1]);
             GraphChanged?.Invoke(graph);
             CaptureHistory();
         }
@@ -396,6 +431,7 @@ namespace GameLevel.EventNodes
         public void Initialize(EventNodeGraph nodeGraph)
         {
             graph = nodeGraph ?? EventNodeGraph.CreateCurrent();
+            if (string.IsNullOrWhiteSpace(graph.graphId)) graph.graphId = Guid.NewGuid().ToString("N");
             history.Clear();
             historyIndex = 0;
             ReloadGraphView();
@@ -413,6 +449,14 @@ namespace GameLevel.EventNodes
                 button.anchoredPosition = new Vector2(-254f, -32f);
                 button.sizeDelta = new Vector2(152f, 40f);
                 EvolutionCardPanel.StyleButton(button.gameObject.AddComponent<Button>(), "添加规则模板", ShowTemplates);
+            }
+            if (transform.Find("GraphActions") == null)
+            {
+                var button = EvolutionCardPanel.MakeRect("GraphActions", transform);
+                button.anchorMin = button.anchorMax = new Vector2(1f, 1f);
+                button.anchoredPosition = new Vector2(-402f, -32f);
+                button.sizeDelta = new Vector2(126f, 40f);
+                EvolutionCardPanel.StyleButton(button.gameObject.AddComponent<Button>(), "编辑工具", ShowMoreTools);
             }
             SetupNodeIdSearchInput();
         }
@@ -501,7 +545,10 @@ namespace GameLevel.EventNodes
             Place(rt, x, y, width, 32f);
             rt.gameObject.AddComponent<Image>().color = new Color32(28, 32, 40, 255);
             var inp = rt.gameObject.AddComponent<TMP_InputField>();
-            inp.textComponent = EvolutionCardPanel.MakeText(rt, value ?? string.Empty, 16f, Color.white, TextAlignmentOptions.MidlineLeft);
+            var text = EvolutionCardPanel.MakeRect("Value", rt);
+            InGameHudControls.Stretch(text);
+            inp.textViewport = rt;
+            inp.textComponent = EvolutionCardPanel.MakeText(text, value ?? string.Empty, 16f, Color.white, TextAlignmentOptions.MidlineLeft);
             inp.SetTextWithoutNotify(value ?? string.Empty);
             return inp;
         }
@@ -538,9 +585,18 @@ namespace GameLevel.EventNodes
         {
             if (!string.IsNullOrEmpty(nodeId)) JumpToNodeById(nodeId.Trim());
         }
-        private void OpenToolWindow(string title)
+        private RectTransform OpenToolWindow(string title)
         {
             CloseToolWindow();
+            workbench = EvolutionCardPanel.MakeRect("GraphTools", transform);
+            InGameHudControls.Stretch(workbench);
+            workbench.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.55f);
+            var panel = MakePanel(workbench, "Panel", 660f, 340f);
+            panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(0.5f, 0.5f);
+            panel.anchoredPosition = Vector2.zero;
+            MakeText(panel, title, 16f, -10f, 510f, 36f);
+            MakeButton(panel, "关闭", 540f, -12f, 100f, CloseToolWindow);
+            return panel;
         }
         public void PasteNodes()
         {
@@ -603,7 +659,7 @@ namespace GameLevel.EventNodes
         }
         public void SaveDraft()
         {
-            if (graph != null)
+            if (graph != null && !string.IsNullOrEmpty(graph.graphId))
                 EvolutionSaveProfiles.Current.LegacySaves().TrySave(DraftFile, graph);
         }
         public void SelectNode(RuntimeNodeUI nodeUI, bool addToSelection = false)
@@ -626,13 +682,72 @@ namespace GameLevel.EventNodes
             Vector2 local = EventNodeCanvasInputHandler.ScreenToTargetSpace(canvas, dragEndScreenPosition, Camera.main);
             canvas.contextMenu.ShowFilteredMenu(local, sourcePort.portType, isInput, sourceNodeUI, sourcePort, dragEndScreenPosition);
         }
-        private void ShowExecutionMode() => ShowWorkbenchMessage("事件流按触发顺序同步执行。");
-        private void ShowInputDefaults()
+        private void ShowInputDefaults() => ShowInputPage(0);
+
+        private void ShowInputPage(int page)
         {
-            var first = GetFirstSelectedNode();
-            if (first?.Node != null) ShowWorkbenchMessage($"{first.Node.nodeName} 默认参数数：{first.Node.inputDefaults?.Count ?? 0}");
+            var node = GetFirstSelectedNode()?.Node;
+            if (node == null) { ShowWorkbenchMessage("请先选择一个节点。"); return; }
+            var ports = node.GetInputPorts().Where(p => p != null && NodeInputDefault.Supports(p.portType)).ToList();
+            var panel = OpenToolWindow(node.nodeName + " 输入默认值");
+            int offset = page * 4;
+            if (ports.Count == 0) MakeText(panel, "此节点没有可编辑的输入。", 16f, -54f, 600f, 40f);
+            for (int i = offset; i < Mathf.Min(offset + 4, ports.Count); i++)
+            {
+                var port = ports[i];
+                float y = -60f - (i - offset) * 50f;
+                MakeText(panel, port.portName + " (" + port.portType + ")", 16f, y, 220f, 32f, 17f);
+                if (graph.connections.Any(edge => edge != null && edge.targetNodeId == node.nodeId && port.Matches(edge.targetPortName)))
+                {
+                    MakeText(panel, "使用连线的值", 244f, y, 320f, 32f);
+                    continue;
+                }
+                node.inputDefaults ??= new List<NodeInputDefault>();
+                var entry = node.inputDefaults.Find(item => item != null && port.Matches(item.portName));
+                var input = MakeInput(panel, entry?.value ?? string.Empty, 238f, y, 190f);
+                if (port.portType == PortType.Float) input.contentType = TMP_InputField.ContentType.DecimalNumber;
+                else if (port.portType != PortType.Bool && port.portType != PortType.String)
+                    input.contentType = TMP_InputField.ContentType.IntegerNumber;
+                MakeButton(panel, "应用", 440f, y, 95f, () =>
+                {
+                    var value = new NodeInputDefault { portName = port.portName, portType = port.portType, value = input.text };
+                    if (!value.TryGetValue(out var parsed) || (parsed is float number && (float.IsNaN(number) || float.IsInfinity(number))))
+                    { ShowWorkbenchMessage(port.portType == PortType.Bool ? "请输入 true 或 false。" : "数值格式无效。"); return; }
+                    node.inputDefaults.RemoveAll(item => item != null && port.Matches(item.portName));
+                    node.inputDefaults.Add(value);
+                    GraphChanged?.Invoke(graph);
+                    CaptureHistory();
+                });
+                MakeButton(panel, "清除", 546f, y, 95f, () =>
+                {
+                    node.inputDefaults.RemoveAll(item => item != null && port.Matches(item.portName));
+                    input.SetTextWithoutNotify(string.Empty);
+                    GraphChanged?.Invoke(graph);
+                    CaptureHistory();
+                });
+            }
+            if (page > 0) MakeButton(panel, "上一页", 18f, -280f, 110f, () => ShowInputPage(page - 1));
+            if (offset + 4 < ports.Count) MakeButton(panel, "下一页", 145f, -280f, 110f, () => ShowInputPage(page + 1));
         }
-        private void ShowMoreTools() => ShowWorkbenchMessage("支持节点搜索、多选复制/粘贴、分组折叠与自动草稿保存。");
+        private void ShowMoreTools()
+        {
+            var panel = OpenToolWindow("节点编辑工具");
+            MakeButton(panel, "添加节点", 20f, -62f, 186f, () =>
+            {
+                CloseToolWindow();
+                if (canvas?.contextMenu == null || canvas.targetTransform == null) return;
+                var rect = (RectTransform)canvas.transform;
+                canvas.contextMenu.Show(canvas.targetTransform.InverseTransformPoint(rect.TransformPoint(rect.rect.center)));
+            });
+            MakeButton(panel, "输入默认值", 234f, -62f, 186f, ShowInputDefaults);
+            MakeButton(panel, "执行记录", 448f, -62f, 186f, ShowTrace);
+            MakeButton(panel, "撤销", 20f, -122f, 186f, UndoGraph);
+            MakeButton(panel, "重做", 234f, -122f, 186f, RedoGraph);
+            MakeButton(panel, "恢复草稿", 448f, -122f, 186f, ConfirmRestoreDraft);
+            MakeButton(panel, "复制", 20f, -182f, 186f, () => { CopySelectedNodes(); CloseToolWindow(); });
+            MakeButton(panel, "粘贴", 234f, -182f, 186f, () => { PasteNodes(); CloseToolWindow(); });
+            MakeButton(panel, "检查连线", 448f, -182f, 186f, ShowValidation);
+        }
         public void ShowPlayerGuide(string topic = null)
         {
             CloseToolWindow();
@@ -671,7 +786,27 @@ namespace GameLevel.EventNodes
             toolWindow.SetAsLastSibling();
             toolWindow.gameObject.SetActive(true);
         }
-        private void ShowTrace() => ShowWorkbenchMessage($"当前图节点数：{graph?.nodes?.Count ?? 0}，连线数：{graph?.connections?.Count ?? 0}");
+        private void ShowTrace() => ShowTracePage(0);
+
+        private void ShowTracePage(int page)
+        {
+            var panel = OpenToolWindow("执行记录");
+            var entries = EventNodeDiagnostics.Entries.Where(e => e.graphId == graph?.graphId).Reverse().ToList();
+            int offset = page * 4;
+            if (entries.Count == 0) MakeText(panel, "尚无执行记录。", 18f, -55f, 430f, 40f);
+            for (int i = offset; i < Mathf.Min(entries.Count, offset + 4); i++)
+            {
+                var item = entries[i];
+                MakeButton(panel, $"{item.time:0.00}  {item.action}  {item.message}  {item.nodeId}", 18f,
+                    -55f - (i - offset) * 46f, 624f, () => { CloseToolWindow(); JumpToNodeById(item.nodeId); });
+            }
+            MakeButton(panel, EventNodeDiagnostics.Recording ? "暂停记录" : "开始记录", 18f, -282f, 132f,
+                () => { EventNodeDiagnostics.Recording = !EventNodeDiagnostics.Recording; ShowTracePage(page); });
+            MakeButton(panel, "清空", 164f, -282f, 114f,
+                () => { EventNodeDiagnostics.Entries.RemoveAll(e => e.graphId == graph?.graphId); ShowTracePage(0); });
+            if (page > 0) MakeButton(panel, "上一页", 316f, -282f, 132f, () => ShowTracePage(page - 1));
+            if (offset + 4 < entries.Count) MakeButton(panel, "下一页", 464f, -282f, 132f, () => ShowTracePage(page + 1));
+        }
         private void ShowValidation()
         {
             try
@@ -690,6 +825,7 @@ namespace GameLevel.EventNodes
         {
             workbenchMessage = message;
             if (statusText != null) statusText.text = message ?? string.Empty;
+            if (!string.IsNullOrEmpty(message)) InGameText.Instance?.ShowText(message, 3f, -400f);
         }
         public void StartPortDrag(RuntimeNodeUI nodeUI, PortDefinition port, bool isInput)
         {
@@ -726,7 +862,7 @@ namespace GameLevel.EventNodes
         }
         private void Update()
         {
-            if (toolWindow != null && toolWindow.gameObject.activeSelf)
+            if (ToolWindowVisible)
             {
                 if (Input.GetKeyDown(KeyCode.Escape)) CloseToolWindow();
                 return;

@@ -29,9 +29,9 @@ namespace GameLevel.EventNodes
 {
     public class GetNearestZombieNode : EventNodeBase
     {
-        public string row_PortName;
-        public string column_PortName;
-        public string zombie_PortName;
+        public string row_PortName = "行";
+        public string column_PortName = "列";
+        public string zombie_PortName = "僵尸";
         private EventNodeBase rowSourceNode;
         private string rowSourcePort;
         private EventNodeBase columnSourceNode;
@@ -44,19 +44,19 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, PortType.Int),
-                InputPort(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, PortType.Int),
+                InputPort(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, PortType.Int, legacyName: "row"),
+                InputPort(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, PortType.Int, legacyName: "column"),
                 InputPort("列（小数）", PortType.Float)
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
-            return new[] { OutputPort(string.IsNullOrEmpty(zombie_PortName) ? "zombie" : zombie_PortName, PortType.Zombie) };
+            return new[] { OutputPort(string.IsNullOrEmpty(zombie_PortName) ? "僵尸" : zombie_PortName, PortType.Zombie, legacyName: "zombie") };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)
         {
-            int row = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName, 0);
-            int col = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName, 0);
+            int row = rowSourceNode != null ? rowSourceNode.ReadPortValue(rowSourcePort, 0) : ReadInput(string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName, 0);
+            int col = columnSourceNode != null ? columnSourceNode.ReadPortValue(columnSourcePort, 0) : ReadInput(string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName, 0);
             float fracCol = ReadInput("列（小数）", (float)col);
             float x = EventCombatOperations.ColumnX(fracCol, col);
             float y = Mouse.Instance != null ? Mouse.Instance.GetLandY(x, row) : Lawnf.GetBoxYFromRow(row);

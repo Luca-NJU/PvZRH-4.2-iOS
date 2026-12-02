@@ -228,7 +228,12 @@ public class TowerUpgradeMenu : BaseMenu
     {
         if (plant == null) return;
         if (des != null)
-            des.text = $"血量：{plant.thePlantHealth}/{plant.thePlantMaxHealth}\n伤害：{plant.Damage}\n射速：{plant.attackSpeed:F2}x";
+        {
+            string interval = plant.attackSpeed > 0f ? $"{plant.thePlantAttackInterval / plant.attackSpeed:F2} 秒" : "暂停";
+            string detail = plant.GetUniqueText();
+            des.text = $"血量：{plant.thePlantHealth}/{plant.thePlantMaxHealth}\n伤害：{plant.Damage}\n攻击间隔：{interval}";
+            if (!string.IsNullOrEmpty(detail)) des.text += "\n" + detail;
+        }
 
         var pt = (PlantType)plant.thePlantType;
         string branchA = "分支强化 A";

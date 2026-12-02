@@ -135,7 +135,8 @@ public class FootballBoss : Zombie
     public override void Buttered(float time = 4f, bool sprite = true) { }
     public override void SetMindControl(bool mustControl = false) { }
     public override void SetFreeze(float time) { }
-    public override void Charred() => TakeDamage((int)DamageType.Carred, 1800);
+    public override void Charred(int damage, MixData.PlantType reportType = (MixData.PlantType)(-1),
+        bool fix = false, DamageType damageType = DamageType.Carred) => TakeCharredDamage(damage, reportType, fix, damageType);
     public override bool CanAttack(IDamageable target) => false;
     public virtual void CanAttack()
     {
@@ -183,7 +184,6 @@ public class FootballBoss : Zombie
         return theDamageType == DamageType.MaxDamage ? System.Math.Min(damage, 5000L) : damage;
     }
 
-    protected override int AdjustIncomingDamage(DamageType type, int damage) => Lawnf.ToInt(GetDamage(damage, type));
     public virtual void GetDamage() => GetDamage(0, (DamageType)0, false, (MixData.PlantType)(-1));
 
     protected override void OnTriggerStay2D(Collider2D collision)

@@ -23,7 +23,7 @@ public class PeaSquash : Squash
     protected override void AttackZombie()
     {
         if (board == null) return;
-        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 120);
+        int dmg = Port41ContentBootstrap.GetPlantAttackDamage(this, 120);
         foreach (var col in Physics2D.OverlapBoxAll(transform.position + Vector3.right * 1.5f, new Vector2(4.2f, 2f), 0f))
         {
             if (col != null && col.TryGetComponent<Zombie>(out var z) && z.theZombieRow == thePlantRow && Lawnf.InLandStatus(z))

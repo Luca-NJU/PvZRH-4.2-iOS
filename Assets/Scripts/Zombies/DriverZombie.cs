@@ -16,25 +16,35 @@ public class DriverZombie : Zombie
 		}
 	}
 
-	protected override void Update()
+	public override void Tick(float dt)
 	{
-		MoveUpdate();
-		if (GameAPP.theGameStatus == 0 && ((isMindControlled && transform.position.x > 10f) || transform.position.x > 12f || transform.position.x < -10f))
-		{
-			Die(2);
-		}
-	}
-
-	protected override void FixedUpdate()
-	{
-		base.FixedUpdate();
+		base.Tick(dt);
 		if (GameAPP.theGameStatus != 0 || theStatus == 1)
 		{
 			StopDriver();
+		}
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		base.OnFixedUpdate();
+		if (GameAPP.theGameStatus != 0 || theStatus == 1 || isChangingRow || HasBuff(EffectType.Launch) || HasBuff(EffectType.Portal))
+		{
 			return;
 		}
-
-		DriverPositionUpdate();
+		if (shadow == null || Mouse.Instance == null || !TryGetComponent<Rigidbody2D>(out var body)
+			|| body.bodyType == RigidbodyType2D.Static)
+		{
+			return;
+		}
+		Vector2 footOffset = (Vector2)shadow.transform.position - (Vector2)transform.position;
+		Vector2 nextPos = body.position + body.velocity * Time.fixedDeltaTime;
+		float landY = Mouse.Instance.GetLandY(nextPos.x + footOffset.x, theZombieRow);
+		if (board != null && board.boardTag.isRoof)
+		{
+			landY += 0.3f;
+		}
+		body.MovePosition(new Vector2(nextPos.x, landY - footOffset.y));
 	}
 
 	protected override void OnAnimatorMove()
@@ -52,7 +62,7 @@ public class DriverZombie : Zombie
 
 	protected virtual void DriverPositionUpdate()
 	{
-		PositionUpdate();
+		PositionUpdate(Time.deltaTime);
 	}
 
 	private void CreateIceRoad()
@@ -221,8 +231,13 @@ public class DriverZombie : Zombie
 		GameAPP.PlaySound(Random.Range(72, 74), 0.5f);
 	}
 
-	protected virtual void PositionUpdate()
+	protected override void PositionUpdate(float dt)
 	{
+		if (beforeDying)
+		{
+			StopDriver();
+			return;
+		}
 		if (!isMindControlled)
 		{
 			CreateIceRoad();
@@ -230,24 +245,16 @@ public class DriverZombie : Zombie
 		SetGroundedDriverVelocity(isMindControlled ? currentSpeed : -currentSpeed);
 		if (currentSpeed > 0.2f)
 		{
-			currentSpeed -= 0.05f * Time.deltaTime;
+			currentSpeed -= 0.05f * dt;
 		}
 	}
 
 	protected void SetGroundedDriverVelocity(float vx)
 	{
-		if (!TryGetComponent<Rigidbody2D>(out var body))
+		if (HasBuff(EffectType.Launch) || !TryGetComponent<Rigidbody2D>(out var body))
 		{
 			return;
 		}
-		float dt = Mathf.Max(0.001f, Time.fixedDeltaTime);
-		Vector3 foot = shadow != null ? shadow.transform.position : transform.position;
-		float nextX = foot.x + vx * dt;
-		float groundY = Mouse.Instance != null ? Mouse.Instance.GetLandY(nextX, theZombieRow) : foot.y;
-		if (board != null && board.boardTag.isRoof)
-		{
-			groundY += 0.3f;
-		}
-		body.velocity = new Vector2(vx, (groundY - foot.y) / dt);
+		body.velocity = new Vector2(vx, 0f);
 	}
 }

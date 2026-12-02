@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 50
     maxHealth: 300
     cd: 7.5
-    cost: 250
+    cost: 200
   notes: 水滴射手
   layer: Default
   categories: []

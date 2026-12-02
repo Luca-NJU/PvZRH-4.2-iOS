@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 50
-    cost: 650
+    cost: 575
   notes: 究极毁灭胆小菇
   layer: Default
   categories: []

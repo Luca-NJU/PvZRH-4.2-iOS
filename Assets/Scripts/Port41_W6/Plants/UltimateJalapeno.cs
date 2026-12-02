@@ -16,7 +16,7 @@ public class UltimateJalapeno : Plant
         if (board == null) return;
         if (Lawnf.GetPlantCount(thePlantType, board) > board.roadNum + 2)
         {
-            var card = Lawnf.SetDroppedCard(shadow.transform.position, (MixData.PlantType)thePlantType);
+            var card = Lawnf.SetDroppedCard(shadow.transform.position + Vector3.up * 0.5f, (MixData.PlantType)thePlantType);
             if (card != null && this is UltimateJalaPuff) card.usedTimes = 2;
             InGameText.Instance?.ShowText("究极黑曜石辣椒数量已达上限", 3f, -400f);
             Die((int)DieReason.BySelf);

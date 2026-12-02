@@ -29,10 +29,10 @@ namespace GameLevel.EventNodes
 {
     public class ForLoopNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string count_PortName;
-        public string output_PortName;
-        public string index_PortName;
+        public string trigger_PortName = "触发";
+        public string count_PortName = "循环次数";
+        public string output_PortName = "循环体";
+        public string index_PortName = "当前索引";
         private EventNodeBase countSourceNode;
         private string countSourcePort;
         private List<EventNodeBase> outputTargets = new List<EventNodeBase>();
@@ -43,10 +43,10 @@ namespace GameLevel.EventNodes
         }
         public override void Execute()
         {
-            int count = ReadInput(string.IsNullOrEmpty(count_PortName) ? "count" : count_PortName, 0);
+            int count = ReadInput(string.IsNullOrEmpty(count_PortName) ? "循环次数" : count_PortName, 0);
             var runtime = Runtime;
             if (runtime == null || count <= 0) return;
-            string body = string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName;
+            string body = string.IsNullOrEmpty(output_PortName) ? "循环体" : output_PortName;
             int index = 0;
             Advance();
 
@@ -63,16 +63,16 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(string.IsNullOrEmpty(count_PortName) ? "count" : count_PortName, PortType.Int)
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(string.IsNullOrEmpty(count_PortName) ? "循环次数" : count_PortName, PortType.Int, legacyName: "count")
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(string.IsNullOrEmpty(output_PortName) ? "output" : output_PortName),
-                OutputPort(string.IsNullOrEmpty(index_PortName) ? "index" : index_PortName, PortType.Int)
+                OutputPort(string.IsNullOrEmpty(output_PortName) ? "循环体" : output_PortName, legacyName: "output"),
+                OutputPort(string.IsNullOrEmpty(index_PortName) ? "当前索引" : index_PortName, PortType.Int, legacyName: "index")
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)

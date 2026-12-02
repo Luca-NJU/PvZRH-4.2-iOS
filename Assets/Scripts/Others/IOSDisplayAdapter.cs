@@ -305,7 +305,11 @@ public class IOSDisplayAdapter : MonoBehaviour
 			view.aspect = TargetAspect;
 			if (view.orthographic &&
 				(!view.TryGetComponent<BoardViewportController>(out var tracked) || !tracked.IsTrackingLayout))
-				view.orthographicSize = BattleOrthoSize;
+			{
+				bool keepConfiguredSize = GameAPP.board == null && Board.Instance == null
+					&& GameAPP.config != null && GameAPP.config.cameraSize >= 5f;
+				view.orthographicSize = keepConfiguredSize ? GameAPP.config.cameraSize : BattleOrthoSize;
+			}
 			SetClearCamera(view);
 			SetLetterboxCanvas(GameAPP.canvas);
 			SetLetterboxCanvas(GameAPP.canvasUp);

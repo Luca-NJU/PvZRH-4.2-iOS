@@ -127,7 +127,7 @@ public class InGameText : MonoBehaviour
 				return;
 			}
 		}
-		if (!modalToast && GameAPP.theGameStatus == 1 && Board.Instance != null)
+		if (!modalToast && Board.Instance != null && (GameAPP.theGameStatus != 0 || Time.timeScale <= 0.001f))
 		{
 			TimeOver();
 		}

@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_烈阳3 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13008;
+        public override AdvBuff BuffType => AdvBuff.Shooting_烈阳3;
         public override string Description => "群攻-烈阳：阳光反应器的伤害提高100%";
 
         public Shooting_烈阳3()

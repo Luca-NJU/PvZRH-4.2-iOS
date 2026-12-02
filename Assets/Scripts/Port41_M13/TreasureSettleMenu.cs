@@ -111,7 +111,7 @@ public class TreasureSettleMenu : BaseMenu
     {
         InitCards();
         var status = transform.Find("Background/Name")?.GetComponent<TMP_Text>();
-        if (status != null) status.text = Escaped ? (Saved ? "撤离成功" : "撤离成功 · 存档失败") : "撤离失败";
+        if (status != null) status.text = Escaped ? (Saved ? "撤离成功" : "撤离成功 / 存档失败") : "撤离失败";
         var money = transform.GetComponentsInChildren<TMP_Text>(true)
             .FirstOrDefault(label => label.gameObject.name == "Money");
         if (money != null) money.text = TreasureData.treasureMoney.ToString();

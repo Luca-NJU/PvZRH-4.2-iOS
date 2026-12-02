@@ -54,20 +54,55 @@ public class FruitNinjaSelectWindow : BaseWindow
     public FruitNinjaSelectWindow()
     {
     }
+    protected override void Awake()
+    {
+        base.Awake();
+        if (axis == null) axis = transform.Find("Images/Axis");
+        if (frameImage == null) frameImage = transform.Find("Images/Frame")?.GetComponent<Image>();
+    }
     public override void OnAnimOver()
     {
         base.OnAnimOver();
-        if (set && show == null) SetPlant(PlantType.Melonpult);
+        bool hasPreview = axis != null && (axis.Find("PreviewImage") != null || axis.Find("Almanac portrait") != null);
+        if (set && show == null && !hasPreview) SetPlant(PlantType.Melonpult);
     }
     public void SetType(FruitBuffType fruitBuffType)
     {
+        if (axis == null) axis = transform.Find("Images/Axis");
+        if (frameImage == null) frameImage = transform.Find("Images/Frame")?.GetComponent<Image>();
         buffType = fruitBuffType;
         set = true;
-        if (title != null) title.text = fruitBuffType.ToString();
+        string buffName = fruitBuffType.ToString();
+        if (title != null) title.text = buffName;
         string desc = string.Empty;
         if (FruitNinjaManager.Instance != null && FruitNinjaManager.Instance.BuffDescriptions.TryGetValue(fruitBuffType, out var info))
             desc = info.Item1;
-        SetDescription(desc);
+        if (title == null)
+            SetDescription(string.IsNullOrEmpty(desc) ? buffName : $"{buffName}：{desc}");
+        else
+            SetDescription(desc);
         SetImage(Quality.gold);
+        Sprite icon = ResolveBuffSprite(fruitBuffType);
+        if (icon != null)
+            SetPreviewSprite(icon);
+    }
+
+    private static Sprite ResolveBuffSprite(FruitBuffType type)
+    {
+        string melonPrefab = type switch
+        {
+            FruitBuffType.怒火攻心 or FruitBuffType.火神之力 => "FireMelon",
+            FruitBuffType.火神专精 => "UltimateFireMelon",
+            FruitBuffType.冰封千里 or FruitBuffType.冰神之力 or FruitBuffType.三尺之寒 => "WinterMelon",
+            FruitBuffType.来硬的 or FruitBuffType.当头一棒 or FruitBuffType.铁头娃 => "IronMelon",
+            FruitBuffType.催眠曲 or FruitBuffType.魅惑神力 or FruitBuffType.大局逆转 => "HypnoMelon",
+            FruitBuffType.金瓜蛋子 => "ButterMelon",
+            _ => "Melon"
+        };
+        Sprite s = Resources.Load<GameObject>($"fruitninja/{melonPrefab}")?.GetComponentInChildren<SpriteRenderer>(true)?.sprite;
+        if (s != null) return s;
+        s = Resources.Load<GameObject>("fruitninja/Melon")?.GetComponentInChildren<SpriteRenderer>(true)?.sprite;
+        if (s != null) return s;
+        return Round17MenuBindings.GetPlantPortrait((int)PlantType.Melonpult);
     }
 }

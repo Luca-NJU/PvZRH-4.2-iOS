@@ -72,13 +72,7 @@ public class ImpZombie : Zombie
             base.OnAnimatorMove();
     }
 
-    protected override void FixedUpdate()
-    {
-        base.FixedUpdate();
-        PositionUpdate();
-    }
-
-    public virtual void PositionUpdate()
+    protected override void PositionUpdate(float dt)
     {
         if (GameAPP.theGameStatus != 0 || Mouse.Instance == null || beforeDying
             || (!IsAirborne && theStatus != (int)ZombieStatus.Imp_Land))
@@ -88,9 +82,9 @@ public class ImpZombie : Zombie
         if (IsAirborne && !landingTriggered)
         {
             int laneDistance = Mathf.Abs(theZombieRow - fromRow);
-            Vy -= 4.5f * (laneDistance == 0 ? 1 : laneDistance) * Time.fixedDeltaTime;
-            position.x += Vx * Time.fixedDeltaTime;
-            position.y += Vy * Time.fixedDeltaTime;
+            Vy -= 4.5f * (laneDistance == 0 ? 1 : laneDistance) * dt;
+            position.x += Vx * dt;
+            position.y += Vy * dt;
             float ground = LandingHeight(position.x);
             if (Vy < 0f && position.y <= ground)
             {
@@ -107,7 +101,7 @@ public class ImpZombie : Zombie
         }
         else if (theStatus == (int)ZombieStatus.Imp_Land)
         {
-            position.x += Vx * Time.fixedDeltaTime;
+            position.x += Vx * dt;
             position.y = LandingHeight(position.x);
         }
 

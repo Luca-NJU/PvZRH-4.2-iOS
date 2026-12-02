@@ -5,6 +5,4 @@ public class Submarine_b2 : Submarine_a
         base.Awake();
         this.GetExtraState().uniqueSpeed = 2f;
     }
-
-    public virtual void AnimShoot() { }
 }

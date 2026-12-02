@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 8000
     cd: 90
-    cost: 150
+    cost: 100
   notes: 究极海妖菇
   layer: Default
   categories:

@@ -9,14 +9,36 @@ public class IZECard : MonoBehaviour
 	public int theZombieCost = 100;
 
 	private Slider slider;
+	private int portraitType = int.MinValue;
 
 	public bool isPickUp;
 	public bool isMindControlled { get; private set; }
 	public System.Action<Zombie> onSetZombie;
 
-	internal void ConfigureMindControlReward(ZombieType type)
+	internal void SetZombieType(ZombieType type)
 	{
 		theZombieType = (int)type;
+		RefreshPortrait();
+	}
+
+	private void RefreshPortrait()
+	{
+		portraitType = theZombieType;
+		var icon = transform.Find("Icon")?.GetComponent<Image>();
+		if (icon == null) return;
+		var portrait = GameAPP.resourcesManager?.GetZombieSprite((ZombieType)theZombieType)
+			?? Round17MenuBindings.GetZombiePortrait(theZombieType)
+			?? EvolutionZombieIndex.GetPortrait(theZombieType);
+		if (portrait != null)
+		{
+			icon.sprite = portrait;
+			icon.preserveAspect = true;
+		}
+	}
+
+	internal void ConfigureMindControlReward(ZombieType type)
+	{
+		SetZombieType(type);
 		theZombieCost = 0;
 		isMindControlled = true;
 		// The pickup shares the authored card's collider in world space.
@@ -25,11 +47,6 @@ public class IZECard : MonoBehaviour
 		canvas.renderMode = RenderMode.WorldSpace;
 		canvas.sortingLayerName = "up";
 		canvas.sortingOrder = 29999;
-		if (transform.Find("Icon")?.GetComponent<Image>() is Image icon)
-		{
-			icon.sprite = EvolutionZombieIndex.GetPortrait(theZombieType);
-			icon.preserveAspect = true;
-		}
 	}
 
 	internal void Die()
@@ -45,7 +62,9 @@ public class IZECard : MonoBehaviour
 			var parent = transform.parent;
 			bool destroyCard = parent == null || GetComponentInParent<InGameUI_IZ>() != null;
 			Object.Destroy(destroyCard ? gameObject : parent.gameObject);
+			return;
 		}
+		if (portraitType != theZombieType) RefreshPortrait();
 	}
 
 	private void OnMouseEnter()
@@ -76,6 +95,7 @@ public class IZECard : MonoBehaviour
 
 	private void Update()
 	{
+		if (portraitType != theZombieType) RefreshPortrait();
 		if (GameAPP.board != null && GameAPP.board.GetComponent<Board>().theSun >= theZombieCost && !isPickUp)
 		{
 			base.transform.GetChild(2).gameObject.SetActive(value: false);

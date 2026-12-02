@@ -17,7 +17,6 @@ public class TreasureWarehouseMenu : BaseMenu
     public ModeInventoryPanel Browser => null;
     public int ResultCount { get; private set; }
 
-    private CardLevel? sellRarity;
     private int page;
 
     protected override void Awake()
@@ -42,8 +41,7 @@ public class TreasureWarehouseMenu : BaseMenu
 
         var stored = TreasureData.treasureCards ?? new List<TreasureCardData>();
         var matches = stored.Where(card => card != null && !card.inGraden
-            && (!quickSell || (!card.equiped && (!sellRarity.HasValue
-                || TreasureData.GetCardLevel(card.thePlantType) == sellRarity.Value)))).ToList();
+            && (!quickSell || !card.equiped)).ToList();
         ResultCount = matches.Count;
         int pageSize = PageSize();
         page = Mathf.Clamp(page, 0, Mathf.Max(0, (matches.Count - 1) / pageSize));
@@ -104,9 +102,26 @@ public class TreasureWarehouseMenu : BaseMenu
 
     public void FastSell(string rarity)
     {
-        if (!UIModalInput.CanReceive(this)) return;
-        quickSell = true;
-        sellRarity = Enum.TryParse(rarity, true, out CardLevel level) ? level : (CardLevel?)null;
+        if (!UIModalInput.CanReceive(this) || !Enum.TryParse(rarity, true, out CardLevel level)) return;
+        var inventory = TreasureData.treasureCards;
+        if (inventory == null) return;
+        var matches = inventory.Where(card => card != null && !card.equiped && !card.inGraden
+            && TreasureData.GetCardLevel(card.thePlantType) == level).ToList();
+        if (matches.Count == 0) return;
+
+        var previous = inventory.ToList();
+        int previousMoney = TreasureData.treasureMoney;
+        int proceeds = matches.Sum(SalePrice);
+        var sold = new HashSet<TreasureCardData>(matches);
+        inventory.RemoveAll(sold.Contains);
+        TreasureData.treasureMoney += proceeds;
+        if (!TreasureData.SaveLocalProgress())
+        {
+            inventory.Clear();
+            inventory.AddRange(previous);
+            TreasureData.treasureMoney = previousMoney;
+            GameAPP.PlaySound(26);
+        }
         page = 0;
         LoadInventory();
     }
@@ -115,7 +130,6 @@ public class TreasureWarehouseMenu : BaseMenu
     {
         if (!UIModalInput.CanReceive(this)) return;
         quickSell = !quickSell;
-        sellRarity = null;
         page = 0;
         LoadInventory();
     }
@@ -125,13 +139,15 @@ public class TreasureWarehouseMenu : BaseMenu
         if (quickSellText != null) quickSellText.text = quickSell ? "退出出售" : "出售卡牌";
     }
 
+    private static int SalePrice(TreasureCardData card) => card.maxDurability <= 1 ? 0
+        : Mathf.FloorToInt(TreasureData.GetPlantCost(card.thePlantType) * (float)card.durability / card.maxDurability);
+
     private void ConfirmSale(TreasureCardData card)
     {
         if (card == null || card.inGraden || card.equiped || TreasureData.treasureCards?.Contains(card) != true) return;
         if (PushPrefab(Resources.Load<GameObject>("ui/prefabs/TreasureConfirmMenu")) is TreasureConfirmMenu confirm)
         {
-            int price = card.maxDurability <= 0 ? 0
-                : Mathf.FloorToInt(TreasureData.GetPlantCost(card.thePlantType) * (float)card.durability / card.maxDurability);
+            int price = SalePrice(card);
             confirm.confirmType = ConfirmType.Custom;
             confirm.customText = $"出售 {Lawnf.GetName(card.thePlantType)}，获得 {price} 秘境币？";
             confirm.customAction = () =>

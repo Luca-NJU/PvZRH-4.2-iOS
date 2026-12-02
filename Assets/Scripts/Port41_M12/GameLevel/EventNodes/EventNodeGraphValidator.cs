@@ -55,7 +55,7 @@ namespace GameLevel.EventNodes
             if (ports == null || string.IsNullOrEmpty(name)) return null;
             for (int i = 0; i < ports.Length; i++)
             {
-                if (ports[i] != null && string.Equals(ports[i].portName, name, StringComparison.Ordinal))
+                if (ports[i] != null && ports[i].Matches(name))
                     return ports[i];
             }
             return null;

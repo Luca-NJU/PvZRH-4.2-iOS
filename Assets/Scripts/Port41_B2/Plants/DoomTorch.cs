@@ -2,69 +2,73 @@ using UnityEngine;
 
 public class DoomTorch : TorchWood
 {
-    private float _energy = 60f;
-    private int _bulletHits;
-
     protected override void Start()
     {
         base.Start();
-        UpdateChargeAnim();
+        Charge(60f);
     }
 
-    protected override void Update()
+    public override void AttributeEvent()
     {
-        base.Update();
-        if (GameAPP.theGameStatus != 0) return;
-        if (_energy > 0f)
-        {
-            _energy = Mathf.Max(0f, _energy - Time.deltaTime);
-            UpdateChargeAnim();
-        }
+        attributeCountdown = 0f;
+        this.SetPlantStatus(PlantStatus.Default);
+        if (anim != null && anim.runtimeAnimatorController != null)
+            anim.SetBool("active", false);
     }
 
     public void Charge(float timer)
     {
-        _energy = Mathf.Min(600f, _energy + timer);
-        UpdateChargeAnim();
-        if (timer > 0f && anim != null && anim.runtimeAnimatorController != null)
-            anim.SetTrigger("charge");
+        if (this.GetPlantStatus() == PlantStatus.Default)
+        {
+            this.SetPlantStatus(PlantStatus.DoomTorch_active);
+            if (anim != null && anim.runtimeAnimatorController != null)
+            {
+                anim.SetTrigger("charge");
+                anim.SetBool("active", true);
+            }
+        }
+        SetAttributeCountdown(Mathf.Min(600f, attributeCountdown + timer));
         Vector3 position = shadow != null ? shadow.transform.position : transform.position;
-        position.y += 0.5f;
-        CreateParticle.SetParticle(103, position, board?.VisualRow(thePlantRow) ?? thePlantRow);
-    }
-
-    private void UpdateChargeAnim()
-    {
-        if (anim != null && anim.runtimeAnimatorController != null)
-            anim.SetBool("active", _energy > 0f);
+        ParticleManager.Instance?.Spawn(ParticleType.AttackEnergy, position + Vector3.up * 0.5f, thePlantRow);
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (board == null || board != Board.Instance || !AdvancedTorchWood.TryGetBullet(collision, this, out var b)) return;
+        if (!TryGetIncomingBullet(collision, out var bullet)) return;
 
-        _bulletHits++;
-        if (_bulletHits >= 60 && _energy <= 0f)
+        int type = JalaTorch.TorchBulletType(bullet);
+        if (this.GetPlantStatus() == PlantStatus.DoomTorch_active)
         {
-            _bulletHits = 0;
-            Charge(60f);
-        }
-        if (b.theBulletType == 0 || b.theBulletType == 7)
-        {
-            if (GameAPP.bulletPrefab[25] != null && CreateBullet.Instance != null)
-                board.YellowFirePea(b, this);
-            if (_energy > 0f)
+            if (type is 0 or 25 or 26 or 27)
             {
-                b.torchWood = gameObject;
-                b.theBulletDamage += 30;
+                if (JalaTorch.ConvertBullet(bullet, this, 110, 30)) this.AddAttributeCount(1);
             }
+            else if (type == 15)
+            {
+                JalaTorch.ConvertBullet(bullet, this, 0, 0);
+            }
+            else if ((type == 23 || type == 123) && bullet.bulletStatus == BulletStatus.Default)
+            {
+                int bonus = (type == 23 ? 5 : 1) * bullet.Damage;
+                if (!JalaTorch.ConvertBullet(bullet, this, type == 23 ? 125 : 124, bonus, out var converted)) return;
+                converted.bulletStatus = BulletStatus.Doom_big;
+
+                if (attributeCountdown > 10f)
+                    SetAttributeCountdown(attributeCountdown - 10f);
+                else
+                    AttributeEvent();
+            }
+            return;
         }
-        else if (_energy >= 10f && (b.theBulletType == 123 || b.theBulletType == 23))
+
+        if ((type == 0 || type == 15) &&
+            JalaTorch.ConvertBullet(bullet, this, type == 0 ? 25 : 0, type == 0 ? 20 : 0))
+            this.AddAttributeCount(1);
+
+        if (this.GetAttributeCount() > 60)
         {
-            _energy -= 10f;
-            UpdateChargeAnim();
-            b.torchWood = gameObject;
-            b.theBulletDamage *= 2;
+            this.SetAttributeCount(0);
+            Charge(60f);
         }
     }
 }

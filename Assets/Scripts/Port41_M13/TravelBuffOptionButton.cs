@@ -14,7 +14,6 @@ using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
 using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
 using PlantType = MixData.PlantType;
 using Towards = Corner.Towards;
@@ -63,6 +62,7 @@ public class TravelBuffOptionButton : UIButton
     public object buff;
     public InvestBuff refreshedbuffIndex;
     public GameObject show;
+    private MultipleChoiceMenu3.Option option;
 
     public TravelBuffOptionButton()
     {
@@ -76,7 +76,8 @@ public class TravelBuffOptionButton : UIButton
     }
     public virtual void Clear()
     {
-        ClearPreview();
+        option = null;
+        SetPreviewSprite(null);
         SetBackground(BgType.Day);
         buff = null;
         set = false;
@@ -84,7 +85,7 @@ public class TravelBuffOptionButton : UIButton
     }
     public void OnAnimOver()
     {
-        SetPlant();
+        RefreshPreview();
     }
     private void SetBackground(BgType bgType)
     {
@@ -105,78 +106,73 @@ public class TravelBuffOptionButton : UIButton
     }
     public virtual void SetBuff(object buff, bool refresh = false)
     {
+        option = null;
         this.buff = buff;
         this.set = buff != null;
         var mgr = manager != null ? manager : TravelMgr.Instance;
         if (introduce != null)
             introduce.text = buff == null ? string.Empty : mgr != null ? mgr.GetText(buff) : buff.ToString();
-        SetPlant();
+        RefreshPreview();
     }
-    private void SetPlant()
+
+    internal void BindOption(MultipleChoiceMenu3.Option value)
     {
-        ClearPreview();
-        if (buff == null)
+        if (value == null)
         {
-            SetBackground(BgType.Day);
+            Clear();
             return;
         }
-        if (buff is TravelDebuff td)
-        {
-            SetBackground(BgType.Night);
-            if (TravelDictionary.debuffData != null && TravelDictionary.debuffData.TryGetValue(td, out var info))
-                SetZombie(info.Item2);
-            return;
-        }
-        if (buff is InvestBuff ib)
-        {
-            SetBackground((int)ib >= 1000 ? BgType.Pool : BgType.Day);
-            return;
-        }
-        PlantType pt = TravelMgr.GetPlantTypeByAdvBuff(buff);
-        if (pt != PlantType.Nothing)
-        {
-            SetBackground(buff is UltiBuff ? BgType.Night : BgType.Day);
-            SetPlant(pt);
-        }
-        else
-        {
-            SetBackground(BgType.Day);
-        }
+        option = value;
+        buff = value.buff;
+        set = true;
+        RefreshPreview();
     }
-    private void ClearPreview()
+
+    private void RefreshPreview()
     {
-        if (show == null) return;
-        show.SetActive(false);
-        if (Application.isPlaying) Destroy(show);
-        else DestroyImmediate(show);
-        show = null;
+        SetBackground(buff switch
+        {
+            TravelDebuff or UltiBuff => BgType.Night,
+            InvestBuff invest when (int)invest >= 1000 => BgType.Pool,
+            _ => BgType.Day
+        });
+
+        Sprite portrait = null;
+        if (option?.showPreview != false)
+        {
+            portrait = option?.previewSprite;
+            if (portrait == null)
+            {
+                var zombie = option?.zombie ?? ZombieType.Nothing;
+                if (zombie == ZombieType.Nothing && buff is TravelDebuff debuff
+                    && TravelDictionary.debuffData.TryGetValue(debuff, out var info))
+                    zombie = info.Item2;
+                var plant = option?.plant ?? TravelMgr.GetPlantTypeByAdvBuff(buff);
+                portrait = (int)zombie >= 0
+                    ? Round17MenuBindings.GetZombiePortrait((int)zombie) ?? EvolutionZombieIndex.GetPortrait((int)zombie)
+                    : Round17MenuBindings.GetPlantPortrait((int)plant, 0, composite: true);
+            }
+        }
+        SetPreviewSprite(portrait);
     }
-    private void SetPlant(PlantType thePlantType)
+
+    private void SetPreviewSprite(Sprite sprite)
     {
-        Transform parent = axis != null ? axis : transform;
-        GameObject go = CreatePlant.SetPlantInAlmamac(parent.position, (int)thePlantType);
-        if (go == null) return;
-        go.transform.SetParent(parent, true);
-        go.transform.position = parent.position;
-        if (TypeConfiguration.HasPlantCategory((int)thePlantType, PlantCategory.DoubleBoxPlants))
-            go.transform.localScale *= 0.8f;
-        if (!go.TryGetComponent<SortingGroup>(out var sg) || sg == null) sg = go.AddComponent<SortingGroup>();
-        sg.sortingLayerName = "UI";
-        show = go;
-    }
-    private void SetZombie(ZombieType theZombieType)
-    {
-        Transform parent = axis != null ? axis : transform;
-        GameObject go = ZombiePreview.CreateLineup((int)theZombieType, parent);
-        if (go == null) return;
-        go.transform.position = parent.position;
-        if (!go.TryGetComponent<SortingGroup>(out var sg) || sg == null) sg = go.AddComponent<SortingGroup>();
-        sg.sortingLayerName = "UI";
-        show = go;
+        var parent = axis as RectTransform ?? transform as RectTransform;
+        if (parent == null) return;
+        if (show != null)
+        {
+            show.SetActive(false);
+            if (Application.isPlaying) Destroy(show);
+            else DestroyImmediate(show);
+            show = null;
+        }
+        if (sprite != null || parent.Find("Almanac portrait") != null)
+            Round17MenuBindings.ShowPortrait(parent, sprite);
     }
     protected override void Start()
     {
-        SetPlant();
+        RefreshPreview();
         base.Start();
     }
 }

@@ -61,18 +61,19 @@ public class FreezeEffect : ZombieEffect
     public FreezeEffect(Zombie zombie, float duration)
     {
         this.zombie = zombie;
+        if (zombie != null && zombie.GetEffects().TryGetValue(EffectType.Freeze, out var prev) && prev is FreezeEffect existing)
+        {
+            duration = Mathf.Max(duration, existing.duration);
+            InheritFields(existing);
+        }
         this.duration = duration;
-        this.totalDuration = Mathf.Max(0.1f, duration);
+        totalDuration = Mathf.Max(0f, duration);
     }
+
     public override void OnRemove()
     {
         base.OnRemove();
-        if (zombie != null)
-        {
-            zombie.freezeSpeed = 1f;
-            zombie.theFreezeCountDown = 0f;
-            zombie.SetColor(zombie.gameObject, zombie.theSlowCountDown > 0f ? 1 : 0);
-        }
+        if (zombie != null) zombie.ClearFreeze();
         if (iceTrap != null)
         {
             if (zombie != null)
@@ -80,26 +81,24 @@ public class FreezeEffect : ZombieEffect
             UnityEngine.Object.Destroy(iceTrap);
             iceTrap = null;
         }
-        if (Lawnf.TravelUltimate((UltiBuff)5) && zombie != null && zombie.theStatus != 1)
-        {
-            int burst = Mathf.RoundToInt(zombie.CurrentFirstHealth * 0.25f);
-            if (burst > 0)
-                zombie.TakeDamage(4, burst);
-        }
     }
-                    public override void OnStart()
+
+    public override void OnStart()
     {
-        if (zombie == null || zombie.theStatus == 1) return;
-        float dur = duration > 0f ? duration : 4f;
-        zombie.SetFreeze(dur);
-        if (iceTrap != null) iceTrap.SetActive(true);
-        if (Lawnf.TravelAdvanced(3009))
-            元素反应.Explode(zombie);
-        GameAPP.PlaySound(41);
+        base.OnStart();
+        if (zombie == null || !zombie.Alive) return;
+        zombie.SetFreeze(duration);
+        if (iceTrap != null) iceTrap.SetActive(zombie.isFrozen);
     }
-    public override void OnUpdate()
+
+    public override void OnUpdate() => OnUpdate(Time.deltaTime);
+
+    public override void OnUpdate(float dt)
     {
         if (zombie == null || zombie.theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        zombie.theSpeed = Mathf.Max(0.15f, zombie.theSpeed * 0.995f);
+        base.OnUpdate(dt);
+        bool wasActive = totalDuration > 0f;
+        totalDuration = zombie.theFreezeCountDown;
+        if (wasActive && totalDuration <= 0f) OnRemove();
     }
 }

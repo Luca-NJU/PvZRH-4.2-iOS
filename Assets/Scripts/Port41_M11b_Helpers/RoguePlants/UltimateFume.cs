@@ -6,34 +6,63 @@ public class UltimateFume : IceDoomFume
 {
     public ParticleSystem particle;
     public ParticleSystem particle2;
+    private const PlantSpeedAdder TidalPowerSpeed = (PlantSpeedAdder)9;
+    private float tidalAttackTime;
+    private float tidalIdleTime;
+    private float tidalSpeedBonus;
 
-    private void EnableParticle()
+    protected void EnableParticle()
     {
         SetParticleEmission(true);
     }
 
-    private void DisableParticle()
+    protected void DisableParticle()
     {
         SetParticleEmission(false);
     }
 
     private void SetParticleEmission(bool enabled)
     {
-        ParticleSystem selected = starUp ? particle2 : particle;
+        ParticleSystem selected = starUp && particle2 != null ? particle2 : particle;
         if (selected == null) return;
         var emission = selected.emission;
         emission.enabled = enabled;
     }
 
-    private void AttackZombie()
+    protected override GameObject FireShot()
+    {
+        AttackZombie();
+        return null;
+    }
+
+    protected override Bullet Shoot1()
+    {
+        AttackZombie();
+        return null;
+    }
+
+    protected void AttackZombie2()
+    {
+        if (Lawnf.TravelUltimate(4))
+            AttackZombie();
+    }
+
+    protected void AttackZombie()
     {
         if (board == null || CreateBullet.Instance == null) return;
+        AdvBuffData.菌脉相生.OnPlantAttack(this);
+
         Vector3 p = transform.position + Vector3.right * 0.4f;
         int dmg = attackDamage;
+        var source = (MixData.PlantType)thePlantType;
         for (int i = 0; i < 3; i++)
         {
             var go = CreateBullet.Instance.SetBullet(p.x + UnityEngine.Random.Range(-0.1f, 0.2f), p.y + (i - 1) * 0.15f, thePlantRow, 24, 0);
-            if (go != null && go.TryGetComponent<Bullet>(out var b)) b.theBulletDamage = dmg;
+            if (go != null && go.TryGetComponent<Bullet>(out var b))
+            {
+                b.theBulletDamage = dmg;
+                b.fromType = source;
+            }
         }
         foreach (var z in Lawnf.GetZombiesByRow(thePlantRow))
         {
@@ -44,6 +73,12 @@ public class UltimateFume : IceDoomFume
             }
         }
         GameAPP.PlaySound(UnityEngine.Random.Range(3, 5));
+
+        foreach (var localPlant in Lawnf.Get1x1Plants(thePlantColumn, thePlantRow))
+        {
+            if (localPlant is FumePot fumePot)
+                fumePot.GiveBuff(source);
+        }
     }
 
     protected override void Awake()
@@ -58,12 +93,36 @@ public class UltimateFume : IceDoomFume
 
     protected override void PlantShootUpdate()
     {
+        UpdateTidalPower(Time.deltaTime);
         thePlantAttackCountDown -= Time.deltaTime * Mathf.Max(0.1f, thePlantSpeed);
         if (thePlantAttackCountDown >= 0f) return;
 
         thePlantAttackCountDown = thePlantAttackInterval;
         if (anim != null)
             anim.SetBool("shooting", SearchZombie() != null || SearchBoss() != null);
+    }
+
+    private void UpdateTidalPower(float dt)
+    {
+        if (!Lawnf.TravelUltimate(UltiBuff.涌潮之力))
+        {
+            tidalAttackTime = tidalIdleTime = 0f;
+        }
+        else if (anim != null && anim.speed > 0f && anim.GetBool("shooting")
+            && (hoverGardenPlant == null || hoverGardenPlant.WorkRate > 0f))
+        {
+            tidalIdleTime = 0f;
+            tidalAttackTime = Mathf.Min(10f, tidalAttackTime + dt);
+        }
+        else if ((tidalIdleTime += dt) >= 5f)
+        {
+            tidalAttackTime = tidalIdleTime = 0f;
+        }
+
+        float bonus = Mathf.Floor(tidalAttackTime) * .2f;
+        if (bonus == tidalSpeedBonus) return;
+        tidalSpeedBonus = bonus;
+        ModifySpeed(TidalPowerSpeed, bonus);
     }
 
     protected override GameObject SearchZombie()

@@ -18,9 +18,9 @@ public static class ModeInventorySources
         string notes = null, Action select = null)
     {
         int id = (int)type;
-        string name = AlmanacMgr.GetPlantName(id);
-        string description = AlmanacMgr.TryGetPlantInfo(id, out var info)
-            ? AlmanacMgr.GetDisplayDescription(info) : name;
+        string name = AlmanacMgr.GetLatestPlantName(id);
+        string description = AlmanacMgr.TryGetLatestPlantInfo(id, out var info)
+            ? AlmanacMgr.GetLatestDisplayDescription(info) : name;
         if (!string.IsNullOrEmpty(notes)) description = notes + "\n\n" + description;
         return new ModeInventoryPanel.Entry(id.ToString(), name, description, category, rarity, select);
     }
@@ -31,7 +31,7 @@ public static class ModeInventorySources
             yield return EnumEntry(item, "植物解锁");
         foreach (AdvBuff item in Enum.GetValues(typeof(AdvBuff)))
             yield return EnumEntry(item, "进阶词条", FindDescription(TravelMgr.AdvBuffData, item));
-        foreach (UltiBuff item in Enum.GetValues(typeof(UltiBuff)))
+        foreach (UltiBuff item in Enum.GetValues(typeof(UltiBuff)).Cast<UltiBuff>().Distinct())
             yield return EnumEntry(item, "究极词条");
         foreach (TravelDebuff item in Enum.GetValues(typeof(TravelDebuff)))
             yield return EnumEntry(item, "负面词条", FindDescription(TravelMgr.DeBuffData, item));

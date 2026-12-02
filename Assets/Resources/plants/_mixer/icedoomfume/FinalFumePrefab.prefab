@@ -343,7 +343,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 1915156305879642}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: e3d8d172f70706d26d4eb4ba8dbce2f3, type: 3}
+  m_Script: {fileID: 11500000, guid: 1ae73379aa1154f3fb2bfbd37feb5ff6, type: 3}
   m_Name:
   m_EditorClassIdentifier:
   board: {fileID: 0}
@@ -375,6 +375,8 @@ MonoBehaviour:
   adjustPosByLily: 0
   zombieLayer: 0
   dreamTime: 0.1
+  particle: {fileID: 198708170688666784}
+  particle2: {fileID: 0}
 --- !u!4 &4214985879683498
 Transform:
   serializedVersion: 2

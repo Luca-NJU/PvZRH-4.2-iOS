@@ -123,7 +123,8 @@ public sealed class GardenTouchSession : MonoBehaviour
         }
         ViewCamera.enabled = true;
         float fit = Mathf.Max(bounds.extents.y, bounds.extents.x / Mathf.Max(1f, cameraView.aspect));
-        float size = mode == GardenTouchScene.Big ? Mathf.Min(fit, 6.5f) : fit;
+        float size = mode == GardenTouchScene.Big ? Mathf.Min(fit, 5.2f) : fit;
+        if (mode == GardenTouchScene.Big) cameraView.backgroundColor = new Color(0.19f, 0.28f, 0.14f);
         if (hoverInterface != null && hoverInterface.CameraSize > 0) size = hoverInterface.CameraSize;
         ViewCamera.Configure(cameraView, bounds, size);
         RefreshHoverViewport();
@@ -944,7 +945,24 @@ public sealed class GardenTouchSession : MonoBehaviour
         if (toolSelected)
             FinishDrop(true, world);
         else if (owner is GardenUI ui)
+        {
+            if (ui.plantOnGlove != null)
+            {
+                foreach (var hit in Physics2D.RaycastAll(world, Vector2.zero))
+                {
+                    if (hit.collider == null || !hit.collider.TryGetComponent<GardenPlant>(out var target)) continue;
+                    if (target != ui.plantOnGlove && target.data != null && ui.plantOnGlove.data != null
+                        && (target.data.growStage < 2 || ui.plantOnGlove.data.growStage < 2))
+                    {
+                        InGameText.Instance?.ShowText("两株植物都成熟后才能融合", 2.5f, -400f);
+                        ui.CancelCarriedPlant();
+                        return;
+                    }
+                    break;
+                }
+            }
             ui.HandleWorldClick(world);
+        }
         else if (scene == GardenTouchScene.Big && bagCard != null)
             TryPlantBagCardAtWorld(world);
     }

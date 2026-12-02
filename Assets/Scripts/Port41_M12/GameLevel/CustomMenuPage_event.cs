@@ -54,6 +54,8 @@ namespace GameLevel
                         context = menuObj.AddComponent<EventNodeContextMenu>();
                 }
                 context.SetEditor(nodeEditor);
+                eventNodeCanvas ??= nodeEditor.canvas;
+                if (eventNodeCanvas != null) eventNodeCanvas.contextMenu = context;
             }
             if (eventNodeCanvas != null)
             {
@@ -65,6 +67,8 @@ namespace GameLevel
                 if (level != null) level.eventNodeGraph = graph;
             };
             var currentGraph = level?.eventNodeGraph ?? EventNodeGraph.CreateCurrent();
+            if (string.IsNullOrEmpty(currentGraph.graphId) && level?.levelNumber > 0)
+                currentGraph.graphId = "CustomLevel-" + level.levelNumber;
             if (level != null) level.eventNodeGraph = currentGraph;
             nodeEditor.Initialize(currentGraph);
             Debug.Log("[CustomMenuPage_event] 节点编辑器初始化完成");

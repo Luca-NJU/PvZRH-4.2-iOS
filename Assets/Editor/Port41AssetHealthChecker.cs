@@ -38,6 +38,10 @@ public static class Port41AssetHealthChecker
         "Assets/Resources/reanim",
         "Assets/Resources/zombieimage",
         "Assets/Resources/image",
+        "Assets/Resources/gameentity",
+        "Assets/Resources/second",
+        "Assets/Resources/plot",
+        "Assets/Resources/grid",
         EvolutionRoot,
         FinalEvolutionRoot
     };
@@ -98,8 +102,7 @@ public static class Port41AssetHealthChecker
 
     public static void ValidateAllAssets()
     {
-        string reportPath = Path.GetFullPath(Path.Combine(Application.dataPath,
-            "..", "..", "logs", "asset_health_report.json"));
+        string reportPath = Port41VerificationPaths.Artifact("asset_health_report.json");
         var report = new HealthReport
         {
             checkedAtUtc = DateTime.UtcNow.ToString("O"),

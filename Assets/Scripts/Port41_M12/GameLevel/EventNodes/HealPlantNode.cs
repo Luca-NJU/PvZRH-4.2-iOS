@@ -7,27 +7,24 @@ namespace GameLevel.EventNodes
     {
         public HealPlantNode() { }
 
-        public string trigger_PortName;
-        public string plant_PortName;
-        public string healAmount_PortName;
-        public string onHealed_PortName;
+        public string trigger_PortName = "触发";
+        public string plant_PortName = "植物";
+        public string healAmount_PortName = "回血量";
+        public string onHealed_PortName = "回血成功";
 
-        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName;
-        private string PlantPort => string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName;
-        private string AmountPort => string.IsNullOrEmpty(healAmount_PortName) ? "healAmount" : healAmount_PortName;
-        private string HealedPort => string.IsNullOrEmpty(onHealed_PortName) ? "onHealed" : onHealed_PortName;
+        private string TriggerPort => string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName;
+        private string PlantPort => string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName;
+        private string AmountPort => string.IsNullOrEmpty(healAmount_PortName) ? "回血量" : healAmount_PortName;
+        private string HealedPort => string.IsNullOrEmpty(onHealed_PortName) ? "回血成功" : onHealed_PortName;
 
         public override PortDefinition[] GetInputPorts() => new[]
         {
-            InputPort(TriggerPort, PortType.Trigger),
-            InputPort(PlantPort, PortType.Plant),
-            InputPort(AmountPort, PortType.Float)
+            InputPort(TriggerPort, PortType.Trigger, legacyName: "trigger"),
+            InputPort(PlantPort, PortType.Plant, legacyName: "plant"),
+            InputPort(AmountPort, PortType.Float, legacyName: "healAmount")
         };
 
-        public override PortDefinition[] GetOutputPorts() => new[]
-        {
-            OutputPort(HealedPort, PortType.Trigger)
-        };
+        public override PortDefinition[] GetOutputPorts() => Array.Empty<PortDefinition>();
 
         public override void Execute()
         {
@@ -41,7 +38,6 @@ namespace GameLevel.EventNodes
             float amount = ReadInput(AmountPort, 0f);
             if (float.IsNaN(amount) || float.IsInfinity(amount)) return;
             plant.Recover(Mathf.RoundToInt(amount));
-            TriggerConnectedNodes(HealedPort);
         }
 
         public override void InitializeConnections(EventNodeGraph graph) => base.InitializeConnections(graph);

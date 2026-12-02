@@ -127,7 +127,7 @@ internal sealed class MaLiangVisionIndex
         return index;
     }
 
-    internal bool TryScore(Query query, byte kind, int id, float saturation, out float similarity)
+    internal bool TryScore(Query query, byte kind, int id, float chromaConfidence, out float similarity)
     {
         similarity = 0;
         if (!records.TryGetValue(Key(kind, id), out var record)) return false;
@@ -156,10 +156,10 @@ internal sealed class MaLiangVisionIndex
         colorEdge *= record.EdgeInverseNorm;
         edgeEdge *= record.EdgeInverseNorm;
 
-        // A colorful doodle should primarily match its colored portrait. A pen
-        // outline gets a stronger edge-to-edge comparison while retaining both views.
-        float colored = Mathf.InverseLerp(0.10f, 0.48f, saturation);
-        float line = Mathf.Max(0.85f * edgeEdge + 0.15f * colorEdge, colorEdge - 0.04f);
+        // The edge view supplies the entire score when the drawing has no chroma evidence.
+        float colored = Mathf.InverseLerp(0.10f, 0.48f, chromaConfidence);
+        float outline = Mathf.Max(0.85f * edgeEdge + 0.15f * colorEdge, colorEdge - 0.04f);
+        float line = Mathf.Lerp(edgeEdge, outline, Mathf.InverseLerp(0f, 0.10f, chromaConfidence));
         float portrait = Mathf.Max(primary, 0.70f * primary + 0.30f * edgeEdge);
         similarity = Mathf.Clamp01(Mathf.Lerp(line, portrait, colored));
         return true;

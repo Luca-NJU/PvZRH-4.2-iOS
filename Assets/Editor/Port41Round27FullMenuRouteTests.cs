@@ -24,7 +24,7 @@ public static class Port41Round27FullMenuRouteTests
         MixData.InitMixData();
         ExploreDataManager.LoadData();
 
-        VerifyAll277PrefabButtonsAndCatalogs();
+        VerifyPrefabButtonsAndCatalogs();
         VerifyLegacyBindingsAcrossAllMenus();
         VerifyExploreContracts();
         VerifyEndlessShootingDeck();
@@ -32,7 +32,7 @@ public static class Port41Round27FullMenuRouteTests
         VerifyJigsawClipColors();
         VerifyR27ReviewerBugRegressions();
 
-        Debug.Log("[E30 PASS] All 277 prefab buttons, dynamic menus, ExploreMenu, EndlessShooting 14-card deck, SavedCardGroup persistence, JigsawClip colors, and R27 bug-fix regressions verified.");
+        Debug.Log("[E30 PASS] All 280 prefab buttons, dynamic menus, ExploreMenu, EndlessShooting 14-card deck, SavedCardGroup persistence, JigsawClip colors, and R27 bug-fix regressions verified.");
     }
 
     internal static Dictionary<(int levelType, int levelNumber), List<string>> CollectAllPrefabButtonPairs()
@@ -60,10 +60,10 @@ public static class Port41Round27FullMenuRouteTests
         return pairs;
     }
 
-    private static void VerifyAll277PrefabButtonsAndCatalogs()
+    private static void VerifyPrefabButtonsAndCatalogs()
     {
         var pairs = CollectAllPrefabButtonPairs();
-        Require(pairs.Count == 277, $"E30 expected 277 unique prefab (levelType, buttonNumber) pairs, got {pairs.Count}.");
+        Require(pairs.Count == 280, $"E30 expected 280 unique prefab (levelType, buttonNumber) pairs, got {pairs.Count}.");
 
         foreach (var kv in pairs)
         {
@@ -313,7 +313,7 @@ public static class Port41Round27FullMenuRouteTests
     {
         Require(typeof(SavedCardGroup).IsSerializable && typeof(SavedCard).IsSerializable,
             "E30 SavedCardGroup and SavedCard must be [Serializable].");
-        string tempDir = Path.Combine(Application.temporaryCachePath, "Port41-E30-" + Guid.NewGuid().ToString("N"));
+        string tempDir = Port41VerificationPaths.Scratch("Port41-E30-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempDir);
         GameObject saveGo = null;
         var prevSaveInstance = SaveInfo.Instance;

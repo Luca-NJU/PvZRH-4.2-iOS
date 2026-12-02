@@ -41,7 +41,7 @@ namespace AdvBuffData
 {
     public class Shooting_明月Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13021;
+        public override AdvBuff BuffType => AdvBuff.Shooting_明月Max;
         public override string Description => "明月-照彻万川：月光反应器生效时，为全场每株植物降下月华\n月华会秒杀3x3范围内的普通僵尸，并使植物无敌一段时间";
 
         public Shooting_明月Max()

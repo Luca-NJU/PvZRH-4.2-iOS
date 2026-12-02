@@ -120,7 +120,7 @@ public static class Port41Round14MemoryTests
         ModeResourceCleanup.MemorySample first = default;
         int deadCallbacks = 0;
         Board board = null;
-        string sandbox = Path.Combine(Application.persistentDataPath, "E17-mode-lifecycle-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("E17-mode-lifecycle-" + Guid.NewGuid().ToString("N"));
         using var isolatedProfiles = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         try
         {

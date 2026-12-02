@@ -39,6 +39,45 @@ namespace GameLevel
         public int maxHealth;
         public float cd;
         public int cost;
+
+        public global::PlantData.PlantData_ ApplyTo(global::PlantData.PlantData_ data)
+        {
+            if (maxHealth > 0) data.plantHealth = maxHealth;
+            if (attackDamage >= 0) data.attackDamage = attackDamage;
+            if (attackInterval >= 0f && !float.IsInfinity(attackInterval)) data.attackInterval = attackInterval;
+            if (produceInterval >= 0f && !float.IsInfinity(produceInterval)) data.produceInterval = produceInterval;
+            if (cost >= 0) data.cardPrice = cost;
+            if (cd >= 0f && !float.IsInfinity(cd)) data.coolDownTime = cd;
+            return data;
+        }
+    }
+
+    [Serializable]
+    public sealed class CustomZombieStats
+    {
+        public ZombieType theZombieType;
+        public int theFirstArmorMaxHealth, theSecondArmorMaxHealth, cost, summonLevel, summonWeight;
+        public float armor, cd;
+
+        internal CustomZombieStats(ZombieType type, ZombieDataManager.ZombieData original)
+        {
+            theZombieType = type;
+            theFirstArmorMaxHealth = original?.theFirstArmorMaxHealth ?? 0;
+            theSecondArmorMaxHealth = original?.theSecondArmorMaxHealth ?? 0;
+            cost = original?.cost ?? 0;
+            summonLevel = original?.summonLevel ?? 0;
+            summonWeight = original?.summonWeight ?? 0;
+            armor = original?.armor ?? 0f;
+            cd = original?.cd ?? 0f;
+        }
+
+        internal ZombieDataManager.ZombieData ApplyTo(ZombieDataManager.ZombieData original) =>
+            new ZombieDataManager.ZombieData(original)
+            {
+                theZombieType = theZombieType, theFirstArmorMaxHealth = theFirstArmorMaxHealth,
+                theSecondArmorMaxHealth = theSecondArmorMaxHealth, cost = cost, summonLevel = summonLevel,
+                summonWeight = summonWeight, armor = armor, cd = cd
+            };
     }
 
     [Serializable]
@@ -60,6 +99,24 @@ namespace GameLevel
         public List<UltiBuff> ultiBuffs2 = new List<UltiBuff>();
         public List<UltiBuff> ultiBuffs = new List<UltiBuff>();
         public List<TravelDebuff> travelDebuffs = new List<TravelDebuff>();
+        public List<CustomZombieStats> zombieStatOverrides = new List<CustomZombieStats>();
+        private Dictionary<int, CustomPlantStats> plantsById;
+
+        public bool TryGetPlantStats(int id, out CustomPlantStats entry)
+        {
+            if (plantsById == null) IndexPlantStats();
+            return plantsById.TryGetValue(id, out entry);
+        }
+
+        private void IndexPlantStats()
+        {
+            plantsById = new Dictionary<int, CustomPlantStats>();
+            if (plantStatOverrides == null) return;
+            foreach (var entry in plantStatOverrides)
+                if (entry != null && (int)entry.thePlantType >= 0 && entry.maxHealth > 0)
+                    plantsById.TryAdd((int)entry.thePlantType, entry);
+        }
+
         public List<ZombieData> zombieDatas = new List<ZombieData>();
         public List<ZombieType> SpawnZombies = new List<ZombieType>();
         public List<OrderedSpawn> orderedSpawns = new List<OrderedSpawn>();
@@ -110,6 +167,7 @@ namespace GameLevel
             lvl.CustomOnBoardAwake = OnBoardAwake;
             lvl.CustomOnBoardStart = OnBoardStart;
             lvl.CustomOnAnimUIOver = OnAnimUIOver;
+            IndexPlantStats();
             lvl.SetPlantStats(plantStatOverrides);
             return lvl;
         }
@@ -132,7 +190,18 @@ namespace GameLevel
 
         private void OnAnimUIOver(Board board)
         {
-            var manager = board != null ? board.GetComponent<EventNodeManager>() : null;
+            if (board == null) return;
+            if (plantStatOverrides?.Count > 0 && board.theInGameUI != null)
+            {
+                foreach (var card in board.theInGameUI.GetComponentsInChildren<CardUI>(false))
+                {
+                    if (!card.isSelected || card is SpecialCard || !TryGetPlantStats(card.theSeedType, out var stats)
+                        || stats.cd < 0f || float.IsNaN(stats.cd) || float.IsInfinity(stats.cd)) continue;
+                    card.CD = card.CD >= card.fullCD ? stats.cd : Mathf.Min(card.CD, stats.cd);
+                    card.fullCD = stats.cd;
+                }
+            }
+            var manager = board.GetComponent<EventNodeManager>();
             if (manager == null) return;
             foreach (var start in manager.gameStartNodes)
                 manager.ExecuteEvent(start);
@@ -143,6 +212,37 @@ namespace GameLevel
             if (board == null) return;
             board.boardTag = boardTag;
             board.config = boardConfig != null ? boardConfig.Copy() : new BoardConfig();
+            if (GodShootingConfig?.plants?.Count > 0)
+            {
+                var previous = GodEvolution.Evolutions;
+                var scoped = new Dictionary<PlantType, PlantEvolutionData>();
+                GodEvolution.Evolutions = scoped;
+                GodEvolution.LoadDynamicFromConfig(GodShootingConfig);
+                board.DieEvent.AddListener(() =>
+                {
+                    if (ReferenceEquals(GodEvolution.Evolutions, scoped))
+                        GodEvolution.Evolutions = previous;
+                });
+            }
+            if (zombieStatOverrides?.Count > 0)
+            {
+                if (ZombieDataManager.zombieDataDic == null || ZombieDataManager.zombieDataDic.Count == 0)
+                    ZombieDataManager.LoadData();
+                var previous = ZombieDataManager.zombieDataDic;
+                var scoped = new Dictionary<ZombieType, ZombieDataManager.ZombieData>(previous);
+                foreach (var entry in zombieStatOverrides)
+                {
+                    if (entry == null) continue;
+                    previous.TryGetValue(entry.theZombieType, out var original);
+                    scoped[entry.theZombieType] = entry.ApplyTo(original);
+                }
+                ZombieDataManager.zombieDataDic = scoped;
+                board.DieEvent.AddListener(() =>
+                {
+                    if (ReferenceEquals(ZombieDataManager.zombieDataDic, scoped))
+                        ZombieDataManager.zombieDataDic = previous;
+                });
+            }
             ApplyBuffs(board);
             SetVictoryCondition(board);
         }
@@ -169,6 +269,21 @@ namespace GameLevel
             {
                 board.brainManager = new BrainManager { board = board };
                 board.brainManager.SetBrains();
+            }
+            if (rhythmLevelData?.notes?.Count > 0)
+            {
+                var manager = board.GetComponentInChildren<RhythmGame.RhythmGameManager>(true);
+                if (manager == null)
+                {
+                    var prefab = Resources.Load<GameObject>("board/game/rhyhm/RhyhmManager");
+                    if (prefab != null) manager = UnityEngine.Object.Instantiate(prefab, board.transform)
+                        .GetComponent<RhythmGame.RhythmGameManager>();
+                }
+                if (manager != null)
+                {
+                    manager.board = board;
+                    manager.StartRhythmGame(rhythmLevelData);
+                }
             }
             if (eventNodeGraph?.nodes == null || eventNodeGraph.nodes.Count == 0) return;
             var graph = eventNodeGraph.Copy();

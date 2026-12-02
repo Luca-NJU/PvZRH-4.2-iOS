@@ -17,11 +17,45 @@ public class PortalBalloonZombie : IronBalloonZombie
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
     }
 
+    protected override void Start()
+    {
+        base.Start();
+        if (!fake && CreateZombie.Instance != null && board != null)
+        {
+            int row = Random.Range(0, Mathf.Max(1, board.roadNum));
+            var cloneGo = CreateZombie.Instance.SetZombie(0, row, theZombieType, transform.position.x, false);
+            if (cloneGo != null && cloneGo.TryGetComponent<PortalBalloonZombie>(out var clone))
+            {
+                fakeTarget = clone;
+                clone.fake = true;
+                clone.theSpeed *= 3f;
+            }
+        }
+    }
+
+    public override void TakeDamage(int theDamageType, int theDamage)
+    {
+        base.TakeDamage(theDamageType, theDamage);
+    }
+
+    public override void Charred()
+    {
+        base.Charred();
+    }
+
+    protected override void ChangeArmSpirte(GameObject arm)
+    {
+        if (arm == null) return;
+        if (arm.TryGetComponent<SpriteRenderer>(out var sr)) sr.enabled = false;
+        if (arm.transform.childCount > 0) arm.transform.GetChild(0).gameObject.SetActive(true);
+    }
+
     public virtual void ChangeArmSpirte()
     {
         Lawnf.ChangeSprite(theHealth, Mathf.Max(1f, theMaxHealth), gameObject);
     }
-    public virtual GameObject DropArmor()
+
+    public override GameObject DropArmor()
     {
         if (theFirstArmor != null)
         {
@@ -45,44 +79,76 @@ public class PortalBalloonZombie : IronBalloonZombie
     {
         if (theFirstArmor != null) Lawnf.ChangeSprite(theFirstArmorHealth, Mathf.Max(1, theFirstArmorMaxHealth), theFirstArmor);
     }
-    public virtual void OnFixedUpdate()
-    {
-        if (theStatus == 1 || GameAPP.theGameStatus != 0) return;
-        if (theHealth > 0f) { theSpeed = Mathf.Max(0.35f, theSpeed); transform.position += Vector3.left * (theSpeed * Time.deltaTime); }
-    }
 
-    protected void SpawnBossReinforcement()
+    protected virtual void OnFixedUpdate()
     {
-        if (CreateZombie.Instance != null && Board.Instance != null)
+        if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
+        if (theStatus == TypeMgr.AirborneZombieStatus && !isMindControlled)
         {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            int[] pool = new int[] { 0, 2, 4, 24, 35 };
-            int zid = pool[Random.Range(0, pool.Length)];
-            if (GameAPP.zombiePrefab[zid] != null) CreateZombie.Instance.SetZombie(9, row, zid, 7.5f, false);
-        }
-    }
-
-    protected void TriggerBossCrush()
-    {
-        if (Board.Instance != null && Board.Instance.plantArray != null)
-        {
-            int row = Random.Range(0, Mathf.Max(1, Board.Instance.roadNum));
-            var plist = new List<GameObject>(Board.Instance.plantArray);
-            foreach (var pGo in plist)
+            if (!fake)
             {
-                if (pGo != null && pGo.TryGetComponent<Plant>(out var p) && p.thePlantRow == row && p.thePlantColumn >= 6)
-                    p.TakeDamage(500);
+                foreach (var plant in Lawnf.Get3x3Plants(Column, theZombieRow))
+                {
+                    if (plant != null && !plant.HasBuff(EffectType.PortalBalloon))
+                        EffectManager.SetEffect(plant, EffectType.PortalBalloon, 1f, 1f);
+                }
+            }
+            else if (Column <= 1)
+            {
+                Fall();
             }
         }
-        GameAPP.PlaySound(74);
     }
 
-    protected override void Start()
+    protected override void FixedUpdate()
     {
-        base.Start();
-        if (CreateZombie.Instance != null && Board.Instance != null && Random.Range(0, 2) == 0)
+        base.FixedUpdate();
+        OnFixedUpdate();
+    }
+
+    protected override void Fall()
+    {
+        if (fall || theStatus == 1) return;
+        fall = true;
+        if (fake)
         {
-            CreateZombie.Instance.SpawnCombatZombie(theZombieRow, 0, transform.position.x + 0.8f, isMindControlled);
+            GameAPP.PlaySound(77, 0.5f, 1f);
+            Vector2 shootPos = shoot != null ? shoot.position : transform.position;
+            ParticleManager.Instance?.SetParticle(11, shootPos, theZombieRow);
+            Die(2);
+            return;
         }
+
+        ChangeStatus(0);
+        GameAPP.PlaySound(77, 0.5f, 1f);
+        if (board != null && board.GetBoxType(Column, theZombieRow) == BoxType.Water)
+        {
+            Die(2);
+            return;
+        }
+
+        theMaxHealth = Mathf.Max(1, theMaxHealth / 3);
+        theHealth = theMaxHealth;
+        anim?.SetTrigger("fall");
+        SetLandedArmor();
+        Vector2 shadowPos = shadow != null ? (Vector2)shadow.transform.position : Position;
+        ParticleManager.Instance?.SetParticle(11, shadowPos + Vector2.up * 0.7f, theZombieRow);
+
+        var rowOffsets = new List<int> { 0, -1, -2, 1 };
+        int offset = rowOffsets[Random.Range(0, rowOffsets.Count)];
+        ChangeRow(Mathf.Clamp(theZombieRow + offset, 0, (board != null ? board.roadNum : 5) - 1));
+        if (Random.Range(0, 3) != 0 && Mouse.Instance != null)
+        {
+            theZombieRow = GetAvaliableRow(theZombieRow);
+            Mouse.Instance.MoveZombie(this, shadowPos.x, theZombieRow, false);
+        }
+        Vector2 afterPos = shadow != null ? (Vector2)shadow.transform.position : Position;
+        ParticleManager.Instance?.SetParticle(11, afterPos + Vector2.up * 0.7f, theZombieRow);
+    }
+
+    protected override void DieEvent()
+    {
+        base.DieEvent();
+        if (fakeTarget != null) fakeTarget.Fall();
     }
 }

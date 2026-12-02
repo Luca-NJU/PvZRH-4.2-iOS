@@ -29,7 +29,7 @@ public static class Port41Round24RogueTreasureTests
             Require(asset != null && asset.GetComponent<BaseMenu>() != null, $"Authored menu {menu} is available.");
         }
 
-        string sandbox = Path.Combine(Path.GetTempPath(), "port41-r24-rogue-save-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("port41-r24-rogue-save-" + Guid.NewGuid().ToString("N"));
         try
         {
             var store = new EvolutionModeSaves(sandbox);
@@ -71,7 +71,7 @@ public static class Port41Round24RogueTreasureTests
 
     private static IEnumerator ScopedRun(Port41Round20TouchInput input, IEnumerator scenario)
     {
-        string sandbox = Path.Combine(Path.GetTempPath(), "port41-r24-modes-" + Guid.NewGuid().ToString("N"));
+        string sandbox = Port41VerificationPaths.Scratch("port41-r24-modes-" + Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         try
         {

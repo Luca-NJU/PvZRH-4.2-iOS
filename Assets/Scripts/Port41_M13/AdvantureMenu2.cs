@@ -52,7 +52,7 @@ public class AdvantureMenu2 : BaseMenu
 
     public void AdjustDifficulty(int value)
     {
-        AdvantureConfig.data.gameDifficulty = Mathf.Clamp(AdvantureConfig.data.gameDifficulty + value, 0, 5);
+        AdvantureConfig.data.gameDifficulty = Mathf.Clamp(AdvantureConfig.data.gameDifficulty + value, 0, 10);
         RefreshDifficulty();
     }
 

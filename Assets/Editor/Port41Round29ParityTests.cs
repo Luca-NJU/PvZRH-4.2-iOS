@@ -44,6 +44,7 @@ public static class Port41Round29ParityTests
         var animatorMove = new Regex(@"\bprotected\s+(?:override|virtual)\s+void\s+OnAnimatorMove\s*\(\s*\)");
         var positionWrite = new Regex(@"(?:base\.)?transform\.position\s*([+\-]?=)\s*([^;]+);");
         var horizontal = new Regex(@"^new\s+Vector3\s*\(\s*(?:delta\.x|dir\s*\*\s*theSpeed\s*\*\s*Time\.deltaTime\s*\*\s*0\.5f)\s*,\s*0f\s*,\s*0f\s*\)$");
+        var towerStride = new Regex(@"^Vector3\.right\s*\*\s*_accumulatedRootMotionDelta\.x$");
         var ghostPositionWrite = new Regex(@"\bplantShadow\.transform\.position\s*=(?!=)");
         string mousePath = Path.Combine(scriptRoot, "Others/Mouse.cs");
         int callbacks = 0;
@@ -57,7 +58,7 @@ public static class Port41Round29ParityTests
             if (!callback.Success) continue;
             string body = MethodBody(source, callback.Index);
             string fileName = Path.GetFileName(path);
-            if ((fileName == "DriverZombie.cs" || fileName == "ProjectileZombie.cs")
+            if ((fileName is "DriverZombie.cs" or "ProjectileZombie.cs" or "GargantuarDolphin.cs" or "UltimateFootballDrownBoss.cs")
                 && Regex.Replace(body, @"//[^\r\n]*", string.Empty).Trim().Length == 0)
             {
                 physicsNoopCallbacks++;
@@ -65,15 +66,18 @@ public static class Port41Round29ParityTests
             }
             callbacks++;
             var writes = positionWrite.Matches(body);
+            bool usesLayoutCorner = fileName == "ZombieCompatPartial.cs"
+                && body.Contains("if (targetCorner != null && targetCorner.HasLayoutCell)");
             Require(writes.Cast<Match>().All(write => write.Groups[1].Value == "+="
-                && horizontal.IsMatch(write.Groups[2].Value.Trim()))
+                && (horizontal.IsMatch(write.Groups[2].Value.Trim())
+                    || (usesLayoutCorner && towerStride.IsMatch(write.Groups[2].Value.Trim()))))
                 && !body.Contains("ApplyBuiltinRootMotion") && !body.Contains("anim.rootPosition")
                 && !body.Contains("transform.Translate")
                 && (body.Contains("MoveYUpdate()") || body.Contains("base.OnAnimatorMove()")),
                 $"E32 {fileName} takes horizontal root motion and uses the shared row correction.");
         }
-        Require(callbacks == 15 && physicsNoopCallbacks == 2,
-            $"E32 audits the base, all 14 subclass root-motion callbacks, and 2 physics-driven empty overrides, found root={callbacks}, physics={physicsNoopCallbacks}.");
+        Require(callbacks == 15 && physicsNoopCallbacks == 4,
+            $"E32 audits the base, 14 subclass root-motion callbacks and 4 physics/scripted-motion empty overrides, found root={callbacks}, physics={physicsNoopCallbacks}.");
         string shared = File.ReadAllText(Path.Combine(scriptRoot, "Port41_M11b_Helpers/ZombieCompatPartial.cs"));
         string correction = MethodBody(shared, shared.IndexOf("void MoveYUpdate()", StringComparison.Ordinal));
         string airborne = MethodBody(shared, shared.IndexOf("bool IsInAirborneOrJumpTransition()", StringComparison.Ordinal));
@@ -97,7 +101,7 @@ public static class Port41Round29ParityTests
             Require(box != null && box.isTrigger && box.enabled && box.size.x > 0f && box.size.y > 0f,
                 $"E32 {type} has a valid enabled trigger BoxCollider2D on its registered prefab root.");
         }
-        Debug.Log("[E32 MOTION PASS] Base and thirteen subclass callbacks, common foot correction and four real airship colliders.");
+        Debug.Log($"[E32 MOTION PASS] {callbacks} root-motion callbacks, {physicsNoopCallbacks} physics-driven overrides, foot correction and four airship colliders.");
     }
 
     private static string MethodBody(string source, int start)

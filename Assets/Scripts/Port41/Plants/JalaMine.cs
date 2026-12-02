@@ -2,9 +2,19 @@ using UnityEngine;
 
 public class JalaMine : ContactMine
 {
+    private bool exploded;
+
+    public override void DieEvent(DieReason reason = DieReason.Default)
+    {
+        if (exploded) return;
+        if (reason is DieReason.Default or DieReason.ByShovel or DieReason.CrashInWater or DieReason.Crash)
+            ExplodeOnContact();
+    }
+
     protected override void ExplodeOnContact()
     {
-        if (board == null) return;
+        if (exploded || board == null) return;
+        exploded = true;
         Vector3 position = shadow != null ? shadow.transform.position : transform.position;
         AoeDamage.SmallBombPotato(position, 1f, zombieLayer, thePlantRow, 1800, thePlantType);
         ParticleManager.Instance?.SetParticle(ParticleType.PotaoExplode, position, board.VisualRow(thePlantRow));

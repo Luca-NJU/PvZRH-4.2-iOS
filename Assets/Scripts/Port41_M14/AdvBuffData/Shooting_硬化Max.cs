@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_硬化Max : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13025;
+        public override AdvBuff BuffType => AdvBuff.Shooting_硬化Max;
         public override string Description => "硬化-坚不可摧：全体植物受到的伤害降低90%，生命值降低时在原地发射一枚攻击力等同于自身最大生命值的豌豆子弹\n若拥有僵尸词条正当防卫则改为受到的伤害降低99%";
 
         public Shooting_硬化Max()

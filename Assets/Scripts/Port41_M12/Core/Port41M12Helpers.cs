@@ -174,6 +174,47 @@ public class CardSlotManager
     public List<CardUI> cards = new List<CardUI>();
     public void Clear() => cards.Clear();
 
+    public void ClearAll()
+    {
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (cards[i] != null) UnityEngine.Object.Destroy(cards[i].gameObject);
+        }
+        cards.Clear();
+    }
+
+    public bool AddCard(CardUI card)
+    {
+        if (card == null)
+        {
+            Debug.LogWarning("[CardSlotManager] 尝试添加空卡牌");
+            return false;
+        }
+        if (cards.Count >= maxCardCount) return false;
+        return AddCardAtIndex(card, cards.Count);
+    }
+
+    public bool AddCardAtIndex(CardUI card, int index)
+    {
+        if (card == null) return false;
+        int clamped = Mathf.Clamp(index, 0, cards.Count);
+        cards.Insert(clamped, card);
+        return true;
+    }
+
+    public bool RemoveCard(CardUI card)
+    {
+        if (card == null) return false;
+        bool removed = cards.Remove(card);
+        if (removed) ShiftCardsForward();
+        return removed;
+    }
+
+    public void ShiftCardsForward()
+    {
+        cards.RemoveAll(c => c == null);
+    }
+
     public void SetMaxCardCount(int count)
     {
         maxCardCount = UnityEngine.Mathf.Max(1, count);
@@ -182,7 +223,14 @@ public class CardSlotManager
     public bool DeleteCard(CardUI card)
     {
         if (card == null) return false;
-        return cards.Remove(card);
+        bool removed = cards.Remove(card);
+        if (removed)
+        {
+            card.gameObject.SetActive(false);
+            ShiftCardsForward();
+            UnityEngine.Object.Destroy(card.gameObject);
+        }
+        return removed;
     }
 
     public void SynchronizeCards(System.Collections.Generic.IList<CardUI> newCards)
@@ -204,5 +252,111 @@ public class MaLiangDrawingSprite : MonoBehaviour
 public class NutCannon_bullet : MonoBehaviour
 {
     public PlantType thePlantType;
+
+    private float maxX;
+    private float minX;
+    private float maxY;
+    private float minY;
+    private int damage = 120;
+    private float moveSpeed = 10f;
+    private bool launched;
+    private BoxCollider2D col;
+    private Rigidbody2D rb;
+
+    private void Start()
+    {
+        if (transform.childCount > 0)
+            col = transform.GetChild(0).GetComponent<BoxCollider2D>();
+        if (col == null) col = GetComponent<BoxCollider2D>();
+        if (col != null) col.isTrigger = true;
+
+        rb = GetComponent<Rigidbody2D>();
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody2D>();
+        rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+        rb.isKinematic = true;
+
+        var board = Board.Instance;
+        if (board != null)
+        {
+            minX = board.SceneLayout != null ? board.SceneLayout.Bounds.xMin - 2f : -10f;
+            maxX = board.SceneLayout != null ? board.SceneLayout.Bounds.xMax + 2f : 12f;
+            if (Mouse.Instance != null)
+            {
+                minY = Mouse.Instance.GetLandY(transform.position.x, -1) - 0.5f;
+                maxY = Mouse.Instance.GetLandY(transform.position.x, Mathf.Max(0, board.roadNum - 1));
+            }
+            if (board.boardTag.rogueShooting)
+            {
+                damage = Mathf.Max(120, damage * 10);
+            }
+        }
+        launched = true;
+    }
+
+    public void Launch()
+    {
+        launched = true;
+    }
+
+    private void FixedUpdate()
+    {
+        if (!launched || GameAPP.theGameStatus != 0) return;
+
+        Vector3 euler = transform.eulerAngles;
+        if (euler.z > 180f) euler.z -= 360f;
+        Vector2 dir = Lawnf.GetVectorFromQuaternion(transform.rotation);
+        if (dir.sqrMagnitude < 1e-5f) dir = Vector2.right;
+        if (rb != null) rb.velocity = dir.normalized * moveSpeed;
+
+        Vector3 pos = transform.position;
+        if ((pos.y > maxY && dir.y > 0f) || (pos.y < minY && dir.y < 0f))
+        {
+            Vector3 e = transform.eulerAngles;
+            transform.eulerAngles = new Vector3(e.x, e.y, -e.z);
+        }
+        if (pos.x < minX || pos.x > maxX)
+            Die();
+    }
+
+    private void Die()
+    {
+        Destroy(gameObject);
+    }
+
+    private void OnTriggerEnter2D(Collider2D collision)
+    {
+        if (!launched || collision == null) return;
+        if (!BulletHitFilter.TryResolveZombie(collision, out var zombie) || zombie.isMindControlled || zombie.theStatus == 1)
+            return;
+
+        zombie.TakeDamage(4, damage);
+        if (col != null) Physics2D.IgnoreCollision(col, collision);
+        GameAPP.PlaySound(UnityEngine.Random.Range(0, 3), 0.5f, 1f);
+
+        Vector3 e = transform.eulerAngles;
+        transform.eulerAngles = new Vector3(e.x, e.y, -e.z);
+        float zAngle = Mathf.Repeat(transform.eulerAngles.z, 360f);
+        if (zAngle > 30f && zAngle < 330f)
+            transform.eulerAngles = new Vector3(e.x, e.y, zAngle < 180f ? 30f : 330f);
+
+        var board = zombie.board ?? Board.Instance;
+        if (board != null && board.boardAction != null)
+        {
+            int typeId = (int)thePlantType;
+            if (typeId == 1003)
+                board.boardAction.CreateCherryExplode(zombie.Position, zombie.theZombieRow, damage: damage, fromType: typeId);
+            else if (typeId == 1147)
+            {
+                if (zombie.CurrentAllHealth < zombie.TotalAllHealth / 2)
+                    zombie.SetMindControl(0);
+            }
+            else if (typeId == 1189)
+                zombie.SetFreeze(4f);
+            else if (typeId == 1235)
+                board.boardAction.CreateFireLine(zombie.theZombieRow, damage: damage, fromType: typeId);
+            else if (typeId == 1236)
+                board.boardAction.SetDoom(zombie.Column, zombie.theZombieRow, false, damage: damage, fromType: typeId);
+        }
+    }
 }
 

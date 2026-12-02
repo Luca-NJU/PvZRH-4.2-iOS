@@ -4,14 +4,12 @@ public class Bullet_pea_jala : Pea
 {
     protected override void HitZombie(GameObject zombie)
     {
-        if (zombie.TryGetComponent<Zombie>(out var z))
+        if (zombie != null && zombie.TryGetComponent<Zombie>(out var z))
         {
-            z.TakeDamage(1, Mathf.Max(60, theBulletDamage * 2));
             z.SetJalaed();
-            if (GameAPP.particlePrefab[33] != null && Board.Instance != null)
-            {
-                Object.Instantiate(GameAPP.particlePrefab[33], transform.position, Quaternion.identity, Board.Instance.transform);
-            }
+            DamageType type = theMovingWay == (int)BulletMoveWay.Split_left ? DamageType.Shieldless : DamageType.Normal;
+            z.TakeSourcedDamage(type, Damage, fromType);
+            ParticleManager.Instance?.SetParticle(ParticleType.LightRedSplat, transform.position, theBulletRow);
             PlaySound(z);
         }
         Die();
@@ -19,21 +17,9 @@ public class Bullet_pea_jala : Pea
 
     public override void HitLand()
     {
-        if (ParticleManager.Instance != null)
-            ParticleManager.Instance.SetParticle(ParticleType.Fire, transform.position, theBulletRow);
+        ParticleManager.Instance?.SetParticle(ParticleType.LightRedSplat, transform.position, theBulletRow);
         EventManager.TriggerEvent(GameEvent.OnBulletHitLand, this);
-        if (Board.Instance != null)
-        {
-            foreach (var hit in Physics2D.OverlapCircleAll(transform.position, 0.8f))
-            {
-                if (hit != null && hit.TryGetComponent<Zombie>(out var z) && !z.isMindControlled && z.theStatus != 1)
-                {
-                    z.Warm();
-                    z.TakeDamage(0, Mathf.Max(20, theBulletDamage / 2));
-                }
-            }
-        }
-        GameAPP.PlaySound(19);
+        GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
         Die();
     }
 }

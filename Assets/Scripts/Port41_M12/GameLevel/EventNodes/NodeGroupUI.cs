@@ -34,7 +34,7 @@ namespace GameLevel.EventNodes
         public TextMeshProUGUI titleText;
         public TheButton foldButton;
         [Header("设置")]
-        public float padding;
+        public float padding = 20f;
         [SerializeField]
         private NodeGroup group;
         internal RuntimeEventNodeEditor editor;

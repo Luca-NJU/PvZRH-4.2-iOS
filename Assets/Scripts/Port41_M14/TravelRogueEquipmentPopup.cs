@@ -63,8 +63,9 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
         layout.padding = new RectOffset(padding, padding, padding, padding);
         layout.spacing = spacing;
         layout.childControlWidth = true;
-        layout.childControlHeight = false;
+        layout.childControlHeight = true;
         layout.childForceExpandHeight = false;
+        layout.childForceExpandWidth = true;
     }
     private void Build()
     {
@@ -77,12 +78,24 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
         panel.sizeDelta = new Vector2(460f, 320f);
         var bg = panel.gameObject.AddComponent<Image>();
         bg.color = new Color32(36, 48, 40, 245);
-        AddLayout(panel, 16, 8);
-        title = MakeText("Title", panel, 28, Color.white);
-        description = MakeText("Description", panel, 22, new Color32(235, 228, 200, 255));
-        section = MakeText("Section", panel, 22, Color.yellow);
-        hint = MakeText("Hint", panel, 18, Color.gray);
-        content = MakeRect("Content", panel);
+        var viewport = MakeRect("Viewport", panel);
+        Pin(viewport, Vector2.zero, Vector2.one, new Vector2(12f, 12f), new Vector2(-12f, -12f));
+        viewport.gameObject.AddComponent<RectMask2D>();
+        var surface = viewport.gameObject.AddComponent<Image>();
+        surface.color = Color.clear;
+        content = MakeRect("Content", viewport);
+        Pin(content, new Vector2(0f, 1f), Vector2.one, Vector2.zero, Vector2.zero);
+        content.pivot = new Vector2(0.5f, 1f);
+        AddLayout(content, 4, 8);
+        content.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+        scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        scroll.viewport = viewport;
+        scroll.content = content;
+        scroll.horizontal = false;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        title = MakeText("Title", content, 28, Color.white);
+        section = MakeText("Section", content, 22, Color.yellow);
+        description = MakeText("Description", content, 22, new Color32(235, 228, 200, 255));
     }
     public static TravelRogueEquipmentPopup Create(Transform parent)
     {
@@ -127,10 +140,15 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
     }
     private void OnDisable()
     {
-        Hide();
+        if (ownerMenu != null)
+        {
+            ownerMenu.SetInputBlocked(this, false);
+            ownerMenu.SetPreviewsHidden(this, false);
+        }
     }
     public virtual void OnPointerClick(PointerEventData pointer)
     {
+        pointer?.Use();
         Hide();
     }
     private void Open(RectTransform element)
@@ -138,6 +156,12 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
         Build();
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
+        if (ownerMenu != null)
+        {
+            ownerMenu.SetInputBlocked(this, true);
+            ownerMenu.SetPreviewsHidden(this, true);
+        }
+        if (scroll != null) { scroll.StopMovement(); content.anchoredPosition = Vector2.zero; }
         Place(element);
     }
     private static void Pin(RectTransform rect, Vector2 min, Vector2 max, Vector2 offsetMin, Vector2 offsetMax)
@@ -162,8 +186,8 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
     public void Show(TravelRogueManager manager, TravelRogueEquipmentId id, string source, RectTransform element)
     {
         Open(element);
-        if (title != null) title.text = TravelRogueManager.ItemName(id);
-        if (description != null) description.text = TravelRogueManager.ItemDescription(id);
+        if (title != null) title.text = manager != null ? manager.EquipmentName(id, source) : TravelRogueManager.ItemName(id);
+        if (description != null) description.text = manager != null ? manager.EquipmentDescription(id, source) : TravelRogueManager.ItemDescription(id);
         if (section != null) section.text = manager != null && manager.IsUltimateEquipment(id, source) ? "究极强化装备" : "装备";
     }
     public void ShowCard(TravelRogueManager manager, TravelRogueCardData card, RectTransform element)
@@ -171,11 +195,22 @@ public class TravelRogueEquipmentPopup : MonoBehaviour, IPointerClickHandler, IE
         if (card == null) return;
         Open(element);
         if (title != null) title.text = AlmanacMgr.GetPlantName((int)card.plant);
-        if (description != null) description.text = manager != null ? manager.CardDescription(card) : string.Empty;
+        if (description != null && manager != null)
+        {
+            card.EnsureEquipmentSources();
+            var details = new List<string> { manager.CardDescription(card, false) };
+            for (int i = 0; i < card.equipment.Count; i++)
+            {
+                var id = card.equipment[i];
+                string source = card.equipmentSources[i];
+                details.Add(manager.EquipmentName(id, source) + "\n" + manager.EquipmentDescription(id, source));
+            }
+            description.text = string.Join("\n\n", details);
+        }
         if (section != null) section.text = $"品质 {TravelRogueConfig.QualityName(card.quality)}";
     }
     private void Update()
     {
-        if (ownerMenu != null && ownerMenu.InputBlocked) Hide();
+        if (ownerMenu != null && !ownerMenu.isActiveAndEnabled) Hide();
     }
 }

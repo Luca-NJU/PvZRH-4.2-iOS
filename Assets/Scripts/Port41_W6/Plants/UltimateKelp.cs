@@ -44,7 +44,7 @@ public class UltimateKelp : SuperKelp
             Vector3 foot = target.shadow.transform.position;
             target.Die(2);
             CreateParticle.SetParticle(32, foot, thePlantRow);
-            AdvantureMission.TryAddCount((AdvantureLevel)29);
+            AdvantureMission.TryAddCount(AdvantureLevel.Pool4);
         }
         ReleaseGrab();
         this.SetPlantStatus(PlantStatus.Default);

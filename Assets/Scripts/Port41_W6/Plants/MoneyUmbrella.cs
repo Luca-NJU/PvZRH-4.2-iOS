@@ -50,7 +50,7 @@ public class MoneyUmbrella : CornUmbrella
         {
             if (c != null && c.TryGetComponent<Zombie>(out var z) && Lawnf.InLandStatus(z))
             {
-                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(thePlantType, 300));
+                z.TakeDamage(0, Port41ContentBootstrap.GetPlantAttackDamage(this, 300));
                 if (CreateItem.Instance != null)
                     CreateItem.Instance.SetCoin(thePlantColumn, thePlantRow, TypeMgr.IsBigZombie((ZombieType)z.theZombieType) ? 36 : 38, 1, z.transform.position);
             }

@@ -1,44 +1,30 @@
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
-using System.Text;
-using System.Threading;
-using Cysharp.Threading.Tasks;
-using TMPro;
+using System.Runtime.CompilerServices;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.EventSystems;
-using UnityEngine.Tilemaps;
-using UnityEngine.UI;
-using PlantType = MixData.PlantType;
-using Towards = Corner.Towards;
-using BulletType = CreateBullet.BulletType;
-using Layer = PlaceRule.Layer;
-using BoardTag = Board.BoardTag;
-using RhythmLevelData = RhythmGame.RhythmLevelData;
-using EvolutionConfig = PlantEvolution.PlantEvolutionConfigLoader.EvolutionConfig;
-using GameLevel;
-using GameLevel.Scene;
-using GameLevel.IZ;
-using GameLevel.EventNodes;
-using GameLevel.OnLine;
 
 namespace GameLevel.EventNodes
 {
     internal static class EventMapOperations
     {
-        private static float _lastChangeTime = -10f;
-        public static int Family(SceneType scene)
+        private sealed class MapState
         {
-            int s = (int)scene;
-            if (s == 0 || s == 1 || s == 6 || s == 7 || s == 8 || s == 41) return 1; // grass
-            if (s == 2 || s == 3 || s == 9 || s == 21 || s == 22 || s == 24) return 2; // pool
-            if (s == 4 || s == 10 || s == 12 || s == 13 || s == 23 || s == 33 || s == 34) return 3; // roof
-            if (s == 18 || s == 20 || s == 26 || s == 32 || s == 40) return 4; // snow
-            return s;
+            public float ChangedAt = float.NegativeInfinity;
         }
+
+        private static readonly ConditionalWeakTable<Board, MapState> states = new ConditionalWeakTable<Board, MapState>();
+
+        public static int Family(SceneType scene) => scene switch
+        {
+            SceneType.Day or SceneType.Night => 1,
+            SceneType.Day_6 or SceneType.Night_6 => 2,
+            SceneType.Pool or SceneType.NightPool => 3,
+            SceneType.Roof or SceneType.NightRoof => 4,
+            SceneType.Travel_roof or SceneType.Travel_roof_dusk or SceneType.Travel_roof_night => 5,
+            SceneType.Roof_Pool or SceneType.RoofPool_dusk or SceneType.RoofPool_night => 6,
+            SceneType.SnowPool or SceneType.SnowPool_night => 7,
+            _ => 0,
+        };
+
         public static bool TryChange(Board board, SceneType target, out string reason)
         {
             reason = string.Empty;
@@ -47,19 +33,60 @@ namespace GameLevel.EventNodes
                 reason = "尚未进入战场";
                 return false;
             }
-            if (Time.unscaledTime - _lastChangeTime < 1f)
-            {
-                reason = "切图间隔至少1秒";
-                return false;
-            }
-            if (Family(board.sceneType) != Family(target))
+            if (board.sceneType == target) return true;
+            int family = Family(target);
+            if (family == 0 || Family(board.sceneType) != family)
             {
                 reason = "战斗中只支持同地形昼夜地图互换；改变水陆、坡度或行数请在关卡地图设置中完成";
                 return false;
             }
-            _lastChangeTime = Time.unscaledTime;
-            board.ChangeMap((int)target);
+            var state = states.GetValue(board, _ => new MapState());
+            if (Time.unscaledTime < state.ChangedAt + 1f)
+            {
+                reason = "切图间隔至少1秒";
+                return false;
+            }
+            var manager = GameAPP.resourcesManager;
+            GameObject prefab = null;
+            if (manager != null) manager.backgroundPrefabs.TryGetValue(target, out prefab);
+            if (prefab == null)
+            {
+                string path = Scene.SceneManager.GetBackgroundPath(target);
+                if (path != null) prefab = Resources.Load<GameObject>(path);
+            }
+            if (prefab == null)
+            {
+                reason = "地图资源未加载";
+                return false;
+            }
+            var layout = Scene.SceneManager.CreateLayout(target, prefab);
+            if (layout.Rows != board.roadNum || layout.Columns != board.columnNum)
+            {
+                reason = "目标地图地面数量与当前战场不兼容";
+                return false;
+            }
+
+            int sun = board.theSun;
+            var mowers = board.mowerArray;
+            var fireLines = board.fireLineArray;
+            var icePositions = board.iceRoadX;
+            var iceTimes = board.iceRoadFadeTime;
+            var blockedRows = board.disAllowSetZombie;
+            try
+            {
+                board.ChangeMap((int)target);
+            }
+            finally
+            {
+                board.theSun = sun;
+                board.mowerArray = mowers;
+                board.fireLineArray = fireLines;
+                board.iceRoadX = icePositions;
+                board.iceRoadFadeTime = iceTimes;
+                board.disAllowSetZombie = blockedRows;
+            }
             board.sceneType = target;
+            state.ChangedAt = Time.unscaledTime;
             return true;
         }
     }

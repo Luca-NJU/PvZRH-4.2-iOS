@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 40
     maxHealth: 1000
     cd: 30
-    cost: 400
+    cost: 350
   notes: 卷心菜迫击炮
   layer: Default
   categories:

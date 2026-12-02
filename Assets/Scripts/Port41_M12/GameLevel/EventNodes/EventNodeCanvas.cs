@@ -32,9 +32,9 @@ namespace GameLevel.EventNodes
         [Header("变换目标")]
         public RectTransform targetTransform;
         [Header("设置")]
-        public float minZoom;
-        public float maxZoom;
-        public float zoomSpeed;
+        public float minZoom = 0.2f;
+        public float maxZoom = 3f;
+        public float zoomSpeed = 0.1f;
         [Header("右键菜单")]
         public EventNodeContextMenu contextMenu;
         [Header("框选")]
@@ -45,6 +45,8 @@ namespace GameLevel.EventNodes
         internal float currentZoom;
         internal Vector2 panOffset;
         internal bool isDragging;
+        private bool touchGesture;
+        private bool suppressTouchClick;
         internal bool isBoxSelecting;
         internal Vector2 boxSelectionStart;
         internal Vector2 boxSelectionEnd;
@@ -64,16 +66,70 @@ namespace GameLevel.EventNodes
             if (zoomSpeed <= 0f) zoomSpeed = 0.1f;
             if (selectionRect != null) selectionRect.gameObject.SetActive(false);
         }
-        public virtual void OnBeginDrag(PointerEventData eventData) => EventNodeInputHandler.Canvas.OnBeginDrag(this, eventData);
-        public virtual void OnDrag(PointerEventData eventData) => EventNodeInputHandler.Canvas.OnDrag(this, eventData);
+        public virtual void OnBeginDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId >= 0 && (Input.touchCount >= 2 || suppressTouchClick)) return;
+            EventNodeInputHandler.Canvas.OnBeginDrag(this, eventData);
+        }
+        public virtual void OnDrag(PointerEventData eventData)
+        {
+            if (eventData.pointerId >= 0 && (Input.touchCount >= 2 || suppressTouchClick)) return;
+            EventNodeInputHandler.Canvas.OnDrag(this, eventData);
+        }
         public virtual void OnDrop(PointerEventData eventData) => EventNodeInputHandler.Canvas.HandleDropVariableAsset(this, eventData);
         public virtual void OnEndDrag(PointerEventData eventData) => EventNodeInputHandler.Canvas.OnEndDrag(this, eventData);
-        public virtual void OnPointerClick(PointerEventData eventData) => EventNodeInputHandler.Canvas.OnPointerClick(this, eventData);
+        public virtual void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData.pointerId >= 0 && (Input.touchCount >= 2 || suppressTouchClick)) return;
+            EventNodeInputHandler.Canvas.OnPointerClick(this, eventData);
+        }
         public virtual void OnScroll(PointerEventData eventData) => EventNodeInputHandler.Canvas.HandleScrollZoom(this, eventData);
         private void Start()
         {
             InitializeSelectionRect();
         }
+        private bool OnCanvas(Vector2 screenPoint, Camera cam)
+        {
+            return transform is RectTransform rect && RectTransformUtility.RectangleContainsScreenPoint(rect, screenPoint, cam)
+                && (contextMenu == null || !contextMenu.ContainsScreenPoint(screenPoint));
+        }
+
+        private void Update()
+        {
+            if (Input.touchCount == 0) suppressTouchClick = false;
+            if (Input.touchCount != 2 || targetTransform == null || !(targetTransform.parent is RectTransform parent))
+            {
+                touchGesture = false;
+                return;
+            }
+            if (!UIModalInput.CanReceive(this) || (editor != null && editor.ToolWindowVisible)) return;
+            var a = Input.GetTouch(0);
+            var b = Input.GetTouch(1);
+            var owner = GetComponentInParent<UnityEngine.Canvas>();
+            var cam = owner != null && owner.renderMode != RenderMode.ScreenSpaceOverlay ? owner.worldCamera : null;
+            if (!touchGesture)
+            {
+                if (!OnCanvas(a.position - a.deltaPosition, cam) || !OnCanvas(b.position - b.deltaPosition, cam)) return;
+                touchGesture = suppressTouchClick = true;
+                isBoxSelecting = isDragging = false;
+                if (selectionRect != null) selectionRect.gameObject.SetActive(false);
+            }
+            Vector2 previousA = a.position - a.deltaPosition;
+            Vector2 previousB = b.position - b.deltaPosition;
+            float oldDistance = Vector2.Distance(previousA, previousB);
+            if (oldDistance < 1f) return;
+            Vector2 previous = (previousA + previousB) * 0.5f;
+            Vector2 center = (a.position + b.position) * 0.5f;
+            if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(targetTransform, previous, cam, out var anchor)
+                || !RectTransformUtility.ScreenPointToWorldPointInRectangle(parent, center, cam, out var world)) return;
+            currentZoom = Mathf.Clamp(currentZoom * Vector2.Distance(a.position, b.position) / oldDistance, minZoom, maxZoom);
+            targetTransform.localScale = Vector3.one * currentZoom;
+            targetTransform.position += world - targetTransform.TransformPoint(anchor);
+            panOffset = targetTransform.anchoredPosition;
+            UpdatePan();
+            editor?.UpdateConnectionPositions();
+        }
+
         internal void UpdatePan()
         {
             if (targetTransform == null) return;

@@ -64,11 +64,15 @@ public class Snow1Strategy : BaseLevelStrategy
     public override AdvantureMission CreateMission(Board board)
     {
         var mission = new AdvantureMission { board = board, level = GetLevel() };
-        mission.target = () => mission.Count >= 5 ? MissionResult.First : MissionResult.Nothing;
-        mission.finishTarget = () =>
-            board != null && Lawnf.GetPlants(GetBasePlant(), board)
-                .Count(plant => plant != null && plant.board == board && plant.thePlantHealth > 0) >= 10
-                ? MissionResult.Second : MissionResult.Nothing;
+        mission.target = () =>
+        {
+            if (mission.Count >= 5) return MissionResult.First;
+            if (mission.endResult != MissionResult.Second && board != null && board.theWave == board.theMaxWave
+                && Lawnf.GetPlants(GetBasePlant(), board)
+                    .Count(plant => plant != null && plant.board == board && plant.thePlantHealth > 0) >= 10)
+                mission.endResult = MissionResult.Second;
+            return MissionResult.Nothing;
+        };
         AdvantureConfig.SetMissionDescription(mission, GetLevel());
         return mission;
     }

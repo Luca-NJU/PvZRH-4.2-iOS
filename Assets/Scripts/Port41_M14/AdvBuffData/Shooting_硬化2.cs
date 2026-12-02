@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_硬化2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13023;
+        public override AdvBuff BuffType => AdvBuff.Shooting_硬化2;
         public override string Description => "铁幕-硬化：全体植物受到的伤害降低40%";
 
         public Shooting_硬化2()

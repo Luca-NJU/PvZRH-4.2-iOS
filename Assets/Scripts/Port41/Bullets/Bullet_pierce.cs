@@ -7,6 +7,8 @@ public class Bullet_pierce : Bullet
     public int damageType;
     public bool allowAirborne;
     public bool requireSameLane = true;
+    protected virtual int PenetrationLimit => Mathf.Max(1, maxDistinctHits);
+    protected virtual bool PierceLobbedImpact => false;
 
     protected override void OnTriggerEnter2D(Collider2D collision)
     {
@@ -18,39 +20,48 @@ public class Bullet_pierce : Bullet
         if (IsDestructionRequested || hasHitTarget)
             return false;
 
-        Plant targetPlant = null;
-        bool hitZombie = BulletHitFilter.TryResolveZombie(collision, out var targetZombie);
-        GameObject target;
-        if (hitZombie)
+        if (!BulletHitFilter.TryResolveZombie(collision, out var target))
         {
-            if (!BulletHitFilter.CanHitZombie(this, targetZombie, requireSameLane, allowAirborne))
-                return false;
-            target = targetZombie.gameObject;
+            var plant = collision != null && isZombieBullet ? collision.GetComponentInParent<Plant>() : null;
+            return CheckPlant(plant);
         }
-        else
-        {
-            targetPlant = collision != null && isZombieBullet ? collision.GetComponentInParent<Plant>() : null;
-            if (targetPlant == null || targetPlant.isShort || targetPlant.thePlantType == 254
-                || targetPlant.thePlantHealth <= 0 || (requireSameLane && targetPlant.thePlantRow != theBulletRow))
-                return false;
-            target = targetPlant.gameObject;
-        }
+        var movement = HitMoveWay;
+        bool canHit = movement is BulletMoveWay.Track or BulletMoveWay.SmoothTrack or BulletMoveWay.Throw or BulletMoveWay.Free
+            ? BulletHitFilter.CanHit(this, target, movement)
+            : BulletHitFilter.CanHitZombie(this, target, requireSameLane, allowAirborne);
+        return canHit && PierceZombie(target);
+    }
 
-        if (!TryRecordDistinctHit(target))
+    protected override void HitResolvedZombie(Zombie target)
+    {
+        if (PierceLobbedImpact) PierceZombie(target);
+        else base.HitResolvedZombie(target);
+    }
+
+    protected override void HitResolvedPlant(Plant plant)
+    {
+        if (!TryRecordDistinctHit(plant.gameObject)) return;
+        hitTimes++;
+        plant.TakeDamage(Damage);
+        FinishPierceHit();
+    }
+
+    private bool PierceZombie(Zombie target)
+    {
+        if (!TryRecordDistinctHit(target.gameObject))
             return false;
 
         hitTimes++;
-        bool budgetSpent = hitTimes >= Mathf.Max(1, maxDistinctHits);
-        if (budgetSpent)
-            hasHitTarget = true;
-
-        if (hitZombie)
-            HitZombie(target);
-        else
-            targetPlant.TakeDamage(theBulletDamage);
-        if (budgetSpent)
-            Die();
+        hasHitTarget = hitTimes >= PenetrationLimit;
+        HitZombie(target.gameObject);
+        FinishPierceHit();
         return true;
+    }
+
+    private void FinishPierceHit()
+    {
+        hasHitTarget = hitTimes >= PenetrationLimit;
+        if (hasHitTarget) Die();
     }
 
     protected override void HitZombie(GameObject target)

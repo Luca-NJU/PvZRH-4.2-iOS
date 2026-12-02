@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 80
     maxHealth: 6000
     cd: 50
-    cost: 475
+    cost: 250
   notes: 铁豆小队
   layer: Default
   categories:

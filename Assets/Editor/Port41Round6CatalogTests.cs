@@ -29,9 +29,10 @@ public static class Port41Round6CatalogTests
 			Require(AlmanacMgr.TryGetPlantInfo(id, out var description) && description.name == plant.nameZh
 				&& !string.IsNullOrWhiteSpace(AlmanacMgr.GetDisplayDescription(description)),
 				$"E10 plant {id} has no usable almanac text.");
-			Require(GetPlantPortrait(id) != null
-				&& CardUI.TryGetEvolutionStats(id, out int cost, out float cooldown)
-				&& cost == plant.cost && Mathf.Approximately(cooldown, plant.cd),
+			bool selectable = CardUI.TryGetEvolutionStats(id, out int cost, out float cooldown);
+			Require(GetPlantPortrait(id) != null && (plant.cd > 0f
+				? selectable && cost == plant.cost && Mathf.Approximately(cooldown, plant.cd)
+				: !selectable && TypeConfiguration.HasPlantCategory(id, PlantCategory.CursePlants)),
 				$"E10 plant {id} has a missing portrait or incorrect selection-card stats.");
 		}
 		var registeredZombies = EvolutionZombieIndex.GetRegisteredIds();
@@ -74,6 +75,7 @@ public static class Port41Round6CatalogTests
 				$"E10 Marigold did not award one wallet credit, balance={afterMarigold}.");
 			fixture.VerifyHud(afterMarigold, initialSun);
 			Debug.Log("[E10 CATALOG STAGE] Marigold credited.");
+			marigold.enabled = false;
 
 			twin.thePlantProduceCountDown = 0;
 			foreach (var frame in fixture.CollectFlowerCoins(3)) yield return frame;
@@ -83,6 +85,7 @@ public static class Port41Round6CatalogTests
 				$"E10 TwinMarigold did not award two separate wallet credits, balance={afterTwin}.");
 			fixture.VerifyHud(afterTwin, initialSun);
 			Debug.Log("[E10 CATALOG STAGE] TwinMarigold credited.");
+			twin.enabled = false;
 
 			var pea = fixture.AddPea(1);
 			var cycleTimer = typeof(GoldMagnet).GetField("_cycleTimer", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -139,13 +142,22 @@ public static class Port41Round6CatalogTests
 		foreach (var plant in Port41ContentBootstrap.GetLoadedManifest().plants)
 		{
 			int id = plant.seedType;
-			Require(fixture.Hud.TrySelectEvolutionCard(id), $"E10 failed to select real seed packet {id}.");
-			var packet = fixture.Hud.cardOnBank.FirstOrDefault(card => card != null)?.GetComponent<CardUI>();
-			Require(packet != null && packet.isSelected && packet.IsEvolutionCard && packet.theSeedType == id
-				&& packet.theSeedCost == plant.cost && Mathf.Approximately(packet.fullCD, plant.cd)
-				&& packet.transform.GetChild(0).GetComponent<Image>().sprite == GetPlantPortrait(id),
-				$"E10 plant {id} seed packet lost its portrait or stats.");
-			fixture.Hud.RemoveCardFromBank(packet.gameObject);
+			if (plant.cd <= 0f)
+			{
+				Require(TypeConfiguration.HasPlantCategory(id, PlantCategory.CursePlants)
+					&& !fixture.Hud.TrySelectEvolutionCard(id),
+					$"E10 non-selectable plant {id} should be a CursePlant rejected by the seed bank.");
+			}
+			else
+			{
+				Require(fixture.Hud.TrySelectEvolutionCard(id), $"E10 failed to select real seed packet {id}.");
+				var packet = fixture.Hud.cardOnBank.FirstOrDefault(card => card != null)?.GetComponent<CardUI>();
+				Require(packet != null && packet.isSelected && packet.IsEvolutionCard && packet.theSeedType == id
+					&& packet.theSeedCost == plant.cost && Mathf.Approximately(packet.fullCD, plant.cd)
+					&& packet.transform.GetChild(0).GetComponent<Image>().sprite == GetPlantPortrait(id),
+					$"E10 plant {id} seed packet lost its portrait or stats.");
+				fixture.Hud.RemoveCardFromBank(packet.gameObject);
+			}
 
 			var preview = CreatePlant.SetPlantInAlmamac(Vector3.zero, id);
 			Require(preview != null, $"E10 plant {id} could not open an almanac preview.");
@@ -296,6 +308,7 @@ public static class Port41Round6CatalogTests
 			plant.thePlantRow = row;
 			plant.thePlantHealth = plant.thePlantMaxHealth = Port41ContentBootstrap.TryGetPlantEntry(id, out var entry)
 				? entry.maxHealth : 300;
+			plant.thePlantProduceCountDown = Mathf.Max(20f, plant.thePlantProduceInterval);
 			TestBoard.plantArray[row] = plant.gameObject;
 			return plant;
 		}

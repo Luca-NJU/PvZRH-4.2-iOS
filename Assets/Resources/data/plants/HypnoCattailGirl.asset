@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 300
     maxHealth: 300
     cd: 90
-    cost: 275
+    cost: 200
   notes: 究极魅惑猫娘
   layer: Default
   categories:

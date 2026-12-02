@@ -127,7 +127,17 @@ namespace GameLevel.EventNodes
             if (rows == null || fields == null) return;
             for (int i = rows.childCount - 1; i >= 0; i--) Destroy(rows.GetChild(i).gameObject);
 
-            float y = -20f;
+            var viewport = rows;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            rows = scroll.content = EvolutionCardPanel.MakeRect("Fields", viewport);
+            rows.anchorMin = new Vector2(0f, 1f);
+            rows.anchorMax = rows.pivot = Vector2.one;
+            rows.sizeDelta = new Vector2(0f, fields.Count * 44f + 24f);
+            float y = -10f;
             foreach (var f in fields)
             {
                 if (f == null) continue;
@@ -136,7 +146,8 @@ namespace GameLevel.EventNodes
                 Place(ir, 250f, y, 180f, 34f);
                 ir.gameObject.AddComponent<Image>().color = new Color32(28, 32, 40, 255);
                 var inp = ir.gameObject.AddComponent<TMP_InputField>();
-                var txt = EvolutionCardPanel.MakeText(ir, f.Value.ToString(f.Integer ? "0" : "0.##", System.Globalization.CultureInfo.InvariantCulture), 18f, Color.white, TextAlignmentOptions.MidlineLeft);
+                var txt = TextOnControl(ir, f.Value.ToString(f.Integer ? "0" : "0.##", System.Globalization.CultureInfo.InvariantCulture), 18f, Color.white, TextAlignmentOptions.MidlineLeft);
+                inp.textViewport = ir;
                 inp.textComponent = txt;
                 inp.SetTextWithoutNotify(txt.text);
                 var captured = f;
@@ -158,10 +169,17 @@ namespace GameLevel.EventNodes
             btn.image = img;
             btn.theEvent = new UnityEvent();
             if (action != null) btn.theEvent.AddListener(() => action());
-            var lbl = EvolutionCardPanel.MakeText(rt, text ?? string.Empty, 18f, Color.white, TextAlignmentOptions.Center);
+            var lbl = TextOnControl(rt, text ?? string.Empty, 18f, Color.white, TextAlignmentOptions.Center);
             lbl.raycastTarget = false;
             return btn;
         }
+        private static TextMeshProUGUI TextOnControl(RectTransform parent, string value, float size, Color color, TextAlignmentOptions alignment)
+        {
+            var child = EvolutionCardPanel.MakeRect("Text", parent);
+            InGameHudControls.Stretch(child);
+            return EvolutionCardPanel.MakeText(child, value, size, color, alignment);
+        }
+
         public void Close()
         {
             if (current == this) current = null;
@@ -200,7 +218,7 @@ namespace GameLevel.EventNodes
             int total = asset.values?.Count ?? 0;
             int lastPage = Mathf.Max(0, (total - 1) / pageSize);
             page = Mathf.Clamp(page, 0, lastPage);
-            if (status != null) status.text = $"{asset.name} · {total} 项 · {page + 1}/{lastPage + 1}";
+            if (status != null) status.text = $"{asset.name} - {total} 项 - {page + 1}/{lastPage + 1}";
             int start = page * pageSize;
             int end = Math.Min(total, start + pageSize);
             float y = -20f;
@@ -222,7 +240,8 @@ namespace GameLevel.EventNodes
                 });
                 Button(rows, "删除", -24f, y, 80f, () =>
                 {
-                    if (!asset.Mutate((int)ListStorageOperation.Remove, index, null)) return;
+                    if (asset.values == null || index < 0 || index >= asset.values.Count) return;
+                    asset.values.RemoveAt(index);
                     changed?.Invoke();
                     RefreshRows();
                 });
@@ -231,7 +250,7 @@ namespace GameLevel.EventNodes
         }
         private void AddListItem()
         {
-            if (!asset.Mutate((int)ListStorageOperation.Add, -1, null)) return;
+            if (!asset.Mutate(ListVariableAsset.Append, -1, null)) return;
             page = (asset.values.Count - 1) / pageSize;
             changed?.Invoke();
             RefreshRows();
@@ -250,7 +269,7 @@ namespace GameLevel.EventNodes
                 var rect = EvolutionCardPanel.MakeRect("ListValue", rows);
                 rect.gameObject.AddComponent<Image>().color = new Color32(28, 32, 40, 255);
                 input = rect.gameObject.AddComponent<TMP_InputField>();
-                input.textComponent = EvolutionCardPanel.MakeText(rect, string.Empty, 18f, Color.white, TextAlignmentOptions.MidlineLeft);
+                input.textComponent = TextOnControl(rect, string.Empty, 18f, Color.white, TextAlignmentOptions.MidlineLeft);
                 input.textViewport = rect;
             }
             Place(input.transform as RectTransform, x, y, 220f, 34f);

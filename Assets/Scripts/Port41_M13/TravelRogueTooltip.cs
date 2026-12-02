@@ -219,14 +219,64 @@ public class TravelRogueTooltip : MonoBehaviour
         scroll.verticalNormalizedPosition = 1f;
     }
 
+    public EquipmentEntry MakeEntry()
+    {
+        var content = scroll != null ? scroll.content : frame;
+        int index = content != null ? content.childCount : 0;
+        var rootGo = new GameObject($"Equipment{index + 1}", typeof(RectTransform), typeof(VerticalLayoutGroup));
+        rootGo.layer = gameObject.layer;
+        var root = rootGo.GetComponent<RectTransform>();
+        root.SetParent(content, false);
+        var vlg = rootGo.GetComponent<VerticalLayoutGroup>();
+        vlg.spacing = 4f;
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = true;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+
+        var entry = new EquipmentEntry { root = root };
+        var dividerGo = new GameObject("Divider", typeof(RectTransform), typeof(Image));
+        dividerGo.transform.SetParent(root, false);
+        dividerGo.GetComponent<Image>().color = new Color(0.8f, 0.65f, 0.37f, 0.35f);
+        entry.divider = dividerGo;
+
+        var nameRect = EvolutionCardPanel.MakeRect("Name", root);
+        entry.name = EvolutionCardPanel.MakeText(nameRect, "", 22f, new Color32(39, 40, 33, 255), TextAlignmentOptions.Left);
+        var statsRect = EvolutionCardPanel.MakeRect("Stats", root);
+        entry.stats = EvolutionCardPanel.MakeText(statsRect, "", 18f, new Color32(60, 62, 50, 255), TextAlignmentOptions.Left);
+        var effectRect = EvolutionCardPanel.MakeRect("Effect", root);
+        entry.effect = EvolutionCardPanel.MakeText(effectRect, "", 18f, new Color32(80, 52, 24, 255), TextAlignmentOptions.Left);
+        return entry;
+    }
+
     public void ShowEquipment(string context, TravelRogueManager manager,
         IReadOnlyList<TravelRogueEquipmentId> equipment, IReadOnlyList<string> sources, RectTransform element)
     {
         var lines = new List<string>();
         if (equipment != null)
+        {
             for (int i = 0; i < equipment.Count; i++)
-                lines.Add(sources != null && i < sources.Count && !string.IsNullOrEmpty(sources[i])
-                    ? equipment[i] + " · " + sources[i] : equipment[i].ToString());
-        Show(context, string.Join("\n", lines), element);
+            {
+                var id = equipment[i];
+                string src = sources != null && i < sources.Count ? sources[i] : string.Empty;
+                bool ultimate = manager != null && manager.IsUltimateEquipment(id, src);
+                string itemName = TravelRogueManager.ItemName(id);
+                var data = TravelRogueConfig.Instance?.Equipment(id);
+                string desc = data != null ? data.Description : TravelRogueManager.ItemDescription(id);
+                string effect = data != null ? TravelRogueEquipmentCatalog.Effect(data, ultimate) : string.Empty;
+
+                var block = new List<string>();
+                string header = equipment.Count > 1 ? $"<b>{itemName}</b>" : string.Empty;
+                if (!string.IsNullOrEmpty(src))
+                    header = string.IsNullOrEmpty(header) ? $"来源：{src}" : $"{header}  ({src})";
+                if (!string.IsNullOrEmpty(header)) block.Add(header);
+                if (!string.IsNullOrEmpty(desc)) block.Add(desc);
+                if (!string.IsNullOrEmpty(effect) && (string.IsNullOrEmpty(desc) || !desc.Contains(effect)))
+                    block.Add(effect);
+                if (block.Count == 0) block.Add(itemName);
+                lines.Add(string.Join("\n", block));
+            }
+        }
+        Show(context, string.Join("\n\n", lines), element);
     }
 }

@@ -29,14 +29,14 @@ namespace GameLevel.EventNodes
 {
     public class SetPlantNode : EventNodeBase
     {
-        public string trigger_PortName;
-        public string column_PortName;
-        public string row_PortName;
-        public string plantType_PortName;
-        public string forcePlant_PortName;
-        public string onCreated_PortName;
-        public string onCreateFailed_PortName;
-        public string plant_PortName;
+        public string trigger_PortName = "触发";
+        public string column_PortName = "列";
+        public string row_PortName = "行";
+        public string plantType_PortName = "植物编号";
+        public string forcePlant_PortName = "强制种植";
+        public string onCreated_PortName = "创建成功";
+        public string onCreateFailed_PortName = "创建失败";
+        public string plant_PortName = "植物";
         private EventNodeBase columnSourceNode;
         private string columnSourcePort;
         private EventNodeBase rowSourceNode;
@@ -49,13 +49,13 @@ namespace GameLevel.EventNodes
         private List<EventNodeBase> onCreateFailedTargets = new List<EventNodeBase>();
         private Plant createdPlant;
 
-        private string ColumnPort => string.IsNullOrEmpty(column_PortName) ? "column" : column_PortName;
-        private string RowPort => string.IsNullOrEmpty(row_PortName) ? "row" : row_PortName;
-        private string TypePort => string.IsNullOrEmpty(plantType_PortName) ? "plantType" : plantType_PortName;
-        private string ForcePort => string.IsNullOrEmpty(forcePlant_PortName) ? "forcePlant" : forcePlant_PortName;
-        private string CreatedPort => string.IsNullOrEmpty(onCreated_PortName) ? "onCreated" : onCreated_PortName;
-        private string FailedPort => string.IsNullOrEmpty(onCreateFailed_PortName) ? "onCreateFailed" : onCreateFailed_PortName;
-        private string PlantPort => string.IsNullOrEmpty(plant_PortName) ? "plant" : plant_PortName;
+        private string ColumnPort => string.IsNullOrEmpty(column_PortName) ? "列" : column_PortName;
+        private string RowPort => string.IsNullOrEmpty(row_PortName) ? "行" : row_PortName;
+        private string TypePort => string.IsNullOrEmpty(plantType_PortName) ? "植物编号" : plantType_PortName;
+        private string ForcePort => string.IsNullOrEmpty(forcePlant_PortName) ? "强制种植" : forcePlant_PortName;
+        private string CreatedPort => string.IsNullOrEmpty(onCreated_PortName) ? "创建成功" : onCreated_PortName;
+        private string FailedPort => string.IsNullOrEmpty(onCreateFailed_PortName) ? "创建失败" : onCreateFailed_PortName;
+        private string PlantPort => string.IsNullOrEmpty(plant_PortName) ? "植物" : plant_PortName;
 
         public SetPlantNode()
         {
@@ -80,20 +80,20 @@ namespace GameLevel.EventNodes
         {
             return new[]
             {
-                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "trigger" : trigger_PortName),
-                InputPort(ColumnPort, PortType.Int),
-                InputPort(RowPort, PortType.Int),
-                InputPort(TypePort, PortType.PlantType),
-                InputPort(ForcePort, PortType.Bool),
+                InputPort(string.IsNullOrEmpty(trigger_PortName) ? "触发" : trigger_PortName, legacyName: "trigger"),
+                InputPort(ColumnPort, PortType.Int, legacyName: "column"),
+                InputPort(RowPort, PortType.Int, legacyName: "row"),
+                InputPort(TypePort, PortType.PlantType, legacyName: "plantType"),
+                InputPort(ForcePort, PortType.Bool, legacyName: "forcePlant"),
             };
         }
         public override PortDefinition[] GetOutputPorts()
         {
             return new[]
             {
-                OutputPort(CreatedPort),
-                OutputPort(PlantPort, PortType.Plant),
-                OutputPort(FailedPort),
+                OutputPort(CreatedPort, legacyName: "onCreated"),
+                OutputPort(PlantPort, PortType.Plant, legacyName: "plant"),
+                OutputPort(FailedPort, legacyName: "onCreateFailed"),
             };
         }
         public override T GetPortValue<T>(string portName, T defaultValue)

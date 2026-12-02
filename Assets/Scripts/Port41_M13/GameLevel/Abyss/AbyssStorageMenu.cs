@@ -58,9 +58,9 @@ namespace GameLevel.Abyss
             }
             if (removeToggle != null)
             {
-                removeToggle.isOn = removeMode;
+                removeToggle.SetIsOnWithoutNotify(removeMode);
                 removeToggle.onValueChanged.RemoveAllListeners();
-                removeToggle.onValueChanged.AddListener(v => removeMode = v);
+                removeToggle.onValueChanged.AddListener(SetRemoveMode);
                 PlaceFooter((RectTransform)removeToggle.transform, new Vector2(640f, -499f), new Vector2(560f, 60f));
                 foreach (var label in removeToggle.GetComponentsInChildren<TextMeshProUGUI>(true))
                 {
@@ -159,6 +159,13 @@ namespace GameLevel.Abyss
             }
         }
 
+        private void SetRemoveMode(bool active)
+        {
+            removeMode = active;
+            if (removeToggle != null) removeToggle.SetIsOnWithoutNotify(active);
+            if (active && reinforceTitle != null) reinforceTitle.SetActive(false);
+        }
+
         public void InitReinforceButtons()
         {
             if (reinforceTitle != null) reinforceTitle.SetActive(false);
@@ -179,8 +186,10 @@ namespace GameLevel.Abyss
         public void SwitchReinforceMode()
         {
             if (reinforceTitle == null || !UIModalInput.CanReceive(this)) return;
-            reinforceTitle.SetActive(!reinforceTitle.activeSelf);
-            if (ReinforceMode) RefreshReinforceSelection(AbyssManager.Data?.currentPlants);
+            bool active = !ReinforceMode;
+            if (active) SetRemoveMode(false);
+            reinforceTitle.SetActive(active);
+            if (active) RefreshReinforceSelection(AbyssManager.Data?.currentPlants);
         }
 
         private void RefreshReinforceSelection(List<PlantType> plants)

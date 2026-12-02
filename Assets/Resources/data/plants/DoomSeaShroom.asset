@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 600
     maxHealth: 300
     cd: 7.5
-    cost: 125
+    cost: 75
   notes: 毁灭海鲸菇
   layer: Default
   categories:

@@ -48,14 +48,12 @@ using ItemGainEffect = TravelRogueManager.ItemGainEffect;
 
 public class CheckNewAdv : MonoBehaviour
 {
-    public CheckNewAdv()
-    {
-    }
+    internal static bool CanEnter(int level) => level >= 1
+        && (GameAPP.developerMode || SnowAdvantureLevelData.ArrivedStage >= Mathf.Min(level, 10));
+
     private void Start()
     {
-        if (transform.childCount == 0) return;
-        var badge = transform.GetChild(0).gameObject;
-        bool hasProgress = AdvantureConfig.data?.levelCompleted != null && AdvantureConfig.data.levelCompleted.Count > 0;
-        badge.SetActive(!hasProgress);
+        var button = GetComponentInChildren<Advanture_Btn>(true);
+        if (button != null && button.buttonNumber > 0) gameObject.SetActive(CanEnter(button.buttonNumber));
     }
 }

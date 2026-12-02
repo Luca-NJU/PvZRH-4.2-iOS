@@ -29,7 +29,7 @@ namespace AdvBuffData
     {
         private readonly List<LightCloud> clouds = new List<LightCloud>();
 
-        public override AdvBuff BuffType => (AdvBuff)13042;
+        public override AdvBuff BuffType => AdvBuff.Shooting_天罚1;
         public override string Description => "护航-天罚：闪电将为你作战，间歇性对场上僵尸造成伤害";
 
         public Shooting_天罚1()

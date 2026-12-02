@@ -27,7 +27,7 @@ namespace AdvBuffData
 {
     public class Shooting_宝藏2 : BaseBuff<AdvBuff>
     {
-        public override AdvBuff BuffType => (AdvBuff)13031;
+        public override AdvBuff BuffType => AdvBuff.Shooting_宝藏2;
         public override string Description => "幸运-宝藏：立即生成一波3倍血量和速度的僵尸，全部消灭后获得一次1000幸运的词条抽取机会";
 
         public Shooting_宝藏2()

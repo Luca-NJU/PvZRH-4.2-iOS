@@ -14,7 +14,6 @@ using UnityEngine.Networking;
 using UnityEngine.Pool;
 using UnityEngine.Tilemaps;
 using UnityEngine.UI;
-using SortingGroup = UnityEngine.Rendering.SortingGroup;
 using SkeletonRenderer = Spine.Unity.SkeletonRenderer;
 using PlantType = MixData.PlantType;
 using Towards = Corner.Towards;
@@ -91,7 +90,6 @@ public class AlmanacBuffMenu : AlmanacSecondMenu
     private List<AlmanacCardUI> comboBuffs = new List<AlmanacCardUI>();
     private List<AlmanacCardUI> tinyBuffs = new List<AlmanacCardUI>();
     private List<AlmanacCardUI> shootingBuffs = new List<AlmanacCardUI>();
-    private GameObject tempShow;
     private Sprite initialBackground;
     public readonly Dictionary<AlmanacCardUI, CardInfo> cardInfos = new Dictionary<AlmanacCardUI, CardInfo>();
     private bool inited;
@@ -256,7 +254,7 @@ private void InitTinyBuffs(IReadOnlyList<AdvBuff> allAdvBuffs, List<AdvBuff> adv
 private void InitWeakStrongUltiBuffs(List<AdvBuff> advbuffs)
     {
         var tm = TravelMgr.Instance;
-        var ultis = Enum.GetValues(typeof(UltiBuff)).Cast<UltiBuff>().ToList();
+        var ultis = Enum.GetValues(typeof(UltiBuff)).Cast<UltiBuff>().Distinct().ToList();
         for (int i = 0; i < ultis.Count; i++)
         {
             var u = ultis[i];
@@ -284,7 +282,8 @@ private void InitZombieBuffs()
         foreach (TravelDebuff db in Enum.GetValues(typeof(TravelDebuff)))
         {
             string text = tm != null ? tm.GetText(db) : db.ToString();
-            CreateCardUI(new CardInfo { buff = db, description = text, zombieType = (ZombieType)0, isZombie = true }, zombieBuffs);
+            var type = TravelDictionary.debuffData.TryGetValue(db, out var info) ? info.Item2 : ZombieType.NormalZombie;
+            CreateCardUI(new CardInfo { buff = db, description = text, zombieType = type, isZombie = true }, zombieBuffs);
         }
     }
 private void OnCardClick(AlmanacCardUI card, bool playSound)
@@ -292,19 +291,15 @@ private void OnCardClick(AlmanacCardUI card, bool playSound)
         if (card == null || !cardInfos.TryGetValue(card, out var info)) return;
         current = card;
         if (playSound) GameAPP.PlaySound(19);
-        ClearPreview();
         if (info.isZombie) SetZombie(axis, info.zombieType);
         else SetPlant(axis, info.plantType);
         UpdateCurrent(card);
     }
-    private void ClearPreview()
+    private void SetPreviewSprite(Transform anchor, Sprite sprite)
     {
-        if (tempShow == null) return;
-        tempShow.SetActive(false);
-        if (tempShow.name == "Almanac portrait") tempShow.name = "Retired Almanac portrait";
-        if (Application.isPlaying) Destroy(tempShow);
-        else DestroyImmediate(tempShow);
-        tempShow = null;
+        var parent = anchor as RectTransform ?? transform as RectTransform;
+        if (parent != null && (sprite != null || parent.Find("Almanac portrait") != null))
+            Round17MenuBindings.ShowPortrait(parent, sprite);
     }
 
     private void OnToolClick(UIButton button)
@@ -328,17 +323,9 @@ private void OnCardClick(AlmanacCardUI card, bool playSound)
         }
         UpdateCurrent(current);
     }
-private void SetPlant(Transform axis, PlantType thePlantType)
+    private void SetPlant(Transform axis, PlantType thePlantType)
     {
-        Transform parent = axis != null ? axis : transform;
-        var go = CreatePlant.SetPlantInAlmamac(parent.position, (int)thePlantType);
-        if (go != null)
-        {
-            go.transform.SetParent(parent, true);
-            go.transform.position = parent.position;
-            if (go.TryGetComponent<SortingGroup>(out var sg)) sg.sortingLayerName = "UI";
-            tempShow = go;
-        }
+        SetPreviewSprite(axis, Round17MenuBindings.GetPlantPortrait((int)thePlantType, 0, composite: true));
         if (windowBackground != null)
             windowBackground.sprite = TypeMgr.IsWaterPlant(thePlantType) && pool != null ? pool : (day != null ? day : windowBackground.sprite);
     }
@@ -349,26 +336,10 @@ private void SetText(object buff, TextMeshProUGUI text, bool have, int level = 1
         string tag = have ? (level >= 2 ? " [已满级]" : " [已拥有]") : string.Empty;
         text.text = $"{desc}{tag}";
     }
-private void SetZombie(Transform axis, ZombieType theZombieType)
+    private void SetZombie(Transform axis, ZombieType theZombieType)
     {
-        Transform parent = axis != null ? axis : transform;
-        var go = ZombiePreview.CreateLineup((int)theZombieType, parent);
-        if (go != null)
-        {
-            go.transform.position = parent.position;
-            if (go.TryGetComponent<SortingGroup>(out var sg)) sg.sortingLayerName = "UI";
-            tempShow = go;
-        }
-        else
-        {
-            var portrait = EvolutionZombieIndex.GetPortrait((int)theZombieType);
-            if (portrait != null)
-            {
-                Round17MenuBindings.ShowPortrait(parent, portrait);
-                var fallback = parent.Find("Almanac portrait");
-                if (fallback != null) tempShow = fallback.gameObject;
-            }
-        }
+        SetPreviewSprite(axis, Round17MenuBindings.GetZombiePortrait((int)theZombieType)
+            ?? EvolutionZombieIndex.GetPortrait((int)theZombieType));
         if (windowBackground != null && night != null)
             windowBackground.sprite = night;
     }
@@ -411,7 +382,7 @@ private void UpdateCurrent(AlmanacCardUI card)
             return;
         }
         current = null;
-        ClearPreview();
+        SetPreviewSprite(axis, null);
         if (windowBackground != null) windowBackground.sprite = initialBackground;
         if (buffTitle != null) buffTitle.text = string.Empty;
         if (buffDescription != null) buffDescription.text = string.Empty;

@@ -76,7 +76,7 @@ public static class Port41Round17NavigationTests
         var camera = Camera.main;
         Vector3 priorCamera = camera.transform.position;
         float priorSize = camera.orthographicSize;
-        var sandbox = System.IO.Path.Combine(Application.persistentDataPath, "E20-menu-" + System.Guid.NewGuid().ToString("N"));
+        var sandbox = Port41VerificationPaths.Scratch("E20-menu-" + System.Guid.NewGuid().ToString("N"));
         using var profile = EvolutionSaveProfiles.UseTestDirectory(sandbox);
         try
         {

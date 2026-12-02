@@ -33,6 +33,10 @@ namespace GameLevel.EventNodes
         public string portName;
         public PortType portType;
         public PortDirection direction;
+        [NonSerialized] internal string legacyName;
+        [NonSerialized] internal string alternateName;
+
+        internal bool Matches(string name) => name != null && (portName == name || legacyName == name || alternateName == name);
 
         public PortDefinition(string name, PortType type, PortDirection dir)
         {

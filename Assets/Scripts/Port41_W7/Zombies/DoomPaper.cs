@@ -5,8 +5,6 @@ public class DoomPaper : ElitePaperZombie
     public GameObject head;
     public GameObject head_angry;
 
-    protected float _portActionTimer = 0.1f;
-
     private bool angryHeadShown;
 
     protected override void Update()
@@ -21,8 +19,8 @@ public class DoomPaper : ElitePaperZombie
             if (head_angry != null) head_angry.SetActive(true);
         }
 
-        _portActionTimer -= Time.deltaTime;
-        if (_portActionTimer <= 0f) AttributeEvent();
+        attributeCountDown -= Time.deltaTime;
+        if (attributeCountDown <= 0f) AttributeEvent();
     }
 
     public virtual void AnimShoot()
@@ -43,7 +41,7 @@ public class DoomPaper : ElitePaperZombie
     {
         if (!CanShoot()) return;
 
-        _portActionTimer = 0.5f;
+        attributeCountDown = 0.5f;
         anim?.SetTrigger("shoot");
     }
 

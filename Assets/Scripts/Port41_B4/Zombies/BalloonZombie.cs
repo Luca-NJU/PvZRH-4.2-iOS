@@ -79,13 +79,13 @@ public class BalloonZombie : ArmorZombie
             base.SetFreeze(time);
     }
 
-    protected override void Update()
+    public override void Tick(float dt)
     {
-        base.Update();
+        base.Tick(dt);
         if (GameAPP.theGameStatus != 0 || theStatus == 1) return;
         if (fall) return;
         float x = shadow != null ? shadow.transform.position.x : transform.position.x;
-        if ((Lawnf.EveBalaced() && x < 0f)
+        if ((Lawnf.EveBalaced() && x < Random.Range(0f, 1f))
             || (board != null && (board.isIZ || board.boardTag.isIZ) && x < -5.5f))
             Fall();
     }

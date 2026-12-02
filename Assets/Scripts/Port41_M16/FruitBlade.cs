@@ -77,6 +77,10 @@ public class FruitBlade : MonoBehaviour
     private Vector2 autoDirection;
     private float autoMinX = -6f, autoMaxX = 8f, autoMinY = -4f, autoMaxY = 4f;
     private bool autoInitialized;
+    private bool persistentCut;
+    private Vector2? lastCutPosition;
+    private Button persistentButton;
+    private TMP_Text persistentLabel;
 
     public FruitBlade()
     {
@@ -131,19 +135,21 @@ public class FruitBlade : MonoBehaviour
             stroke = AddStrokeVisual();
         }
 
-        if (ActiveStrokeCount == 0 && manager != null)
+        if (ActiveStrokeCount == 0 && manager != null && !lastCutPosition.HasValue)
         {
             manager.combo = true;
             manager.comboCount = 0;
         }
+        bool continueCut = persistentCut && ActiveStrokeCount == 0 && lastCutPosition.HasValue;
         stroke.Pointer = pointer;
-        stroke.PreviousPosition = Clamp(world);
+        stroke.PreviousPosition = continueCut ? lastCutPosition.Value : Clamp(world);
         SetPosition(stroke, stroke.PreviousPosition);
         if (stroke.Trail != null)
         {
-            stroke.Trail.Clear();
+            if (!continueCut) stroke.Trail.Clear();
             stroke.Trail.emitting = true;
         }
+        if (continueCut) MoveStroke(pointer, world, Time.unscaledDeltaTime);
         return true;
     }
 
@@ -170,6 +176,13 @@ public class FruitBlade : MonoBehaviour
     {
         var stroke = FindStroke(pointer);
         if (stroke == null) return;
+        if (persistentCut && ActiveStrokeCount == 1)
+        {
+            lastCutPosition = stroke.PreviousPosition;
+            stroke.Pointer = null;
+            if (stroke.Collider != null) stroke.Collider.enabled = false;
+            return;
+        }
         ClearStroke(stroke);
         if (!auto && ActiveStrokeCount == 0 && manager != null) manager.combo = false;
     }
@@ -184,7 +197,8 @@ public class FruitBlade : MonoBehaviour
 
     public void CancelStrokes()
     {
-        bool wasSwiping = !auto && ActiveStrokeCount > 0;
+        bool wasSwiping = !auto && (ActiveStrokeCount > 0 || lastCutPosition.HasValue);
+        lastCutPosition = null;
         foreach (var stroke in strokes) ClearStroke(stroke);
         if (wasSwiping && manager != null) manager.combo = false;
     }
@@ -247,6 +261,27 @@ public class FruitBlade : MonoBehaviour
         }
     }
 
+    private void BindPersistentButton()
+    {
+        if (persistentButton != null || GameAPP.theBoardType != (int)LevelType.Challenge ||
+            (GameAPP.theBoardLevel != (int)ChallengeLevel.FruitNinjia && GameAPP.theBoardLevel != (int)ChallengeLevel.FruitNinjia2))
+            return;
+        var hud = InGameUI.Instance;
+        if (hud == null) return;
+        persistentButton = EvolutionCardPanel.CreateToggle(hud.transform, "连续切割：关",
+            new Vector2(-24f, -100f), TogglePersistentCut);
+        UISafeAreaAdapter.EnsureTouchTarget(persistentButton.targetGraphic);
+        persistentLabel = persistentButton.GetComponentInChildren<TMP_Text>(true);
+    }
+
+    private void TogglePersistentCut()
+    {
+        if (!CanSlice || TouchSkillRouter.ModalOpen) return;
+        persistentCut = !persistentCut;
+        if (!persistentCut) CancelStrokes();
+        if (persistentLabel != null) persistentLabel.text = persistentCut ? "连续切割：开" : "连续切割：关";
+    }
+
     private void Update()
     {
         if (auto)
@@ -254,7 +289,10 @@ public class FruitBlade : MonoBehaviour
             UpdateAutoBlade();
             return;
         }
-        if (!CanSlice) { CancelStrokes(); return; }
+        BindPersistentButton();
+        if (!CanSlice || TouchSkillRouter.ModalOpen) { CancelStrokes(); return; }
+        if (M16WorldPointer.TouchCount == 0 && Input.GetMouseButtonDown(1))
+            TogglePersistentCut();
         if (mainCamera == null) mainCamera = Camera.main;
         foreach (var stroke in strokes)
         {
@@ -264,7 +302,16 @@ public class FruitBlade : MonoBehaviour
                 || phase == TouchPhase.Canceled
                 || !M16WorldPointer.TryToWorld(mainCamera, screen, transform.position.z, out var world))
             {
-                EndStroke(pointer);
+                if (persistentCut && pointer == M16WorldPointer.MouseId && phase != TouchPhase.Canceled
+                    && M16WorldPointer.CanBegin(pointer, screen)
+                    && M16WorldPointer.TryToWorld(mainCamera, screen, transform.position.z, out var hover))
+                {
+                    MoveStroke(pointer, hover, Time.unscaledDeltaTime);
+                    continue;
+                }
+                ClearStroke(stroke);
+                lastCutPosition = null;
+                if (ActiveStrokeCount == 0 && manager != null) manager.combo = false;
                 continue;
             }
             if (phase == TouchPhase.Ended)
@@ -284,6 +331,9 @@ public class FruitBlade : MonoBehaviour
         }
         if (M16WorldPointer.TryGetMouseDown(out var mousePoint))
             BeginScreenStroke(M16WorldPointer.MouseId, mousePoint);
+        else if (persistentCut && !Application.isMobilePlatform && M16WorldPointer.TouchCount == 0
+            && FindStroke(M16WorldPointer.MouseId) == null)
+            BeginScreenStroke(M16WorldPointer.MouseId, Input.mousePosition);
     }
 
     private void UpdateAutoBlade()
@@ -347,6 +397,7 @@ public class FruitBlade : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (persistentButton != null) Destroy(persistentButton.gameObject);
         for (int index = 1; index < strokes.Count; index++)
             if (strokes[index].Transform != null) Destroy(strokes[index].Transform.gameObject);
     }

@@ -20,7 +20,7 @@ MonoBehaviour:
     attackDamage: 500
     maxHealth: 300
     cd: 7.5
-    cost: 600
+    cost: 750
   notes: 狙击香蒲
   layer: Default
   categories:

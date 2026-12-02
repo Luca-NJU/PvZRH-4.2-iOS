@@ -89,7 +89,7 @@ public class FruitNinjaMenu : BaseMenu
     }
     private IEnumerator Start()
     {
-        if (!pausedForChoice) yield break;
+        if (!pausedForChoice || optionsReady) yield break;
         yield return new WaitForSecondsRealtime(1f);
         if (owner != null && board == Board.Instance) InitOptions();
         else PopMenu();
@@ -106,9 +106,14 @@ public class FruitNinjaMenu : BaseMenu
             PopMenu();
             return;
         }
+        foreach (var animator in GetComponentsInChildren<Animator>(true))
+        {
+            if (animator != null) animator.updateMode = AnimatorUpdateMode.UnscaledTime;
+        }
         pausedForChoice = true;
         Time.timeScale = 0f;
         GameAPP.theGameStatus = (int)GameAPP.GameStatus.Pause;
+        InitOptions();
     }
 
     public override void OnExit()

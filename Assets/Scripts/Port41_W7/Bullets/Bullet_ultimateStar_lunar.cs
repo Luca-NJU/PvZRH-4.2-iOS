@@ -1,65 +1,78 @@
-using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 public class Bullet_ultimateStar_lunar : Bullet_ultimateStar
 {
     private float damageTimer;
-    private bool _orbiting;
+    private bool spiralStarted;
 
     protected override void Start()
     {
         base.Start();
-        BulletUpdate(this);
+        if (theMovingWay != -1 || !TryGetComponent<Port41DirectionalBulletMover>(out var mover)) return;
+
+        currentDireciton = mover.direction;
+        float angle = Mathf.Atan2(mover.direction.y, mover.direction.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+        OnMoveWayChanged(BulletMoveWay.Free);
+    }
+
+    protected override void Update()
+    {
+        if (GameAPP.theGameStatus != 0 || IsDestructionRequested) return;
+        UpdateMoveWay();
+        if (HitMoveWay != BulletMoveWay.Free) base.Update();
     }
 
     public override void UpdateMoveWay()
     {
-        if (this == null) return;
-        if (theBulletDamage < 0) theBulletDamage = 20;
-        if (theBulletRow < 0) theBulletRow = 0;
-        theExistTime = Mathf.Max(theExistTime, 0f);
-        theMovingWay = 6;
+        if (HitMoveWay == BulletMoveWay.Free && !spiralStarted) BulletUpdate(this);
+        if (Time.time - damageTimer <= 1f) return;
+        damageTimer = Time.time;
+        DamageZombie();
     }
 
     public async void BulletUpdate(Bullet bullet)
     {
-        if (_orbiting || bullet == null) return;
-        _orbiting = true;
-        Vector3 startPosition = transform.position;
-        float angle = 0f;
-        float radius = 0.2f;
-        float radiusSpeed = 1.6f;
-        float rotateSpeed = 360f;
-        float elapsed = 0f;
-        var token = this.GetCancellationTokenOnDestroy();
-        while (!token.IsCancellationRequested && elapsed < 3.5f && GameAPP.theGameStatus == 0)
+        if (spiralStarted || bullet == null) return;
+        spiralStarted = true;
+        Vector2 origin = bullet.transform.position;
+        float angle = bullet.transform.eulerAngles.z;
+        float radius = 0f;
+        if (!bullet.TryGetComponent<Rigidbody2D>(out var body))
         {
-            float dt = Time.deltaTime;
-            elapsed += dt;
-            angle += rotateSpeed * dt;
-            radius += radiusSpeed * dt;
-            float rad = angle * Mathf.Deg2Rad;
-            transform.position = startPosition + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * radius;
-            damageTimer += dt;
-            if (damageTimer >= 0.25f)
+            body = bullet.gameObject.AddComponent<Rigidbody2D>();
+            body.bodyType = RigidbodyType2D.Kinematic;
+        }
+        body.velocity = Vector2.zero;
+        body.angularVelocity = 0f;
+        if (bullet.TryGetComponent<Port41DirectionalBulletMover>(out var mover)) mover.enabled = false;
+
+        var token = bullet.GetCancellationTokenOnDestroy();
+        while (bullet != null && !IsDestructionRequested && bullet.HitMoveWay == BulletMoveWay.Free)
+        {
+            if (GameAPP.theGameStatus == 0)
             {
-                damageTimer = 0f;
-                DamageZombie();
+                angle += 360f * Time.fixedDeltaTime;
+                radius += 2f * Time.fixedDeltaTime;
+                float rad = angle * Mathf.Deg2Rad;
+                body.MovePosition(origin + new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)) * radius);
+                body.rotation = angle + 90f;
             }
-            await UniTask.Yield(PlayerLoopTiming.Update, token);
+            if (await UniTask.Yield(PlayerLoopTiming.FixedUpdate, token).SuppressCancellationThrow()) return;
         }
     }
 
     protected override GameObject GetNearestZombie()
     {
-        if (Board.Instance == null || Board.Instance.zombieArray == null) return null;
+        var owner = GetComponentInParent<Board>() ?? Board.Instance;
+        if (owner == null) return null;
         GameObject best = null;
-        long bestHp = -1;
-        foreach (GameObject zGo in Board.Instance.zombieArray)
+        long bestHp = 0;
+        foreach (GameObject zGo in owner.zombieArray)
         {
             if (zGo == null || !zGo.TryGetComponent<Zombie>(out var z)) continue;
-            if (z.theStatus == 1 || z.isMindControlled) continue;
+            if (!BulletHitFilter.CanSearch(this, z)) continue;
             if (z.TotalAllHealth > bestHp)
             {
                 bestHp = z.TotalAllHealth;
@@ -71,21 +84,12 @@ public class Bullet_ultimateStar_lunar : Bullet_ultimateStar
 
     public void DamageZombie()
     {
-        int row = Mathf.Clamp(theBulletRow, 0, 11);
-        ParticleManager.Instance?.SetParticle(24, transform.position, row);
+        var selected = GetNearestZombie();
+        if (selected == null || !selected.TryGetComponent<Zombie>(out var target)) return;
+
+        target.TakeSourcedDamage(DamageType.Normal, Damage, fromType);
+        ParticleManager.Instance?.SetParticle(ParticleType.SnowPeaSplat, target.Position, target.theZombieRow);
         GameAPP.PlaySound(Random.Range(0, 3), 0.5f, 1f);
-        if (Board.Instance == null || Board.Instance.zombieArray == null) return;
-        var list = new List<GameObject>(Board.Instance.zombieArray);
-        foreach (GameObject otherGo in list)
-        {
-            if (otherGo == null || !otherGo.TryGetComponent<Zombie>(out var oz)) continue;
-            if (oz.theStatus == 1 || oz.isMindControlled) continue;
-            if (Vector2.Distance(oz.transform.position, transform.position) <= 1.8f)
-            {
-                oz.TakeDamage(0, Mathf.Max(20, theBulletDamage / 2));
-                oz.SetCold(4f);
-            }
-        }
     }
 
     public override void HitLand()

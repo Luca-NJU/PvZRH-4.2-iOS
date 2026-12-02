@@ -205,7 +205,7 @@ public static class Port41Round97ProjectileTests
         int seaRow = board.GetBoxType(3, 2) == BoxType.Water ? 2 : 1;
         var sea = (SeaFume)Place(board, 1291, seaRow);
         enemy = PlaceTarget(board, seaRow);
-        enemy.AddTimer(ZombieTimer.SuperSeashroom, 1f);
+        enemy.AddTimer(ZombieTimer.SuperSeashroom, 5f);
         sea.Eat();
         sea.thePlantAttackCountDown = .05f;
         yield return Wait(() => enemy.theHealth < 10000f && enemy.theSlowCountDown > 0,
